@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
+import type { SessionsResponse } from '@garden/shared'
 
 const execFileAsync = promisify(execFile)
 
@@ -23,6 +24,8 @@ interface Options {
   width: number
   height: number
   wait: number
+  stage?: string
+  stageFirst?: boolean
   drag?: string
   dragBy?: { dx: number; dy: number }
 }
@@ -34,16 +37,23 @@ function fail(message: string): never {
 
 function parseArgs(argv: string[]): Options {
   const opts: Options = { path: '/', out: 'screenshot', width: 1600, height: 1000, wait: 300 }
-  for (let i = 0; i < argv.length; i += 2) {
+  for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i]
-    const value = argv[i + 1]
+    if (flag === '--stage-first') {
+      opts.stageFirst = true
+      continue
+    }
+    const value = argv[++i]
     if (value === undefined) fail(`${String(flag)} needs a value`)
     if (flag === '--path') opts.path = value
     else if (flag === '--out') opts.out = value
     else if (flag === '--width') opts.width = Number(value)
     else if (flag === '--height') opts.height = Number(value)
     else if (flag === '--wait') opts.wait = Number(value)
-    else if (flag === '--drag') opts.drag = value
+    else if (flag === '--stage') {
+      if (!value.trim() || value.startsWith('--')) fail('--stage needs a session name or ID')
+      opts.stage = value
+    } else if (flag === '--drag') opts.drag = value
     else if (flag === '--drag-by') {
       const [dx, dy] = value.split(',').map(Number)
       if (dx === undefined || dy === undefined || Number.isNaN(dx) || Number.isNaN(dy)) {
@@ -55,7 +65,42 @@ function parseArgs(argv: string[]): Options {
   if ((opts.drag === undefined) !== (opts.dragBy === undefined)) {
     fail('--drag and --drag-by must be given together')
   }
+  if (opts.stage !== undefined && opts.stageFirst)
+    fail('--stage and --stage-first are mutually exclusive')
   return opts
+}
+
+async function resolveStageSession(opts: Options): Promise<string | undefined> {
+  if (opts.stage === undefined && !opts.stageFirst) return undefined
+  const response = await fetch(`${SERVER_URL}/sessions?live=true`, {
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!response.ok)
+    throw new Error(`Could not list live sessions (HTTP ${String(response.status)})`)
+  const { sessions } = (await response.json()) as SessionsResponse
+
+  if (opts.stageFirst) {
+    const id = sessions.map((session) => session.id).sort()[0]
+    if (id === undefined) throw new Error('No live sessions to stage')
+    return id
+  }
+
+  const exactId = sessions.find((session) => session.id === opts.stage)
+  if (exactId) return exactId.id
+
+  const matches = sessions.filter((session) => session.sessionName === opts.stage)
+  const match = matches[0]
+  if (!match) throw new Error(`No live session matches ${JSON.stringify(opts.stage)}`)
+  if (matches.length > 1) {
+    const ids = matches
+      .map((session) => session.id)
+      .sort()
+      .join(', ')
+    throw new Error(
+      `Session name ${JSON.stringify(opts.stage)} is ambiguous. Use a Garden ID (${ids}).`,
+    )
+  }
+  return match.id
 }
 
 function sleep(ms: number): Promise<void> {
@@ -93,7 +138,12 @@ function freePort(): Promise<number> {
 
 /** detached makes pnpm the leader of a new process group, so signalling the negated pid
  *  stops pnpm and the vite under it together. */
-function spawnVite(repoRoot: string, port: number, logPath: string): ChildProcess {
+function spawnVite(
+  repoRoot: string,
+  port: number,
+  logPath: string,
+  sessionId?: string,
+): ChildProcess {
   console.log(`[screenshot] starting vite dev server on ${String(port)}...`)
   mkdirSync(dirname(logPath), { recursive: true })
   const log = openSync(logPath, 'w')
@@ -112,7 +162,12 @@ function spawnVite(repoRoot: string, port: number, logPath: string): ChildProces
       String(port),
       '--strictPort',
     ],
-    { cwd: repoRoot, detached: true, stdio: ['ignore', log, log] },
+    {
+      cwd: repoRoot,
+      detached: true,
+      stdio: ['ignore', log, log],
+      env: { ...process.env, VITE_GARDEN_SCREENSHOT_SESSION: sessionId },
+    },
   )
   child.unref()
   return child
@@ -165,7 +220,7 @@ interface Point {
   y: number
 }
 
-async function captureScreenshot(url: string, opts: Options): Promise<Buffer> {
+async function captureScreenshot(url: string, opts: Options, sessionId?: string): Promise<Buffer> {
   const page = await createTab()
   const socket = new WebSocket(page.webSocketDebuggerUrl)
   try {
@@ -289,6 +344,31 @@ async function captureScreenshot(url: string, opts: Options): Promise<Buffer> {
       new Promise((resolveTimeout) => (loadTimeout = setTimeout(resolveTimeout, 10_000))),
     ])
     clearTimeout(loadTimeout)
+    if (sessionId !== undefined) {
+      await waitUntil(
+        async () => {
+          const { result } = await send<{ result: { value: 'refused' | 'ready' | 'waiting' } }>(
+            'Runtime.evaluate',
+            {
+              returnByValue: true,
+              expression: `(() => {
+                if (document.querySelector('.refused-pane-body')) return 'refused';
+                const terminal = document.querySelector('.pane-term .xterm[data-screenshot-ready]');
+                if (!terminal?.checkVisibility({ visibilityProperty: true })) return 'waiting';
+                const bounds = terminal.getBoundingClientRect();
+                return bounds.width > 0 && bounds.height > 0 ? 'ready' : 'waiting';
+              })()`,
+            },
+          )
+          if (result.value === 'refused') {
+            throw new Error(`Session ${sessionId} is already attached in another Garden view`)
+          }
+          return result.value === 'ready'
+        },
+        `terminal output from session ${sessionId}`,
+        10_000,
+      )
+    }
     await sleep(opts.wait)
     if (opts.drag !== undefined && opts.dragBy !== undefined) {
       await drag(opts.drag, opts.dragBy.dx, opts.dragBy.dy)
@@ -315,13 +395,15 @@ async function main(): Promise<void> {
     process.exit(1)
   }
   console.log(`[screenshot] garden server ok on ${SERVER_URL}`)
+  const sessionId = await resolveStageSession(opts)
+  if (sessionId !== undefined) console.log(`[screenshot] staging session ${sessionId} in slot 0`)
 
   // vite lives only for this run. Its own process group keeps it out of a terminal's
   // Ctrl-C, so the handlers below forward an interrupt to it before exiting.
   const port = await freePort()
   const viteUrl = `http://127.0.0.1:${String(port)}`
   const logPath = join(repoRoot, '.screenshots', 'vite.log')
-  const vite = spawnVite(repoRoot, port, logPath)
+  const vite = spawnVite(repoRoot, port, logPath, sessionId)
   for (const [signal, code] of [
     ['SIGINT', 130],
     ['SIGTERM', 143],
@@ -342,7 +424,7 @@ async function main(): Promise<void> {
     await ensureChrome()
     console.log('[screenshot] debuggable Chrome ok on 9222')
 
-    const png = await captureScreenshot(`${viteUrl}${opts.path}`, opts)
+    const png = await captureScreenshot(`${viteUrl}${opts.path}`, opts, sessionId)
 
     const screenshotsDir = join(repoRoot, '.screenshots')
     mkdirSync(screenshotsDir, { recursive: true })

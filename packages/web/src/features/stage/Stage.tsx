@@ -12,7 +12,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { updateUiState } from '../../api/client'
 import { reportCommandFailure } from '../../api/reportCommandFailure'
 import { useSessionStore } from '../../state/sessionStore'
-import { useUiStore } from '../../state/uiStore'
+import { screenshotSessionId, useUiStore } from '../../state/uiStore'
 import { detachPane } from '../../terminals/registry'
 import { exitMaximizedUnlessFocused } from './applyLayout'
 import { wireMaximizedLayout } from './maximizedLayout'
@@ -118,7 +118,7 @@ export function Stage() {
 
   useEffect(() => {
     const layout = maximizedLayout.current
-    if (api === null || !hydrated || layout === null) return
+    if (api === null || !hydrated || layout === null || screenshotSessionId !== undefined) return
     let timer: ReturnType<typeof setTimeout> | undefined
     const disposable = api.onDidLayoutChange(() => {
       clearTimeout(timer)
@@ -144,7 +144,7 @@ export function Stage() {
 
   function onDragEnd(event: DragEndEvent) {
     setDraggedId(null)
-    if (event.over === null) return
+    if (event.over === null || screenshotSessionId !== undefined) return
     const targetSlot = Number(event.over.id)
     updateUiState(swapSlots(slots, focusedSlot, event.active.id as string, targetSlot)).catch(
       reportCommandFailure,

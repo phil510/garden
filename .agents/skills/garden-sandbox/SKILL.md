@@ -65,6 +65,7 @@ are saved in the sandbox's own state (`~/.garden-sandbox/config.json` by default
 
 ```
 pnpm screenshot [--path <url path>] [--out <name>] [--width <n>] [--height <n>] [--wait <ms>]
+                [--stage <session-name-or-id> | --stage-first]
                 [--drag <css selector> --drag-by <dx>,<dy>]
 ```
 
@@ -77,6 +78,10 @@ Chrome is the one process a run leaves running: it is shared by every checkout, 
 owns it. Quit it by hand when you want it gone. Each run opens a tab of its own in that Chrome and
 closes it on exit, so any other page open on 9222 is never what gets captured. Unknown flags and a lone `--drag` or `--drag-by` exit 1 rather than quietly
 producing an undragged screenshot.
+
+Use `--stage <session-name-or-id>` to capture a specific live terminal, or `--stage-first` to
+pick the live session with the lowest Garden ID. Both use the first slot of the current preset
+for that capture only. The session must be free to attach in the screenshot tab.
 
 The last line of stdout is the absolute path to the saved PNG under `.screenshots/`. **Use the Read
 tool on that path** to actually look at the image — running the command alone tells you nothing
