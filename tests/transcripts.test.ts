@@ -85,6 +85,39 @@ describe('listTranscriptFiles', () => {
     })
   })
 
+  it.each(['dangling', 'non-directory'] as const)(
+    'lists healthy projects alongside a %s project symlink',
+    async (kind) => {
+      await withTempHome(async (home) => {
+        const root = '/Users/phil/Desktop/Extend'
+        const path = writeProjectFile(home, `${root}/garden`, 'session-a', '{}\n')
+        const target = kind === 'dangling' ? join(home, 'missing') : path
+        symlinkSync(target, projectDirFor(home, `${root}/broken`))
+        const warn = vi.fn()
+
+        const layout = createClaudeLayout(transcriptsDirFor(home), [root], { warn })
+        expect(await layout.listFiles()).toEqual([path])
+        expect(warn).not.toHaveBeenCalled()
+      })
+    },
+  )
+
+  it('warns about an unreadable project directory and lists the other projects', async () => {
+    await withTempHome(async (home) => {
+      const root = '/Users/phil/Desktop/Extend'
+      const path = writeProjectFile(home, `${root}/garden`, 'session-a', '{}\n')
+      const loop = projectDirFor(home, `${root}/loop`)
+      symlinkSync(loop, loop)
+      const warn = vi.fn()
+
+      const layout = createClaudeLayout(transcriptsDirFor(home), [root], { warn })
+      expect(await layout.listFiles()).toEqual([path])
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining(`failed to list transcripts in ${loop}: ELOOP`),
+      )
+    })
+  })
+
   it('ignores non-jsonl entries and subdirectories within a project directory', async () => {
     await withTempHome(async (home) => {
       const root = '/Users/phil/Desktop/Extend/garden'
