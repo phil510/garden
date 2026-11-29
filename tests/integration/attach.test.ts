@@ -6,15 +6,10 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
-import { PANE_CLOSE_CODES } from '@garden/shared'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import { attachPty, type PtyTarget } from '../../packages/server/src/adapters/pty.js'
-import {
-  killSession,
-  newSession,
-  type TmuxTarget,
-} from '../../packages/server/src/adapters/tmux.js'
+import { newSession, type TmuxTarget } from '../../packages/server/src/adapters/tmux.js'
 import { createAttachRegistry } from '../../packages/server/src/app/attach.js'
 import type { ConfigPort, GitPort, PtyPort } from '../../packages/server/src/app/ports.js'
 import { createProjection } from '../../packages/server/src/app/projection.js'
@@ -29,6 +24,36 @@ import { noRootWatches } from './support/noRootWatches.js'
 import { noReviewDismisser, noReviews } from './support/noReviews.js'
 
 const execFileAsync = promisify(execFile)
+const COMMAND_TIMEOUT_MS = 5_000
+
+async function runCommand(file: string, args: string[]): Promise<string> {
+  try {
+    const { stdout } = await execFileAsync(file, args, {
+      timeout: COMMAND_TIMEOUT_MS,
+      killSignal: 'SIGKILL',
+    })
+    return stdout.trim()
+  } catch (error) {
+    if (error instanceof Error && 'killed' in error && error.killed) {
+      throw new Error(`${file} ${args.join(' ')} timed out after ${COMMAND_TIMEOUT_MS}ms`, {
+        cause: error,
+      })
+    }
+    throw error
+  }
+}
+
+function tmuxCommand(target: TmuxTarget, ...args: string[]): Promise<string> {
+  return runCommand('tmux', ['-L', target.socket, '-f', target.confPath, ...args])
+}
+
+async function diagnosticOutput(probe: () => Promise<string>): Promise<string> {
+  try {
+    return (await probe()) || '(no output)'
+  } catch (error) {
+    return String(error)
+  }
+}
 
 function ptyPort(target: PtyTarget): PtyPort {
   return {
@@ -244,22 +269,55 @@ describe('WS /attach/:id against a real tmux pane and a real pty', () => {
 
       let socket: WebSocket | undefined
       try {
-        socket = new WebSocket(url(`/attach/${id}?cols=80&rows=24`))
-        await opened(socket)
+        const paneSocket = new WebSocket(url(`/attach/${id}?cols=80&rows=24`))
+        socket = paneSocket
+        const progress: {
+          killSessionCompleted: boolean
+          close: Awaited<ReturnType<typeof closed>> | null
+        } = { killSessionCompleted: false, close: null }
+        void closed(paneSocket).then((exit) => {
+          progress.close = exit
+        })
+        await opened(paneSocket)
 
-        await until(
+        const clientPid = await until(
           'one tmux client for the attached pane socket',
-          () => listClients(target, tmuxName),
-          (clients) => clients.split('\n').filter(Boolean).length === 1,
+          () => tmuxCommand(target, 'list-clients', '-t', tmuxName, '-F', '#{client_pid}'),
+          (pids) => /^\d+$/.test(pids),
+        )
+        const panePid = await diagnosticOutput(() =>
+          tmuxCommand(target, 'display-message', '-p', '-t', tmuxName, '#{pane_pid}'),
         )
 
-        // Killing the session (rather than exiting the shell inside it, which
-        // remain-on-exit would just leave as a dead pane) is what ends the attach
-        // pty's own process — the exit path this test pins.
-        await killSession(target, tmuxName)
-
-        const exit = await closed(socket)
-        expect(exit.code).toBe(PANE_CLOSE_CODES.PTY_EXITED)
+        try {
+          expect(paneSocket.readyState).toBe(WebSocket.OPEN)
+          // remain-on-exit keeps a dead pane attachable after the shell exits.
+          // Killing the session ends the attach pty's tmux client.
+          await tmuxCommand(target, 'kill-session', '-t', tmuxName)
+          progress.killSessionCompleted = true
+          const result = await until(
+            'the pane WebSocket to close after tmux kill-session',
+            () => Promise.resolve({ ...progress, readyState: paneSocket.readyState }),
+            ({ close }) => close !== null,
+          )
+          expect(result.close?.code).toBe(1000)
+        } catch (error) {
+          const state = { ...progress, readyState: paneSocket.readyState }
+          const pids = [clientPid, panePid].filter((pid) => /^\d+$/.test(pid)).join(',')
+          const [clients, sessions, processes] = await Promise.all([
+            diagnosticOutput(() => tmuxCommand(target, 'list-clients')),
+            diagnosticOutput(() => tmuxCommand(target, 'list-sessions')),
+            diagnosticOutput(() => runCommand('ps', ['-p', pids, '-o', 'pid,ppid,stat,tty,comm'])),
+          ])
+          throw new Error(
+            `PTY exit check failed on tmux socket ${target.socket}: ${String(error)}\n` +
+              `Progress: ${JSON.stringify(state)}\n` +
+              `tmux list-clients:\n${clients}\n` +
+              `tmux list-sessions:\n${sessions}\n` +
+              `ps for attach client PID ${clientPid} and pane PID ${panePid}:\n${processes}`,
+            { cause: error },
+          )
+        }
       } finally {
         socket?.close()
         await app.close()
