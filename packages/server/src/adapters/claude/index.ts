@@ -138,6 +138,7 @@ export const WINDOW_BYTES = 64 * 1024
 export async function listTranscriptFiles(
   transcriptsDir: string,
   roots: readonly string[],
+  logger?: { warn(message: string): void },
 ): Promise<string[]> {
   let dirNames: string[]
   try {
@@ -149,7 +150,17 @@ export async function listTranscriptFiles(
   const files: string[] = []
   for (const dir of inScopeDirs(dirNames, roots)) {
     const dirPath = join(transcriptsDir, dir)
-    for (const entry of await readdir(dirPath)) {
+    let entries: string[]
+    try {
+      entries = await readdir(dirPath)
+    } catch (error) {
+      const { code, message } = error as NodeJS.ErrnoException
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+        logger?.warn(`failed to list transcripts in ${dirPath}: ${message}`)
+      }
+      continue
+    }
+    for (const entry of entries) {
       if (entry.endsWith('.jsonl')) files.push(join(dirPath, entry))
     }
   }
@@ -208,7 +219,7 @@ export function createClaudeLayout(
 ) {
   let warnedOutside = false
   return {
-    listFiles: () => listTranscriptFiles(transcriptsDir, roots),
+    listFiles: () => listTranscriptFiles(transcriptsDir, roots, logger),
     accepts(path: string): boolean {
       const segments = relative(transcriptsDir, path).split(sep)
       if (segments[0] === '..' || segments[0] === '') {
