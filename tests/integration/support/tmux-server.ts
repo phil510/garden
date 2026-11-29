@@ -52,7 +52,10 @@ export async function withTmuxServer(fn: (ctx: TmuxServerContext) => Promise<voi
     writeFileSync(confPath, 'set-option -g remain-on-exit on\n', 'utf8')
     await fn({ socket, confPath })
   } finally {
-    await execFileAsync('tmux', ['-L', socket, 'kill-server']).catch(() => {})
+    await execFileAsync('tmux', ['-L', socket, 'kill-server'], {
+      timeout: 5000,
+      killSignal: 'SIGKILL',
+    }).catch(() => {})
     rmSync(dir, { recursive: true, force: true })
   }
 }
