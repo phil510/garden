@@ -237,6 +237,22 @@ describe('CLI instance isolation', () => {
     })
   })
 
+  it('attaches with bare garden even when an older pane passed down the server marker', async () => {
+    await withInstances(async ({ instances, run, opened }) => {
+      const { stdout } = await run([], {
+        GARDEN_HARNESS: 'codex',
+        GARDEN_SESSION_ID: 'old-pane',
+        GARDEN_SERVER_PROCESS: '1',
+      })
+      const url = `http://127.0.0.1:${String(instances.codex.port)}`
+      if (existsSync(opened)) {
+        expect(readFileSync(opened, 'utf8').trim().split('\n')).toContain(`--app=${url}`)
+      } else {
+        expect(stdout.trim()).toBe(url)
+      }
+    })
+  })
+
   it('rejects conflicting flags before stopping either instance', async () => {
     await withInstances(async ({ run, hasSession }) => {
       for (const flags of [

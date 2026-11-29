@@ -3,13 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Io } from './commands.js'
-import {
-  describeStartupFailure,
-  runStart,
-  SERVER_DETACHED_FLAG,
-  SERVER_PROCESS_ENV,
-  type StartDeps,
-} from './start.js'
+import { describeStartupFailure, runStart, SERVER_DETACHED_FLAG, type StartDeps } from './start.js'
 
 function collectingIo(): { io: Io; stdout: string[]; stderr: string[] } {
   const stdout: string[] = []
@@ -174,7 +168,8 @@ describe('runStart', () => {
     ])
   })
 
-  it('passes the server-process marker in the spawned environment and the detached flag as argv', async () => {
+  it('passes detached startup mode in argv only', async () => {
+    vi.stubEnv('GARDEN_SERVER_PROCESS', undefined)
     const { io } = collectingIo()
     let seenArgs: readonly string[] | undefined
     let seenEnv: NodeJS.ProcessEnv | undefined
@@ -188,12 +183,8 @@ describe('runStart', () => {
 
     await runStart(io, deps)
 
-    expect(seenEnv?.[SERVER_PROCESS_ENV]).toBe('1')
-    expect(seenArgs).toEqual([SERVER_DETACHED_FLAG])
-    // The detached signal must never ride in env under any name — that's exactly the channel
-    // a garden-managed tmux pane inherits from, which is the bug an argv flag exists to avoid
-    // by construction.
-    expect(Object.keys(seenEnv ?? {}).some((key) => /detached/i.test(key))).toBe(false)
+    expect(seenArgs).toEqual(['--detached'])
+    expect(seenEnv).not.toHaveProperty('GARDEN_SERVER_PROCESS')
   })
 
   it.each([

@@ -17,7 +17,6 @@ export function sandboxEnvironment(
   const command = `${process.execPath} --import ${join(root, 'node_modules/tsx/dist/loader.mjs')} ${join(root, `scripts/fake-${harness}.ts`)}`
   return {
     ...env,
-    GARDEN_SERVER_PROCESS: '1',
     GARDEN_HARNESS: harness,
     GARDEN_PORT: env.GARDEN_SANDBOX_PORT || '4312',
     GARDEN_TMUX_SOCKET: env.GARDEN_SANDBOX_SOCKET || 'garden-sandbox',

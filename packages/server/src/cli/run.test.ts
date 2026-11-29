@@ -161,17 +161,17 @@ describe('parseEntrypointArgv', () => {
       ok: true,
       command: undefined,
       rest: [],
-      isDetached: false,
+      serverMode: undefined,
       harness: undefined,
     })
   })
 
-  it('keeps the internal detached startup invocation', () => {
-    expect(parseEntrypointArgv(['--detached'])).toEqual({
+  it.each(['detached', 'foreground'])('keeps the internal %s startup invocation', (serverMode) => {
+    expect(parseEntrypointArgv([`--${serverMode}`])).toEqual({
       ok: true,
       command: undefined,
       rest: [],
-      isDetached: true,
+      serverMode,
       harness: undefined,
     })
   })
@@ -181,7 +181,7 @@ describe('parseEntrypointArgv', () => {
       ok: true,
       command: undefined,
       rest: [],
-      isDetached: false,
+      serverMode: undefined,
       harness,
     })
   })
@@ -191,7 +191,7 @@ describe('parseEntrypointArgv', () => {
       ok: true,
       command: 'stop',
       rest: ['--all', '--yes'],
-      isDetached: false,
+      serverMode: undefined,
       harness: 'codex',
     })
   })
@@ -201,7 +201,7 @@ describe('parseEntrypointArgv', () => {
       ok: true,
       command: 'send',
       rest: ['id', '--codex', '--detached'],
-      isDetached: false,
+      serverMode: undefined,
       harness: undefined,
     })
   })
@@ -218,36 +218,34 @@ describe('parseEntrypointArgv', () => {
 })
 
 describe('decideEntrypointAction', () => {
-  it('dispatches a known subcommand even with the server-process marker set', () => {
-    // The inherited-marker regression case: a subcommand typed inside a garden-managed
-    // pane must dispatch, not recurse into the server.
-    expect(decideEntrypointAction('ls', true)).toEqual({ kind: 'cli', command: 'ls' })
+  it('dispatches a known subcommand even with an explicit server mode', () => {
+    expect(decideEntrypointAction('ls', 'foreground')).toEqual({ kind: 'cli', command: 'ls' })
   })
 
-  it('dispatches a known subcommand with the marker unset', () => {
-    expect(decideEntrypointAction('ls', false)).toEqual({ kind: 'cli', command: 'ls' })
+  it('dispatches a known subcommand without a server mode', () => {
+    expect(decideEntrypointAction('ls', undefined)).toEqual({ kind: 'cli', command: 'ls' })
   })
 
-  it('runs the server when no command is given and the marker is set', () => {
-    // Both `garden`'s own re-invocation and `pnpm dev`/`pnpm dev:sandbox` land here — whether
-    // that run is detached is decided separately, off argv, in bin/garden.ts.
-    expect(decideEntrypointAction(undefined, true)).toEqual({ kind: 'server' })
+  it.each([
+    ['detached', true],
+    ['foreground', false],
+  ] as const)('runs the server in %s mode without a command', (mode, detached) => {
+    expect(decideEntrypointAction(undefined, mode)).toEqual({ kind: 'server', detached })
   })
 
-  it('starts the CLI-driven startup flow when no command is given and the process marker is unset', () => {
-    // Bare `garden` typed at a shell.
-    expect(decideEntrypointAction(undefined, false)).toEqual({ kind: 'start' })
+  it('starts the CLI-driven startup flow for bare garden', () => {
+    expect(decideEntrypointAction(undefined, undefined)).toEqual({ kind: 'start' })
   })
 
-  it('reports an unknown command with the marker set', () => {
-    expect(decideEntrypointAction('bogus', true)).toEqual({
+  it('reports an unknown command even with an explicit server mode', () => {
+    expect(decideEntrypointAction('bogus', 'detached')).toEqual({
       kind: 'unknown',
       command: 'bogus',
     })
   })
 
-  it('reports an unknown command with the marker unset', () => {
-    expect(decideEntrypointAction('bogus', false)).toEqual({
+  it('reports an unknown command without a server mode', () => {
+    expect(decideEntrypointAction('bogus', undefined)).toEqual({
       kind: 'unknown',
       command: 'bogus',
     })

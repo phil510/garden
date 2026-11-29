@@ -9,7 +9,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "dev": "GARDEN_SERVER_PROCESS=1 tsx bin/garden.ts",
+    "dev": "tsx bin/garden.ts --foreground",
     "dev:sandbox": "tsx ../../scripts/sandbox.ts",
     "build": "tsx ./build.ts"
   },

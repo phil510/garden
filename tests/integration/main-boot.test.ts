@@ -39,7 +39,7 @@ async function stop(child: ChildProcess): Promise<void> {
 async function start(env: NodeJS.ProcessEnv, url: string): Promise<ChildProcess> {
   const child = spawn(
     process.execPath,
-    ['--import', loader, join(root, 'packages/server/bin/garden.ts')],
+    ['--import', loader, join(root, 'packages/server/bin/garden.ts'), '--foreground'],
     {
       env,
       stdio: ['ignore', 'ignore', 'pipe'],
@@ -90,7 +90,6 @@ describe('main.ts boot wiring', () => {
       const url = `http://127.0.0.1:${port}`
       const env = {
         ...process.env,
-        GARDEN_SERVER_PROCESS: '1',
         GARDEN_HARNESS: 'claude',
         GARDEN_PORT: String(port),
         GARDEN_APP_DIR: appDir,

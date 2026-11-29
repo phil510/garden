@@ -1,6 +1,6 @@
 import { writeAll } from '../src/cli/io.js'
 import { decideEntrypointAction, parseEntrypointArgv, runCli, usageLines } from '../src/cli/run.js'
-import { runStart, SERVER_PROCESS_ENV } from '../src/cli/start.js'
+import { runStart } from '../src/cli/start.js'
 import { main } from '../src/main.js'
 
 // Getters, so `process.stdout` is only created for commands that use it. `garden events`
@@ -32,21 +32,17 @@ if (!args.ok) {
   await writeAll(process.stderr, `garden: ${args.message}\n`)
   process.exit(1)
 }
-const { command, rest, isDetached, harness } = args
+const { command, rest, serverMode, harness } = args
+// A pane from an older Garden can still carry this and launch a new instance.
+delete process.env.GARDEN_SERVER_PROCESS
 // Instance routing uses the selected harness. Event ownership uses the caller's inherited one.
 const callerEnv = harness === undefined ? process.env : { ...process.env }
 if (harness !== undefined) process.env.GARDEN_HARNESS = harness
-// A bare selector requests startup even from a pane that inherited the server marker.
-const action = decideEntrypointAction(
-  command,
-  harness === undefined && process.env[SERVER_PROCESS_ENV] === '1',
-)
+const action = decideEntrypointAction(command, serverMode)
 
 switch (action.kind) {
   case 'server':
-    // Both `garden`'s detached re-invocation and `pnpm dev`/`pnpm dev:sandbox` land here;
-    // `isDetached` tells `runServer` which of the two it's running as.
-    await runServer(isDetached)
+    await runServer(action.detached)
     break
   case 'cli':
     process.exit(await runCli(action.command, rest, io, undefined, undefined, callerEnv))
