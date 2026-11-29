@@ -8,6 +8,7 @@ import { connectPaneSocket, type PaneSize } from '../api/paneSocket.js'
 import { openFailureMessage } from '../features/filetree/pathLineErrors.js'
 import { resolveAgainst, resolvePathLineTarget } from '../features/filetree/projectPaths.js'
 import { refreshRepoList } from '../features/sidebar/repoListCache.js'
+import { screenshotSessionId } from '../screenshotSession.js'
 import { useLocalStore } from '../state/localStore.js'
 import { useRefusedAttachStore } from '../state/refusedAttachStore.js'
 import { useSessionStore } from '../state/sessionStore.js'
@@ -220,8 +221,23 @@ function createPane(sessionId: string, container: HTMLElement, epoch: number): P
     terminal.dispose()
   }
 
+  let awaitingScreenshotOutput = sessionId === screenshotSessionId
   const socket = connectPaneSocket(sessionId, initialSize, {
-    onData: (chunk) => terminal.write(chunk),
+    onData: (chunk) => {
+      if (!awaitingScreenshotOutput || chunk === '') {
+        terminal.write(chunk)
+        return
+      }
+      awaitingScreenshotOutput = false
+      // xterm parses writes asynchronously. Give its renderer a frame after parsing.
+      terminal.write(chunk, () => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (!disposed) terminal.element?.setAttribute('data-screenshot-ready', '')
+          })
+        })
+      })
+    },
     onClose: (code) => {
       if (code === PANE_CLOSE_CODES.ALREADY_ATTACHED) {
         useRefusedAttachStore.getState().markRefused(sessionId)

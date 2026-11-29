@@ -5,6 +5,7 @@ import { killSession, resumeSession, updateUiState } from '../../api/client'
 import { reportCommandFailure } from '../../api/reportCommandFailure'
 import { displayStatus } from '../../components/displayStatus'
 import { StatusPill } from '../../components/StatusPill'
+import { screenshotSessionId } from '../../screenshotSession'
 import { useLocalStore } from '../../state/localStore'
 import { useRefusedAttachStore } from '../../state/refusedAttachStore'
 import { useSessionStore } from '../../state/sessionStore'
@@ -65,6 +66,7 @@ function MetaRow({ label, value }: MetaRowProps) {
 export function StagePane(props: IDockviewPanelProps) {
   const session = useSessionStore((state) => state.sessions[props.api.id])
   const uiState = useUiStore((state) => state.uiState)
+  const isCapturePane = props.api.id === screenshotSessionId
   const slot = uiState.slots.indexOf(props.api.id)
   const focused = slot !== -1 && slot === uiState.focusedSlot
   const live = session?.liveness === 'live'
@@ -83,6 +85,7 @@ export function StagePane(props: IDockviewPanelProps) {
     isDragging,
   } = useDraggable({
     id: props.api.id,
+    disabled: isCapturePane,
   })
   const { setNodeRef: setDroppableRef, isOver } = useDroppable({ id: String(slot) })
 
@@ -138,7 +141,7 @@ export function StagePane(props: IDockviewPanelProps) {
   }
 
   function focus() {
-    if (slot === -1 || focused) return
+    if (isCapturePane || slot === -1 || focused) return
     updateUiState({ focusedSlot: slot }).catch(reportCommandFailure)
   }
 
@@ -151,6 +154,7 @@ export function StagePane(props: IDockviewPanelProps) {
 
   function close(event: MouseEvent) {
     event.stopPropagation()
+    if (isCapturePane) return
     updateUiState(removeFromStage(uiState.slots, uiState.focusedSlot, props.api.id)).catch(
       reportCommandFailure,
     )
@@ -186,7 +190,7 @@ export function StagePane(props: IDockviewPanelProps) {
   }
 
   const classes = ['pane']
-  if (focused) classes.push('focused')
+  if (isCapturePane || focused) classes.push('focused')
   if (isDragging) classes.push('dragging')
   if (isOver) classes.push('drop-target')
 
@@ -252,6 +256,7 @@ export function StagePane(props: IDockviewPanelProps) {
           <button
             className="ghost icon-btn drag-handle"
             title="Drag to swap slots"
+            disabled={isCapturePane}
             {...attributes}
             {...listeners}
           >
@@ -269,7 +274,12 @@ export function StagePane(props: IDockviewPanelProps) {
               <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" />
             </svg>
           </button>
-          <button className="ghost icon-btn" title="Return to sidebar" onClick={close}>
+          <button
+            className="ghost icon-btn"
+            title="Return to sidebar"
+            onClick={close}
+            disabled={isCapturePane}
+          >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
