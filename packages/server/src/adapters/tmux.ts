@@ -191,8 +191,8 @@ export async function killSession(target: TmuxTarget, name: string): Promise<voi
 
 /**
  * Loads the conf into an already-running server, whose `-f` was read (or not) when it started.
- * Every line in the conf is a plain `set-option -g`, which replaces rather than appends, so
- * repeating this is safe. No server is a no-op: the next command that starts one reads the conf.
+ * The conf only sets global options and clears a legacy environment key, so repeating this
+ * is safe. No server is a no-op: the next command that starts one reads the conf.
  * Sent without `-f`, which would start a server just to source into it.
  */
 export async function applyConf(target: TmuxTarget): Promise<void> {

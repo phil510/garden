@@ -23,7 +23,7 @@ await build({
   // No source map. Node resolves a script's map when it compiles it, so nothing
   // the bundle itself can execute turns mapping on in time — a map here only
   // pays off under `node --enable-source-maps dist/garden.js`, run by hand.
-  // Debug from src via `tsx bin/garden.ts` instead.
+  // Debug from src via `pnpm dev` instead.
   sourcemap: false,
   outdir: 'dist',
   // node-pty ships a native addon; esbuild cannot bundle a .node file, so the import

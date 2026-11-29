@@ -22,7 +22,7 @@ if (setup.status !== 0) process.exit(setup.status ?? 1)
 
 const server = spawn(
   process.execPath,
-  ['--import', loader, join(root, 'packages/server/bin/garden.ts')],
+  ['--import', loader, join(root, 'packages/server/bin/garden.ts'), '--foreground'],
   { env, stdio: 'inherit' },
 )
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

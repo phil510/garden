@@ -55,7 +55,7 @@ async function stop(child: ChildProcess): Promise<void> {
 async function start(env: NodeJS.ProcessEnv, url: string): Promise<ChildProcess> {
   const child = spawn(
     process.execPath,
-    ['--import', loader, join(root, 'packages/server/bin/garden.ts')],
+    ['--import', loader, join(root, 'packages/server/bin/garden.ts'), '--foreground'],
     { env, stdio: ['ignore', 'ignore', 'pipe'] },
   )
   let errors = ''
@@ -148,7 +148,6 @@ async function codexFixture(socket: string) {
   const url = `http://127.0.0.1:${port}`
   const env = {
     ...process.env,
-    GARDEN_SERVER_PROCESS: '1',
     GARDEN_HARNESS: 'codex',
     GARDEN_PORT: String(port),
     GARDEN_APP_DIR: appDir,
@@ -557,7 +556,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
               await exec(
                 process.execPath,
                 ['--import', loader, join(root, 'packages/server/bin/garden.ts'), ...args],
-                { env: { ...env, GARDEN_SERVER_PROCESS: undefined }, timeout: 5000 },
+                { env, timeout: 5000 },
               )
             ).stdout
           expect((await cli('ls')).split('\n')).toContain(

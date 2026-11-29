@@ -15,6 +15,8 @@ export const TMUX_CONF = [
   'set-option -g terminal-features ",*:RGB:hyperlinks"',
   'set-option -g aggressive-resize on',
   'set-option -g window-size latest',
+  // A tmux server can outlive the Garden version that put this marker in its environment.
+  'set-environment -gu GARDEN_SERVER_PROCESS',
   '',
 ].join('\n')
 

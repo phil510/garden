@@ -36,11 +36,8 @@ export async function fetchHealthPid(
 
 /**
  * Spawns `scriptPath` as a detached background process — this is how `garden` daemonises
- * itself, re-invoking its own entry point with `env` carrying the marker that routes it to
- * `main()` instead of back through the CLI dispatch, plus `args` (e.g. `SERVER_DETACHED_FLAG`)
- * appended to its argv — and polls `healthUrl` until it reports the child's pid or `timeoutMs` passes. The
- * child is left running only in the "ready" case; every other outcome kills it rather than
- * leaking an unmanaged process.
+ * itself, re-invoking its own entry point with the supplied argv and environment. It polls
+ * `healthUrl` for the child's pid and leaves the process running only once it is ready.
  */
 export async function spawnServer(
   scriptPath: string,

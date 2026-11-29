@@ -2,13 +2,14 @@ import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import { attachPty } from '../../packages/server/src/adapters/pty.js'
 import { applyConf } from '../../packages/server/src/adapters/tmux.js'
 import { writeTmuxConf } from '../../packages/server/src/appdir.js'
 import { until } from './support/poll.js'
+import { withTmuxServer } from './support/tmux-server.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -140,5 +141,33 @@ describe('the generated tmux.conf', () => {
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
+  })
+
+  it('keeps the legacy server marker out of new and respawned panes on an existing socket', async () => {
+    await withTmuxServer(async ({ socket, confPath }) => {
+      const tmux = (...args: string[]) => execFileAsync('tmux', ['-L', socket, ...args])
+      await execFileAsync(
+        'tmux',
+        ['-L', socket, '-f', confPath, 'new-session', '-d', '-s', 'old', 'sleep', '60'],
+        { env: { ...process.env, GARDEN_SERVER_PROCESS: '1' } },
+      )
+      expect((await tmux('show-environment', '-g', 'GARDEN_SERVER_PROCESS')).stdout.trim()).toBe(
+        'GARDEN_SERVER_PROCESS=1',
+      )
+
+      await applyConf({ socket, confPath: writeTmuxConf(dirname(confPath)) })
+
+      const probe = ['sh', '-c', 'printf "%s\\n" "${GARDEN_SERVER_PROCESS-absent}"; exec sleep 60']
+      await tmux('respawn-pane', '-k', '-t', 'old', ...probe)
+      await tmux('new-session', '-d', '-s', 'new', ...probe)
+      for (const name of ['old', 'new']) {
+        const output = await until(
+          `pane ${name} to report the marker value`,
+          async () => (await tmux('capture-pane', '-p', '-t', name)).stdout.trim(),
+          (out) => out !== '',
+        )
+        expect(output).toBe('absent')
+      }
+    })
   })
 })

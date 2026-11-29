@@ -71,20 +71,24 @@ export function usageLines(): string {
   )
 }
 
+type ServerMode = 'detached' | 'foreground'
+
 type EntrypointArgs =
   | {
       readonly ok: true
       readonly command: string | undefined
       readonly rest: readonly string[]
-      readonly isDetached: boolean
+      readonly serverMode: ServerMode | undefined
       readonly harness: Harness | undefined
     }
   | { readonly ok: false; readonly message: string }
 
-/** Consume the internal detached marker and harness selectors before the command. */
+/** Consume the internal server flag and harness selectors before the command. */
 export function parseEntrypointArgv(argv: readonly string[]): EntrypointArgs {
-  const isDetached = argv[0] === SERVER_DETACHED_FLAG
-  let index = isDetached ? 1 : 0
+  let serverMode: ServerMode | undefined
+  if (argv[0] === SERVER_DETACHED_FLAG) serverMode = 'detached'
+  if (argv[0] === '--foreground') serverMode = 'foreground'
+  let index = serverMode === undefined ? 0 : 1
   let harness: Harness | undefined
 
   for (;;) {
@@ -99,35 +103,26 @@ export function parseEntrypointArgv(argv: readonly string[]): EntrypointArgs {
   }
 
   const [command, ...rest] = argv.slice(index)
-  return { ok: true, command, rest, isDetached, harness }
+  return { ok: true, command, rest, serverMode, harness }
 }
 
 export type EntrypointAction =
-  | { readonly kind: 'server' }
+  | { readonly kind: 'server'; readonly detached: boolean }
   | { readonly kind: 'cli'; readonly command: CliCommand }
   | { readonly kind: 'start' }
   | { readonly kind: 'unknown'; readonly command: string }
 
-/**
- * Checking `isCliCommand` before `isServerProcess` is the fix: a known subcommand always
- * dispatches, independent of whatever the process's environment claims. The marker only
- * matters when there's no subcommand at all, to tell apart `garden`'s detached
- * re-invocation (marker set) from a bare `garden` typed at a shell (marker unset).
- *
- * Whether that re-invocation is detached or attached (`pnpm dev` / `pnpm dev:sandbox`) never
- * changes which case below applies, so it isn't a parameter here — `bin/garden.ts` reads it
- * straight off argv (see `SERVER_DETACHED_FLAG` in `cli/start.ts`) and passes it directly to
- * `runServer`.
- */
 export function decideEntrypointAction(
   command: string | undefined,
-  isServerProcess: boolean,
+  serverMode: ServerMode | undefined,
 ): EntrypointAction {
   if (isCliCommand(command)) {
     return { kind: 'cli', command }
   }
   if (command === undefined) {
-    return isServerProcess ? { kind: 'server' } : { kind: 'start' }
+    return serverMode === undefined
+      ? { kind: 'start' }
+      : { kind: 'server', detached: serverMode === 'detached' }
   }
   return { kind: 'unknown', command }
 }
