@@ -11,8 +11,9 @@ import { DockviewReact, type DockviewApi, type DockviewReadyEvent } from 'dockvi
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { updateUiState } from '../../api/client'
 import { reportCommandFailure } from '../../api/reportCommandFailure'
+import { screenshotSessionId } from '../../screenshotSession'
 import { useSessionStore } from '../../state/sessionStore'
-import { screenshotSessionId, useUiStore } from '../../state/uiStore'
+import { useUiStore } from '../../state/uiStore'
 import { detachPane } from '../../terminals/registry'
 import { exitMaximizedUnlessFocused } from './applyLayout'
 import { wireMaximizedLayout } from './maximizedLayout'
@@ -40,10 +41,17 @@ export function Stage() {
   const [api, setApi] = useState<DockviewApi | null>(null)
   const [draggedId, setDraggedId] = useState<string | null>(null)
   const preset = useUiStore((state) => state.uiState.preset)
-  const slots = useUiStore((state) => state.uiState.slots)
-  const focusedSlot = useUiStore((state) => state.uiState.focusedSlot)
+  const savedSlots = useUiStore((state) => state.uiState.slots)
+  const savedFocusedSlot = useUiStore((state) => state.uiState.focusedSlot)
   const storedLayout = useUiStore((state) => state.uiState.layout)
   const hydrated = useUiStore((state) => state.hydrated)
+  // Only the renderer sees the screenshot arrangement. Commands still read the server's slots.
+  const captureSession = hydrated ? screenshotSessionId : undefined
+  const slots =
+    captureSession === undefined
+      ? savedSlots
+      : savedSlots.map((_, index) => (index === 0 ? captureSession : null))
+  const focusedSlot = captureSession === undefined ? savedFocusedSlot : 0
   const draggedSession = useSessionStore((state) =>
     draggedId === null ? undefined : state.sessions[draggedId],
   )
@@ -146,9 +154,9 @@ export function Stage() {
     setDraggedId(null)
     if (event.over === null || screenshotSessionId !== undefined) return
     const targetSlot = Number(event.over.id)
-    updateUiState(swapSlots(slots, focusedSlot, event.active.id as string, targetSlot)).catch(
-      reportCommandFailure,
-    )
+    updateUiState(
+      swapSlots(savedSlots, savedFocusedSlot, event.active.id as string, targetSlot),
+    ).catch(reportCommandFailure)
   }
 
   return (
