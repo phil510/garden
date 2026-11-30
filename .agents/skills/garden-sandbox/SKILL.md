@@ -11,11 +11,9 @@ rendering by reading source, so screenshots are how you look at it the way a hum
 
 ## The sandbox
 
-A garden server must be running against real tmux. Start a sandbox yourself rather than asking
-the user for one. Keep the original launch terminal or execution session so you can stop the
-server through it. Follow the start, shutdown and cleanup steps in
-[`docs/testing.md`](../../../docs/testing.md#running-a-sandbox). Target the user's real `garden` only
-when the real instance is specifically what's under test, and then point at it; don't run it.
+Start your own sandbox against real tmux and keep its launch session for shutdown. Follow
+[Running a sandbox](../../../docs/testing.md#running-a-sandbox) for setup and cleanup. Connect
+to the user's running `garden` only when that instance is explicitly under test.
 
 `pnpm screenshot` never boots a server. If it reports the server unreachable, the sandbox isn't up
 yet or has died, so check the sandbox's output.

@@ -213,29 +213,24 @@ GARDEN_SANDBOX_PORT=<free port> GARDEN_SANDBOX_SOCKET=<unique name> GARDEN_SANDB
   pnpm dev:sandbox:server
 ```
 
-Launch it in the foreground of a dedicated terminal or PTY-backed execution session. Keep that
-handle along with the port, socket and temporary directory you chose. It is ready when it logs
-`garden listening on http://127.0.0.1:<port>`; if the command exits instead, its output says why.
-Once it is listening, record the PID from `http://127.0.0.1:<port>/health` in case you lose the
-launch handle.
+Run the command in the foreground of a dedicated terminal or PTY. Keep the session handle,
+port, socket and app directory path. When the server logs
+`garden listening on http://127.0.0.1:<port>`, record the PID from
+`http://127.0.0.1:<port>/health` for recovery.
 
-Send Ctrl+C through the original terminal or execution session and wait for the command to exit.
-The sandbox runs in the foreground without a pid file, so `garden stop` cannot find it. Confirm
-the sandbox port now refuses connections, for example with `nc -vz -w 2 127.0.0.1 <port>`. A
-permission error or timeout does not confirm shutdown.
+Send Ctrl+C through the original session and wait for the command to exit. If you lose the
+handle and the port still listens, check its `/health` PID against the recorded PID. If they
+match, request approval for `kill -TERM <recorded-pid>`. After approval, recheck the match
+immediately before sending SIGTERM. Report any mismatch or unverified listener.
 
-After the server stops, check `tmux -L <socket> show-environment -g GARDEN_APP_DIR`. Run
-`tmux -L <socket> kill-server` only if that value matches this run's temporary app directory.
-Verify with `tmux -L <socket> list-sessions` that the server is gone. Separately, remove the
-temporary app directory you created with `mktemp -d` and confirm the path is gone, even if no
-tmux server was started. Leave the user's instance, other sandboxes and shared screenshot
-Chrome running.
+Confirm `nc -vz -w 2 127.0.0.1 <port>` reports a refused connection. A permission error or
+timeout leaves shutdown unverified.
 
-If the launch handle is lost and the sandbox still listens, check `/health` on that exact port
-again. If it returns the PID you recorded at launch, request approval to send
-`kill -TERM <recorded-pid>` from another shell. Recheck the PID against `/health` immediately
-before signalling it. If you cannot confirm the match, report what is still running. After
-shutdown, verify the port and clean up your socket and directory as above.
+Once the port refuses connections, check `tmux -L <socket> show-environment -g GARDEN_APP_DIR`.
+Only if it matches this run's app directory, run `tmux -L <socket> kill-server` and confirm
+with `tmux -L <socket> list-sessions` that the server is gone. Remove this run's temporary
+directory and confirm the path is gone even if tmux never started. Leave other instances and
+the shared screenshot Chrome running.
 
 ## The tmux integration fixture
 
