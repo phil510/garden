@@ -4,7 +4,7 @@ import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
 
-/** `major.minor` as parsed from `tmux -V`. tmux's trailing patch letter (e.g. "3.6a") and any
+/** `major.minor` as reported by tmux. The trailing patch letter (e.g. "3.6a") and any
  *  branch prefix (e.g. "next-3.4") are not part of the comparison. */
 interface TmuxVersion {
   readonly major: number
@@ -206,7 +206,7 @@ export async function applyConf(target: TmuxTarget): Promise<void> {
   }
 }
 
-/** Throws when `tmux -V`'s output is unparseable or below garden's minimum. The pure half of
+/** Throws when tmux's version output is unparseable or below garden's minimum. The pure half of
  *  the startup gate — callable from a plain string, with no process involved. */
 export function assertTmuxVersion(versionOutput: string): void {
   const found = parseTmuxVersion(versionOutput)
@@ -236,6 +236,38 @@ export async function checkTmuxVersion(): Promise<void> {
     throw new Error(`could not run tmux: ${(error as Error).message}`, { cause: error })
   }
   assertTmuxVersion(stdout)
+}
+
+/** Checks an existing server without starting one or changing its configuration. */
+export async function checkTmuxServerVersion(socket: string): Promise<void> {
+  const argv = ['-N', '-L', socket, 'display-message', '-p', '#{version}']
+  const restart = 'Save and close its sessions, then restart the tmux server and try again.'
+  let stdout: string
+  try {
+    ;({ stdout } = await execFileAsync('tmux', argv, {
+      env: { ...process.env, LC_ALL: 'C' },
+      timeout: 5000,
+    }))
+  } catch (error) {
+    const stderr = (error as { stderr?: string }).stderr?.trim() ?? ''
+    if (
+      /^no server running on |^error connecting to .* \(No such file or directory\)$/.test(stderr)
+    )
+      return
+    if (/^(protocol version mismatch|server version is too old for client)/.test(stderr)) {
+      throw new Error(`tmux server on socket "${socket}" is incompatible: ${stderr}. ${restart}`, {
+        cause: error,
+      })
+    }
+    throw new TmuxError(argv, stderr, error)
+  }
+  try {
+    assertTmuxVersion(stdout)
+  } catch (error) {
+    throw new Error(`tmux server on socket "${socket}": ${(error as Error).message}. ${restart}`, {
+      cause: error,
+    })
+  }
 }
 
 /** The buffer preserves literal multiline input; one command list keeps its paste and Enter
