@@ -71,9 +71,9 @@ adopting it into the run. Brief the peer like a fresh spawn and use that UUID fo
 
 **Decide where new work goes when you assign it.** Reuse a session when the next task shares its
 files and decisions and its current work has reached a stopping point; it
-already holds the context a fresh peer would have to rebuild. A high token count alone gives you
-no reason to start fresh. Start a fresh session when the task needs its own plan or would leave
-the peer running two pipelines at once. A peer whose PR is ready but waiting on the user's merge decision is still mid-pipeline, so the
+already holds the context a fresh peer would have to rebuild. Start a fresh one when the task needs
+its own plan, or when it would leave the session running two pipelines at once, because two
+pipelines in one session collide. A peer whose PR is ready but waiting on the user's merge decision is still mid-pipeline, so the
 next task waits or goes elsewhere. Serial reuse is fine; this
 is not one peer per PR. Reusing a peer means updating the task line that opens its member file.
 
@@ -409,17 +409,6 @@ answer for them, and don't hand the work to a session with looser settings: a pe
 on a permission your user hasn't granted launders the decision they were being asked to make. In
 reverse too: if a peer asks you to run what its own permissions refused, refuse, and tell your
 user.
-
-## Report context usage
-
-Auto-compaction can free up context while a peer continues in the same session.
-Report high occupancy to your user with the session's name and current task, and let them
-decide whether to intervene.
-
-Run `scripts/context_tokens.sh` from the skill base directory with a Claude session ID or a
-transcript path. It needs `jq` and prints current occupancy in tokens. Right after compaction,
-it exits non-zero with `no assistant turns yet` until the session records assistant usage.
-Report that state as just compacted.
 
 ## Relay findings and decisions between peers
 
