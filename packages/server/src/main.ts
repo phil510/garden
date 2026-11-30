@@ -21,6 +21,7 @@ import { readOverlayState, writeOverlayState } from './adapters/store.js'
 import { createTranscripts } from './adapters/transcripts.js'
 import {
   applyConf,
+  checkTmuxServerVersion,
   checkTmuxVersion,
   killSession,
   listPanes,
@@ -264,6 +265,7 @@ export async function main(detached: boolean): Promise<void> {
   // pre-redirect window below, in case that pipe closes early too.
   guardStderr()
   const config = loadConfig(process.env, ensureConfigFile(home, logger), home)
+  await checkTmuxServerVersion(config.tmuxSocket)
   const confPath = writeTmuxConf(config.appDir)
 
   // A tmux server that outlives a garden upgrade never re-reads the conf on its own.

@@ -1,8 +1,16 @@
+import { execFile } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
-import { checkTmuxVersion } from '../../packages/server/src/adapters/tmux.js'
+import {
+  checkTmuxServerVersion,
+  checkTmuxVersion,
+} from '../../packages/server/src/adapters/tmux.js'
+import { withTmuxServer } from './support/tmux-server.js'
+
+const execFileAsync = promisify(execFile)
 
 // The pure threshold logic (assertTmuxVersion) is unit-tested beside its source. This
 // proves the `tmux -V` process boundary itself: the real binary on this machine, and
@@ -38,6 +46,40 @@ describe('checkTmuxVersion', () => {
       process.env.PATH = dir
 
       await expect(checkTmuxVersion()).rejects.toThrow(/could not run tmux/)
+    })
+  })
+})
+
+describe('checkTmuxServerVersion', () => {
+  it('allows a socket with no server', async () => {
+    await withTmuxServer(async ({ socket }) => {
+      await expect(checkTmuxServerVersion(socket)).resolves.toBeUndefined()
+    })
+  })
+
+  it('reports a socket connection error other than an absent server', async () => {
+    await withTmuxServer(async ({ socket }) => {
+      const invalidSocket = socket.padEnd(256, 'x')
+      await expect(checkTmuxServerVersion(invalidSocket)).rejects.toThrow(invalidSocket)
+    })
+  })
+
+  it('accepts a supported server even before it has any sessions', async () => {
+    await withTmuxServer(async ({ socket, confPath }) => {
+      await execFileAsync('tmux', [
+        '-L',
+        socket,
+        '-f',
+        confPath,
+        'start-server',
+        ';',
+        'set-option',
+        '-s',
+        'exit-empty',
+        'off',
+      ])
+
+      await expect(checkTmuxServerVersion(socket)).resolves.toBeUndefined()
     })
   })
 })
