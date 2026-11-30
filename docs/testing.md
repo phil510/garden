@@ -208,24 +208,34 @@ An agent sets all three to values of its own, so it collides with neither the us
 already has live panes.
 
 ```
-D=$(mktemp -d)
-GARDEN_SANDBOX_PORT=<free port> GARDEN_SANDBOX_SOCKET=<unique name> GARDEN_SANDBOX_APP_DIR=$D \
+D=$(mktemp -d) &&
+GARDEN_SANDBOX_PORT=<free port> GARDEN_SANDBOX_SOCKET=<unique name> GARDEN_SANDBOX_APP_DIR="$D" \
   pnpm dev:sandbox:server
 ```
 
-Run it in the background. It is ready when it logs `garden listening on
-http://127.0.0.1:<port>`; if the command exits instead, its output says why.
+Launch it in the foreground of a dedicated terminal or PTY-backed execution session. Keep that
+handle along with the port, socket and temporary directory you chose. It is ready when it logs
+`garden listening on http://127.0.0.1:<port>`; if the command exits instead, its output says why.
+Once it is listening, record the PID from `http://127.0.0.1:<port>/health` in case you lose the
+launch handle.
 
-Stop it when you are done, so nothing outlives the task. The sandbox writes no pid file, so
-`garden stop` can't reach it; stop it by port and socket. Run the `kill` and the `kill-server`
-only if you saw your own sandbox log `listening`. If it never came up, whatever holds that port
-or socket belongs to someone else.
+Send Ctrl+C through the original terminal or execution session and wait for the command to exit.
+The sandbox runs in the foreground without a pid file, so `garden stop` cannot find it. Confirm
+the sandbox port now refuses connections, for example with `nc -vz -w 2 127.0.0.1 <port>`. A
+permission error or timeout does not confirm shutdown.
 
-```
-kill $(lsof -ti tcp:<port> -sTCP:LISTEN)   # the server exits within seconds, its pnpm parent with it
-tmux -L <socket> kill-server
-rm -rf $D
-```
+After the server stops, check `tmux -L <socket> show-environment -g GARDEN_APP_DIR`. Run
+`tmux -L <socket> kill-server` only if that value matches this run's temporary app directory.
+Verify with `tmux -L <socket> list-sessions` that the server is gone. Separately, remove the
+temporary app directory you created with `mktemp -d` and confirm the path is gone, even if no
+tmux server was started. Leave the user's instance, other sandboxes and shared screenshot
+Chrome running.
+
+If the launch handle is lost and the sandbox still listens, check `/health` on that exact port
+again. If it returns the PID you recorded at launch, request approval to send
+`kill -TERM <recorded-pid>` from another shell. Recheck the PID against `/health` immediately
+before signalling it. If you cannot confirm the match, report what is still running. After
+shutdown, verify the port and clean up your socket and directory as above.
 
 ## The tmux integration fixture
 
