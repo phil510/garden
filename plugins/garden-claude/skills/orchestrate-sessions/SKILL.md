@@ -86,6 +86,14 @@ just returned. It opens with a line naming the peer's task and stays maintained 
 (see "Write the run down" below for why the id, not a label). `message-session` covers the rest
 of the brief.
 
+Include post-merge cleanup in the brief for work that runs through merge. After confirming
+the merge, the peer finishes its PR watch per `watch-pr`, removes its task worktree and local
+branch when safe, and reports `cleaned`. If cleanup is blocked, the peer reports what remains.
+
+When a peer reports `done` or `cleaned` and its assigned work and any required cleanup are
+complete, act in that turn. Reuse the peer for its next task or close it as described in
+"Winding down".
+
 Tell a peer working in a stack or a wave to pause at its draft PR ("Pace a large swarm in waves"
 below says why). In a swarm paced in waves, the brief also names the peer's wave, and the member
 file's task line records it. Tell a later-wave peer its questions wait until you say its wave is
