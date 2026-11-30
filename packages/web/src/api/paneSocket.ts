@@ -1,5 +1,5 @@
 import { PANE_CLOSE_CODES, type PaneResizeMessage } from '@garden/shared'
-import { connectReconnectingSocket, socketUrl } from './reconnectingSocket.js'
+import { connectReconnectingSocket, nextReconnectDelayMs, socketUrl } from './reconnectingSocket.js'
 
 export interface PaneSize {
   cols: number
@@ -8,9 +8,9 @@ export interface PaneSize {
 
 export interface PaneSocketHandlers {
   onData: (chunk: string) => void
-  /** The attach is over — the pty exited, the server refused for a reason another attempt cannot
-   *  change, or an `ALREADY_ATTACHED` refusal outlasted its retries. Reattaching means opening a
-   *  new socket. Transient closes never reach here; those reconnect underneath. */
+  /** Whether the pane is waiting to retry an attach failure. */
+  onAttachRetry?: (retrying: boolean) => void
+  /** The pane socket has stopped reconnecting. */
   onClose: (code: number) => void
 }
 
@@ -22,26 +22,12 @@ export interface PaneSocket {
 
 export type PaneCloseDisposition = 'reconnect' | 'dispose'
 
-/** How many times a refused attach (4009) is retried before the pane gives up. */
+/** How many times a refused attach is retried before the pane gives up. */
 const MAX_REFUSED_ATTACH_RETRIES = 2
 
-/** This is client retry policy, not part of the wire contract in `@garden/shared` — it decides
- *  which of the server's close codes are worth a reconnect attempt, which only the client cares
- *  about.
- *
- *  A wrong connect URL (4000), a session that does not exist (4004) or one that is not running
- *  (4001) all describe a state no retry moves, and PTY_EXITED (1000) is the pty having exited.
- *  4009 means the session is attached somewhere else. That is transient only when the holder is
- *  our own previous socket, which the server has not yet noticed closed, and persistent when
- *  another window holds it. The close frame cannot tell the two apart, so a few retries do:
- *  `consecutiveRefusals` counts the 4009s in a row, this one included, and the pane stops once
- *  they exceed the budget. 4500 is an attach that failed for an unstated reason, and any code
- *  beyond those is the connection dropping rather than the server deciding anything, the most
- *  transient case of all. */
-export function paneCloseDisposition(
-  code: number,
-  consecutiveRefusals: number,
-): PaneCloseDisposition {
+// A 4009 can be our own previous socket detaching or another window holding the pane.
+// Both 4009 and 4500 get a few chances to recover; unclassified transport closes keep retrying.
+export function paneCloseDisposition(code: number, refusals: number): PaneCloseDisposition {
   switch (code) {
     case PANE_CLOSE_CODES.PTY_EXITED:
     case PANE_CLOSE_CODES.BAD_REQUEST:
@@ -49,7 +35,8 @@ export function paneCloseDisposition(
     case PANE_CLOSE_CODES.SESSION_NOT_FOUND:
       return 'dispose'
     case PANE_CLOSE_CODES.ALREADY_ATTACHED:
-      return consecutiveRefusals <= MAX_REFUSED_ATTACH_RETRIES ? 'reconnect' : 'dispose'
+    case PANE_CLOSE_CODES.ATTACH_FAILED:
+      return refusals <= MAX_REFUSED_ATTACH_RETRIES ? 'reconnect' : 'dispose'
     default:
       return 'reconnect'
   }
@@ -73,8 +60,9 @@ export function connectPaneSocket(
   // A key pressed while a handshake is still in flight would otherwise be lost.
   const pendingWrites: string[] = []
   let currentSize = size
-  // An attached socket never closes with 4009, so a run of them ends at the first other close.
-  let consecutiveRefusals = 0
+  let alreadyAttachedRefusals = 0
+  let failedAttaches = 0
+  let retryingAttach = false
 
   function send(data: string): void {
     connection.current()?.send(new TextEncoder().encode(data))
@@ -89,17 +77,32 @@ export function connectPaneSocket(
       const decoder = new TextDecoder()
 
       socket.addEventListener('open', () => {
+        if (retryingAttach) {
+          retryingAttach = false
+          handlers.onAttachRetry?.(false)
+        }
         for (const data of pendingWrites.splice(0)) send(data)
       })
       socket.addEventListener('message', (event) => {
+        failedAttaches = 0
         handlers.onData(decoder.decode(event.data as ArrayBuffer, { stream: true }))
       })
     },
     onClose: (code) => {
-      consecutiveRefusals = code === PANE_CLOSE_CODES.ALREADY_ATTACHED ? consecutiveRefusals + 1 : 0
-      if (paneCloseDisposition(code, consecutiveRefusals) === 'reconnect') return 'reconnect'
-      handlers.onClose(code)
-      return 'stop'
+      const attachFailed = code === PANE_CLOSE_CODES.ATTACH_FAILED
+      alreadyAttachedRefusals =
+        code === PANE_CLOSE_CODES.ALREADY_ATTACHED ? alreadyAttachedRefusals + 1 : 0
+      // The upgrade emits open before attach succeeds. Only pane output resets this budget.
+      if (attachFailed) failedAttaches += 1
+      const refusals = attachFailed ? failedAttaches : alreadyAttachedRefusals
+      if (paneCloseDisposition(code, refusals) === 'dispose') {
+        handlers.onClose(code)
+        return 'stop'
+      }
+      if (!attachFailed) return 'reconnect'
+      retryingAttach = true
+      handlers.onAttachRetry?.(true)
+      return nextReconnectDelayMs(failedAttaches - 1)
     },
   })
 

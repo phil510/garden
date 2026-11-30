@@ -15,10 +15,6 @@ describe('paneCloseDisposition', () => {
     expect(paneCloseDisposition(1000, 0)).toBe('dispose')
   })
 
-  it('reconnects on a failed attach the server can stop making', () => {
-    expect(paneCloseDisposition(4500, 0)).toBe('reconnect')
-  })
-
   it('reconnects an already-attached refusal within the retry budget', () => {
     expect(paneCloseDisposition(4009, 1)).toBe('reconnect')
     expect(paneCloseDisposition(4009, 2)).toBe('reconnect')
@@ -94,6 +90,90 @@ describe('connectPaneSocket', () => {
     vi.runAllTimers()
     expect(onClose).toHaveBeenCalledWith(1000)
     expect(FakeWebSocket.instances).toHaveLength(1)
+  })
+
+  describe('when the server fails to attach the pane', () => {
+    const FAILED = PANE_CLOSE_CODES.ATTACH_FAILED
+
+    function fail(): void {
+      const socket = FakeWebSocket.instances.at(-1)!
+      socket.emit('open', {})
+      socket.emit('close', { code: FAILED })
+    }
+
+    it('backs off after each upgraded refusal, then reports the failure and stops', () => {
+      vi.useFakeTimers()
+      stubGlobals()
+
+      const onClose = vi.fn()
+      const onAttachRetry = vi.fn()
+      connectPaneSocket(
+        'session-1',
+        { cols: 80, rows: 24 },
+        { onData: () => {}, onClose, onAttachRetry },
+      )
+
+      for (const [index, delay] of [250, 500].entries()) {
+        fail()
+        expect(onAttachRetry).toHaveBeenLastCalledWith(true)
+        vi.advanceTimersByTime(delay - 1)
+        expect(FakeWebSocket.instances).toHaveLength(index + 1)
+        vi.advanceTimersByTime(1)
+        expect(FakeWebSocket.instances).toHaveLength(index + 2)
+        expect(onClose).not.toHaveBeenCalled()
+      }
+
+      fail()
+      vi.runAllTimers()
+      expect(FakeWebSocket.instances).toHaveLength(3)
+      expect(onClose).toHaveBeenCalledExactlyOnceWith(FAILED)
+    })
+
+    it('keeps the failure budget through a transport close before any pane output', () => {
+      vi.useFakeTimers()
+      stubGlobals()
+      const onClose = vi.fn()
+      connectPaneSocket('session-1', { cols: 80, rows: 24 }, { onData: () => {}, onClose })
+
+      fail()
+      vi.advanceTimersByTime(250)
+      FakeWebSocket.instances.at(-1)!.emit('close', { code: 1006 })
+      vi.advanceTimersByTime(500)
+
+      fail()
+      vi.advanceTimersByTime(500)
+      fail()
+      vi.runAllTimers()
+
+      expect(FakeWebSocket.instances).toHaveLength(4)
+      expect(onClose).toHaveBeenCalledExactlyOnceWith(FAILED)
+    })
+
+    it('clears the retry status on open and resets the failure budget on pane output', () => {
+      vi.useFakeTimers()
+      stubGlobals()
+
+      const onAttachRetry = vi.fn()
+      connectPaneSocket(
+        'session-1',
+        { cols: 80, rows: 24 },
+        { onData: () => {}, onClose: () => {}, onAttachRetry },
+      )
+
+      fail()
+      expect(onAttachRetry).toHaveBeenLastCalledWith(true)
+      vi.advanceTimersByTime(250)
+      const retry = FakeWebSocket.instances.at(-1)!
+      retry.emit('open', {})
+      expect(onAttachRetry).toHaveBeenLastCalledWith(false)
+
+      retry.emit('message', { data: new Uint8Array([65]).buffer })
+      retry.emit('close', { code: 1006 })
+      vi.advanceTimersByTime(250)
+      fail()
+      vi.advanceTimersByTime(250)
+      expect(FakeWebSocket.instances).toHaveLength(4)
+    })
   })
 
   describe('when the attach is refused as already attached', () => {

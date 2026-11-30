@@ -347,21 +347,24 @@ async function captureScreenshot(url: string, opts: Options, sessionId?: string)
     if (sessionId !== undefined) {
       await waitUntil(
         async () => {
-          const { result } = await send<{ result: { value: 'refused' | 'ready' | 'waiting' } }>(
-            'Runtime.evaluate',
-            {
-              returnByValue: true,
-              expression: `(() => {
+          const { result } = await send<{
+            result: { value: 'failed' | 'refused' | 'ready' | 'waiting' }
+          }>('Runtime.evaluate', {
+            returnByValue: true,
+            expression: `(() => {
+                if (document.querySelector('[data-attach-status="failed"]')) return 'failed';
                 if (document.querySelector('.refused-pane-body')) return 'refused';
                 const terminal = document.querySelector('.pane-term .xterm[data-screenshot-ready]');
                 if (!terminal?.checkVisibility({ visibilityProperty: true })) return 'waiting';
                 const bounds = terminal.getBoundingClientRect();
                 return bounds.width > 0 && bounds.height > 0 ? 'ready' : 'waiting';
               })()`,
-            },
-          )
+          })
           if (result.value === 'refused') {
             throw new Error(`Session ${sessionId} is already attached in another Garden view`)
+          }
+          if (result.value === 'failed') {
+            throw new Error(`Could not connect to terminal for session ${sessionId}`)
           }
           return result.value === 'ready'
         },

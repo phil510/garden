@@ -7,7 +7,7 @@ import { displayStatus } from '../../components/displayStatus'
 import { StatusPill } from '../../components/StatusPill'
 import { screenshotSessionId } from '../../screenshotSession'
 import { useLocalStore } from '../../state/localStore'
-import { useRefusedAttachStore } from '../../state/refusedAttachStore'
+import { useAttachStatusStore } from '../../state/attachStatusStore'
 import { useSessionStore } from '../../state/sessionStore'
 import { useUiStore } from '../../state/uiStore'
 import { attachPane, detachPane } from '../../terminals/registry'
@@ -70,8 +70,9 @@ export function StagePane(props: IDockviewPanelProps) {
   const slot = uiState.slots.indexOf(props.api.id)
   const focused = slot !== -1 && slot === uiState.focusedSlot
   const live = session?.liveness === 'live'
-  const refused = useRefusedAttachStore((state) => state.refused.has(props.api.id))
-  const clearRefused = useRefusedAttachStore((state) => state.clearRefused)
+  const attachStatus = useAttachStatusStore((state) => state.statuses.get(props.api.id))
+  const attachStopped = attachStatus === 'already-attached' || attachStatus === 'failed'
+  const clearAttachStatus = useAttachStatusStore((state) => state.clearStatus)
   const connectionEpoch = useLocalStore((state) => state.connectionEpoch)
   const setSidebarMode = useLocalStore((state) => state.setSidebarMode)
   const setSelectedSwarmId = useLocalStore((state) => state.setSelectedSwarmId)
@@ -106,11 +107,11 @@ export function StagePane(props: IDockviewPanelProps) {
   // lifetime — Stage's `onDidRemovePanel` and the effect below. A refused pane has no container
   // to mount into; clearing the refusal re-runs this effect and attaches again.
   useEffect(() => {
-    if (!live || refused) return
+    if (!live || attachStopped) return
     const container = terminalRef.current
     if (container === null) return
     attachPane(props.api.id, container, connectionEpoch)
-  }, [props.api.id, live, refused, connectionEpoch])
+  }, [props.api.id, live, attachStopped, connectionEpoch])
 
   // Nothing renders a dead session's bytes, so its pane goes rather than staying warm behind
   // the placeholder. Fires on the render that stopped being live, not on unmount.
@@ -167,7 +168,7 @@ export function StagePane(props: IDockviewPanelProps) {
 
   function tryAgain(event: MouseEvent) {
     event.stopPropagation()
-    clearRefused(props.api.id)
+    clearAttachStatus(props.api.id)
   }
 
   function handleKill(event: MouseEvent) {
@@ -286,15 +287,27 @@ export function StagePane(props: IDockviewPanelProps) {
           </button>
         </div>
       </div>
-      {live && !refused ? (
-        <div className="pane-term" ref={terminalRef} />
+      {live && !attachStopped ? (
+        <div className="pane-term" ref={terminalRef}>
+          {attachStatus === 'retrying' && (
+            <div className="pane-attach-status" role="status">
+              Retrying terminal connection…
+            </div>
+          )}
+        </div>
       ) : live ? (
-        <div className="refused-pane-body">
+        <div className="refused-pane-body" data-attach-status={attachStatus}>
           <div className="dp-icon">{REFUSED_ICON}</div>
-          <div className="dp-line1">Attached in another garden window</div>
-          <div className="dp-line2">
-            garden shows a session in one window at a time. Close it there, then try again.
+          <div className="dp-line1">
+            {attachStatus === 'failed'
+              ? 'Could not connect to terminal'
+              : 'Attached in another garden window'}
           </div>
+          {attachStatus === 'already-attached' && (
+            <div className="dp-line2">
+              garden shows a session in one window at a time. Close it there, then try again.
+            </div>
+          )}
           <button className="primary" onClick={tryAgain}>
             Try again
           </button>
