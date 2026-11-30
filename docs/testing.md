@@ -208,24 +208,29 @@ An agent sets all three to values of its own, so it collides with neither the us
 already has live panes.
 
 ```
-D=$(mktemp -d)
-GARDEN_SANDBOX_PORT=<free port> GARDEN_SANDBOX_SOCKET=<unique name> GARDEN_SANDBOX_APP_DIR=$D \
+D=$(mktemp -d) &&
+GARDEN_SANDBOX_PORT=<free port> GARDEN_SANDBOX_SOCKET=<unique name> GARDEN_SANDBOX_APP_DIR="$D" \
   pnpm dev:sandbox:server
 ```
 
-Run it in the background. It is ready when it logs `garden listening on
-http://127.0.0.1:<port>`; if the command exits instead, its output says why.
+Run the command in the foreground of a dedicated terminal or PTY. Keep the session handle,
+port, socket and app directory path. When the server logs
+`garden listening on http://127.0.0.1:<port>`, record the PID from
+`http://127.0.0.1:<port>/health` for recovery.
 
-Stop it when you are done, so nothing outlives the task. The sandbox writes no pid file, so
-`garden stop` can't reach it; stop it by port and socket. Run the `kill` and the `kill-server`
-only if you saw your own sandbox log `listening`. If it never came up, whatever holds that port
-or socket belongs to someone else.
+Send Ctrl+C through the original session and wait for the command to exit. If you lose the
+handle and the port still listens, check its `/health` PID against the recorded PID. If they
+match, request approval for `kill -TERM <recorded-pid>`. After approval, recheck the match
+immediately before sending SIGTERM. Report any mismatch or unverified listener.
 
-```
-kill $(lsof -ti tcp:<port> -sTCP:LISTEN)   # the server exits within seconds, its pnpm parent with it
-tmux -L <socket> kill-server
-rm -rf $D
-```
+Confirm `nc -vz -w 2 127.0.0.1 <port>` reports a refused connection. A permission error or
+timeout leaves shutdown unverified.
+
+Once the port refuses connections, check `tmux -L <socket> show-environment -g GARDEN_APP_DIR`.
+Only if it matches this run's app directory, run `tmux -L <socket> kill-server` and confirm
+with `tmux -L <socket> list-sessions` that the server is gone. Remove this run's temporary
+directory and confirm the path is gone even if tmux never started. Leave other instances and
+the shared screenshot Chrome running.
 
 ## The tmux integration fixture
 
