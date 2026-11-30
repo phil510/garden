@@ -869,32 +869,50 @@ describe('a pane whose socket closed on its own', () => {
 
   it('marks the session refused when the server refused the attach as already attached', async () => {
     const { attachPane } = await loadRegistry()
-    const { useRefusedAttachStore } = await import('../state/refusedAttachStore.js')
+    const { useAttachStatusStore } = await import('../state/attachStatusStore.js')
     attachPane('session-a', aContainer({ width: '800px', height: '600px' }), 0)
 
     lastSocket().handlers.onClose(4009)
 
-    expect(useRefusedAttachStore.getState().refused.has('session-a')).toBe(true)
+    expect(useAttachStatusStore.getState().statuses.get('session-a')).toBe('already-attached')
   })
 
-  it('does not mark the session refused for any other close', async () => {
+  it('reports retries and leaves a distinct failed status when the attempts are exhausted', async () => {
     const { attachPane } = await loadRegistry()
-    const { useRefusedAttachStore } = await import('../state/refusedAttachStore.js')
+    const { useAttachStatusStore } = await import('../state/attachStatusStore.js')
+    attachPane('session-a', aContainer({ width: '800px', height: '600px' }), 0)
+    const socket = lastSocket()
+
+    socket.handlers.onAttachRetry?.(true)
+    expect(useAttachStatusStore.getState().statuses.get('session-a')).toBe('retrying')
+    expect(socket.closed).toBe(false)
+
+    socket.handlers.onAttachRetry?.(false)
+    expect(useAttachStatusStore.getState().statuses.get('session-a')).toBeUndefined()
+
+    socket.handlers.onClose(4500)
+    expect(useAttachStatusStore.getState().statuses.get('session-a')).toBe('failed')
+    expect(socket.closed).toBe(true)
+  })
+
+  it('does not mark the session refused when the pty exits', async () => {
+    const { attachPane } = await loadRegistry()
+    const { useAttachStatusStore } = await import('../state/attachStatusStore.js')
     attachPane('session-a', aContainer({ width: '800px', height: '600px' }), 0)
 
     lastSocket().handlers.onClose(1000)
 
-    expect(useRefusedAttachStore.getState().refused.has('session-a')).toBe(false)
+    expect(useAttachStatusStore.getState().statuses.get('session-a')).toBeUndefined()
   })
 
   it('forgets a refusal when the pane is detached', async () => {
     const { attachPane, detachPane } = await loadRegistry()
-    const { useRefusedAttachStore } = await import('../state/refusedAttachStore.js')
+    const { useAttachStatusStore } = await import('../state/attachStatusStore.js')
     attachPane('session-a', aContainer({ width: '800px', height: '600px' }), 0)
     lastSocket().handlers.onClose(4009)
 
     detachPane('session-a')
 
-    expect(useRefusedAttachStore.getState().refused.has('session-a')).toBe(false)
+    expect(useAttachStatusStore.getState().statuses.get('session-a')).toBeUndefined()
   })
 })

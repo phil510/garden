@@ -10,7 +10,7 @@ import { resolveAgainst, resolvePathLineTarget } from '../features/filetree/proj
 import { refreshRepoList } from '../features/sidebar/repoListCache.js'
 import { screenshotSessionId } from '../screenshotSession.js'
 import { useLocalStore } from '../state/localStore.js'
-import { useRefusedAttachStore } from '../state/refusedAttachStore.js'
+import { useAttachStatusStore } from '../state/attachStatusStore.js'
 import { useSessionStore } from '../state/sessionStore.js'
 import { useSettingsStore } from '../state/settingsStore.js'
 import { useToastStore } from '../state/toastStore.js'
@@ -217,6 +217,7 @@ function createPane(sessionId: string, container: HTMLElement, epoch: number): P
     mouseListeners.abort()
     linkMouse.dispose()
     panes.delete(sessionId)
+    useAttachStatusStore.getState().clearStatus(sessionId)
     socket.close()
     terminal.dispose()
   }
@@ -238,11 +239,16 @@ function createPane(sessionId: string, container: HTMLElement, epoch: number): P
         })
       })
     },
+    onAttachRetry: (retrying) => {
+      const { setStatus, clearStatus } = useAttachStatusStore.getState()
+      if (retrying) setStatus(sessionId, 'retrying')
+      else clearStatus(sessionId)
+    },
     onClose: (code) => {
-      if (code === PANE_CLOSE_CODES.ALREADY_ATTACHED) {
-        useRefusedAttachStore.getState().markRefused(sessionId)
-      }
       dispose()
+      const { setStatus } = useAttachStatusStore.getState()
+      if (code === PANE_CLOSE_CODES.ALREADY_ATTACHED) setStatus(sessionId, 'already-attached')
+      if (code === PANE_CLOSE_CODES.ATTACH_FAILED) setStatus(sessionId, 'failed')
     },
   })
   terminal.onData(linkMouse.input)
@@ -288,9 +294,8 @@ function createPane(sessionId: string, container: HTMLElement, epoch: number): P
 /** Puts the session's pane in `container`, fitted to it and tracking its size. A session already
  *  in the registry is never attached a second time — the server refuses a second concurrent
  *  attach per session, so moving the existing terminal and reusing its socket keeps this window
- *  from refusing itself. A refusal caused by another window ends with the session marked in
- *  `useRefusedAttachStore`. A pane held over from an earlier `epoch` is the one case
- *  where that socket is already gone, so it is replaced rather than reused. */
+ *  from refusing itself. A pane held over from an earlier `epoch` has lost its socket,
+ *  so it is replaced rather than reused. */
 export function attachPane(sessionId: string, container: HTMLElement, epoch: number): void {
   const existing = panes.get(sessionId)
   if (existing !== undefined && shouldReusePane(existing.epoch, epoch)) {
@@ -307,5 +312,5 @@ export function attachPane(sessionId: string, container: HTMLElement, epoch: num
  *  refused so the next attach starts fresh. Safe to call on a session with no open pane. */
 export function detachPane(sessionId: string): void {
   panes.get(sessionId)?.dispose()
-  useRefusedAttachStore.getState().clearRefused(sessionId)
+  useAttachStatusStore.getState().clearStatus(sessionId)
 }

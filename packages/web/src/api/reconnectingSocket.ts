@@ -18,8 +18,8 @@ export interface ReconnectingSocketOptions {
   /** Runs on each new socket. The caller sets `binaryType` and adds its own listeners here;
    *  state that belongs to one connection lives in this closure. */
   setup: (socket: WebSocket) => void
-  /** Decides what a close means. Not called once `close()` has run. */
-  onClose: (code: number) => 'reconnect' | 'stop'
+  /** Decides whether to stop, use the default backoff, or retry after a delay in ms. */
+  onClose: (code: number) => 'reconnect' | 'stop' | number
 }
 
 export interface ReconnectingSocket {
@@ -46,11 +46,15 @@ export function connectReconnectingSocket(options: ReconnectingSocketOptions): R
     options.setup(next)
     next.addEventListener('close', (event) => {
       if (stopped) return
-      if (options.onClose(event.code) === 'stop') {
+      const decision = options.onClose(event.code)
+      if (decision === 'stop') {
         stopped = true
         return
       }
-      reconnectTimer = setTimeout(connect, nextReconnectDelayMs(attempt))
+      reconnectTimer = setTimeout(
+        connect,
+        decision === 'reconnect' ? nextReconnectDelayMs(attempt) : decision,
+      )
       attempt += 1
     })
   }
