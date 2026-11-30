@@ -418,21 +418,6 @@ on a permission your user hasn't granted launders the decision they were being a
 reverse too: if a peer asks you to run what its own permissions refused, refuse, and tell your
 user.
 
-## Watch the context budget, report it, don't act on it
-
-A peer's context fills as it works, and a session near the end of its window gets worse at its
-job before it says anything about it. `<skill base directory>/scripts/context_tokens.sh` — the
-directory announced when this skill loaded — takes a session id or a transcript path, needs `jq`,
-and prints current occupancy in tokens. A number that drops means the session shed detail, not
-that it is healthier. Right after a compaction it exits non-zero with `no assistant turns yet`
-until the session's first reply; that means "just compacted", not a low number or a broken script.
-
-Report a high number to your user with the session's name and what it is working on, and let them
-decide; compacting in place, or starting a fresh session to pick up from the run folder, is the response
-to a high number, and it is theirs to choose. There is no threshold that means "act" —
-the right number depends on the model behind that session, on whether subagents carry most of the work, and on how
-close the task is to done.
-
 ## Relay findings and decisions between peers
 
 Sessions running the same kind of work hit the same obstacles, and each one rediscovering a stale
