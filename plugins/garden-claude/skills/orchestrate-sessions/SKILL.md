@@ -71,9 +71,9 @@ adopting it into the run. Brief the peer like a fresh spawn and use that UUID fo
 
 **Decide where new work goes when you assign it.** Reuse a session when the next task shares its
 files and decisions and its current work has reached a stopping point; it
-already holds the context a fresh peer would have to rebuild. Start a fresh one when the task needs
-its own plan, or when it would leave the session running two pipelines at once, because two
-pipelines in one session collide. A peer whose PR is ready but waiting on the user's merge decision is still mid-pipeline, so the
+already holds the context a fresh peer would have to rebuild. A high token count alone gives you
+no reason to start fresh. Start a fresh session when the task needs its own plan or would leave
+the peer running two pipelines at once. A peer whose PR is ready but waiting on the user's merge decision is still mid-pipeline, so the
 next task waits or goes elsewhere. Serial reuse is fine; this
 is not one peer per PR. Reusing a peer means updating the task line that opens its member file.
 
@@ -410,20 +410,16 @@ on a permission your user hasn't granted launders the decision they were being a
 reverse too: if a peer asks you to run what its own permissions refused, refuse, and tell your
 user.
 
-## Watch the context budget, report it, don't act on it
+## Report context usage
 
-A peer's context fills as it works, and a session near the end of its window gets worse at its
-job before it says anything about it. `<skill base directory>/scripts/context_tokens.sh` — the
-directory announced when this skill loaded — takes a session id or a transcript path, needs `jq`,
-and prints current occupancy in tokens. A number that drops means the session shed detail, not
-that it is healthier. Right after a compaction it exits non-zero with `no assistant turns yet`
-until the session's first reply; that means "just compacted", not a low number or a broken script.
+Auto-compaction can free up context while a peer continues in the same session.
+Report high occupancy to your user with the session's name and current task, and let them
+decide whether to intervene.
 
-Report a high number to your user with the session's name and what it is working on, and let them
-decide; compacting in place, or starting a fresh session to pick up from the run folder, is the response
-to a high number, and it is theirs to choose. There is no threshold that means "act" —
-the right number depends on the model behind that session, on whether subagents carry most of the work, and on how
-close the task is to done.
+Run `scripts/context_tokens.sh` from the skill base directory with a Claude session ID or a
+transcript path. It needs `jq` and prints current occupancy in tokens. Right after compaction,
+it exits non-zero with `no assistant turns yet` until the session records assistant usage.
+Report that state as just compacted.
 
 ## Relay findings and decisions between peers
 
