@@ -26,13 +26,13 @@ miss something that is stuck on them, not to report that you are working.
   times — the original and two repeats — and still have no answer. The first ask of a question is
   just a question; the human may be reading the pane right now. The next question in a live
   conversation never warrants an alert.
-- **You've handed the human a manual step, and can't continue until it's done.** A test driven
-  through a UI or door as the human, an SSO login, a consent prompt: an action you can't do
-  yourself. Alert on the first ask. A handoff isn't a question the human may be reading right now,
-  so waiting for a third ask only leaves you idle. It matters more when you hold something shared,
-  such as a sandbox slot or a lock, since the wait then blocks others too. Say what to do and where
-  the steps are: "Sandbox test steps posted in this pane, ~10 min; I hold the sandbox slot until
-  done." Clear it once the human picks the steps up.
+- **You've handed the human a manual step, and can't continue until it's done** — one you can't do
+  yourself, such as a test driven through a UI or door as the human, an SSO login, a consent
+  prompt. Alert on the first ask: a handoff isn't a question the human may be reading right now, so
+  waiting for a third ask only leaves you idle, and while you hold something shared (a sandbox slot,
+  a lock) others wait too. Say what to do and where the steps are: "Sandbox test steps posted in
+  this pane, ~10 min; I hold the sandbox slot until done." Clear it once the human picks the steps
+  up.
 - **A few events are major on their own.** The workflow skills name them; today that is `ship-it`'s
   "ready to merge". These alert immediately, without waiting for a repeat.
 

@@ -86,13 +86,16 @@ retyped into each brief drift between copies, and a change becomes one edit plus
 the peer its member file is `<its own $GARDEN_SESSION_ID>.md` — the id `garden new --json`
 just returned. It opens with a line naming the peer's task and stays maintained at milestones
 (see "Write the run down" below for why the id, not a label). A _ready_ report also carries the
-head SHA, unresolved review threads (`reviewThreads.isResolved`, paginated; a reply doesn't resolve
-one), the check rollup state and `reviewDecision`, the facts a trusted ready report gets wrong (a reply counted as resolution, red or pending CI, a draft
-PR). `message-session` covers the rest of the brief.
+head SHA, unresolved review threads (`reviewThreads.isResolved`, paginated), the check rollup state
+and `reviewDecision` — the facts a trusted ready report gets wrong (a reply counted as resolution,
+red or pending CI, a draft PR). `message-session` covers the rest of the brief.
 
 Include post-merge cleanup in the brief for work that runs through merge. After confirming
 the merge, the peer finishes its PR watch per `watch-pr`, removes its task worktree and local
-branch when safe, and reports `cleaned`. If cleanup is blocked, the peer reports what remains.
+branch when safe, and reports `cleaned`. Tell it how: move its working directory to the main
+checkout first, then `git -C <main> worktree remove <worktree>` and delete the local branch, as its
+last shell action — removing the directory its shell sits in leaves the shell in a deleted cwd. If
+cleanup is blocked, the peer reports what remains.
 
 When a peer reports `done` or `cleaned` and its assigned work and any required cleanup are
 complete, act in that turn. Reuse the peer for its next task or close it as described in
@@ -133,8 +136,7 @@ system reports that it's gone. Merging a peer's PR yourself, under your own poli
 telling the peer closes its gate — the same rule as above, not an exception: a relayed merge approval
 leaves a peer nothing to check, only your word to trust or refuse, while a merge leaves a public record it
 can confirm instead. Cleanup (worktree, branch) stays with whichever session is alive and holding
-the PR; you inherit it only if that peer died while holding, or can't remove its own worktree
-("Winding down").
+the PR; you inherit it only if that peer died while holding.
 
 **A sub-orchestrator earns its place only with several children** — one PR goes to a plain session,
 since a single child adds a relay hop and a context with nothing to coordinate. **A peer you own
@@ -248,7 +250,7 @@ Every file in the folder has exactly one writer, and anyone in the run may read 
 that one-writer rule is what makes free reading safe with no locking, since no two sessions ever
 race to update the same bytes.
 
-`run.md` is yours alone, and the only state file you keep: a second status note goes stale at every
+`run.md` is yours alone, and the only state file you keep for the run: a second status note goes stale at every
 compaction. It holds only what no other system holds — the standing rules and three short sections:
 
 ```markdown
@@ -283,10 +285,9 @@ top-level, dispatching your first peer mints you one (see "Dispatch" above), so 
 by the time you write the swarm line. A child shows `parent` set and no `swarmId`, which is the normal shape, not a
 failed attach. Find its swarm by following `parent` up, or with `garden ls --json --swarm <id>`.
 
-The roster says who owns what and which gate of yours it waits at; Blocked says what event unblocks
-it. A roster gate is one you hold (paused at draft, a merge ask), so the roster changes only on your
-own actions and copies no pipeline state. A row goes when its work merges or its session is wound
-down.
+The roster says who owns what and which of your gates (paused at draft, a merge ask) it waits at,
+so it changes only on your own actions and copies no pipeline state. A row goes when its work
+merges or its session is wound down. Blocked says what event unblocks it.
 
 Blocked records the event that unblocks, not a status — "waiting on your user", "answered but
 the peer hasn't been told" and "peer has it and is working" look alike in a status field and need
@@ -309,9 +310,9 @@ with the work already done on the likelier branch. One that is costly to reverse
 anything deployed or outward-facing — goes under Blocked as waiting on your user, because
 proceeding would make the decision for them.
 
-Decisions are appended with who made them and on what. The one edit is marking a reversed
-decision's old line "superseded by …" in place, so a reader after compaction doesn't scan forward to
-learn it no longer stands; the reversal and its reason are things nothing else on disk holds.
+Decisions are appended with who made them and on what, since a reversal and its reason are things
+nothing else on disk holds. The one edit is marking a reversed decision's old line "superseded by
+…", so a reader after compaction doesn't scan forward to learn it no longer stands.
 
 Everything else has an authoritative home: `garden ls` owns cwd, branch, liveness and status; git
 owns commits and worktrees; GitHub owns PR, CI and review state. A copy here can only go wrong —
@@ -320,8 +321,8 @@ recently you wrote it. Point at plans, PRs and commits, and when the file disagr
 sources, they win. `run.md` is authoritative only for intent, decisions and who owns what.
 
 Write to it on an assignment, a change at one of your gates, a block or unblock, a decision or a
-standing-rule change, and not otherwise: that keeps it
-small enough that updating it never becomes a task of its own, and means a change to it says
+standing-rule change, and not otherwise: that keeps it small
+enough that updating it never becomes a task of its own, and means a change to it says
 something. It follows that the file is only as current as your last write — a head start for a
 session picking the run up, not live status.
 
@@ -482,11 +483,6 @@ Kill only by full garden id, and only an id that appears in the list of your chi
 session not in it is not yours to kill — ask your user. The garden/tmux name and the messaging name
 differ only by a suffix, so a name picks the wrong session easily, and a mis-kill is silent: its
 owner is never told.
-
-A session's cwd lives in its own worktree, and removing it from inside pulls the directory out from
-under the session's shell and harness, so the parent does it: kill the session, check that `git status --porcelain --ignored` shows only build output and
-gitignored pipeline state (a ship-it worktree always shows `.ship-it/`) and that HEAD is the PR's
-merged head SHA (after a squash merge HEAD isn't on main), then remove the worktree. If either check fails, leave it and tell your user what's in it.
 
 Winding down a peer leaves the run folder in place: other members still need their files, and a
 peer mid-write to its own has no way to know it just disappeared. Remove `.orchestration/<run>/`
