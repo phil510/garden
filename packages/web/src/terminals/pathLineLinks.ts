@@ -12,12 +12,10 @@ const CANDIDATE = /[\w.\-/]+(?::(\d+))?/g
 const FILE_EXTENSION = /\.[a-z][a-z0-9]{0,4}$/
 const TOKEN_START_PREFIX = /[\s([{<"'`]/
 
-/** Whether the whitespace-delimited token around `index` contains a URL scheme separator, so a
- *  file-shaped fragment after a bracket or quote inside a URL isn't claimed. */
-function insideUrl(text: string, index: number): boolean {
-  const start = text.lastIndexOf(' ', index) + 1
-  const end = text.indexOf(' ', index)
-  return text.slice(start, end === -1 ? undefined : end).includes('://')
+function urlTokenPrefix(text: string, index: number): string {
+  let start = index
+  while (start > 0 && !/\s/.test(text[start - 1]!)) start--
+  return text.slice(start, index)
 }
 
 /**
@@ -30,8 +28,8 @@ function insideUrl(text: string, index: number): boolean {
  * A bare path must also end in a short lowercase extension (`src/foo.ts`, `package.json`),
  * which keeps prose, identifiers, versions and slash-joined words from linking, and must start
  * a token, so the tail of a URL (`localhost:5173/src/App.tsx`, `?next=/x.html`) is never
- * claimed ahead of WebLinksAddon. `continuesPreviousRow` marks a soft-wrapped row, whose first
- * characters may be the middle of a URL. Dotted member access like `console.log` looks like a
+ * claimed ahead of the URL provider. `continuesPreviousRow` marks a line whose beginning
+ * has scrolled out of the buffer. Dotted member access like `console.log` looks like a
  * filename and links; clicking a non-file is a silent no-op. Extensionless files (`Makefile`)
  * only link with a `:line`.
  */
@@ -39,9 +37,10 @@ export function findPathLineLinks(text: string, continuesPreviousRow = false): P
   const links: PathLineLink[] = []
   for (const match of text.matchAll(CANDIDATE)) {
     const [full, lineText] = match
+    if (match.index === 0 && continuesPreviousRow) continue
     if (lineText !== undefined) {
       const path = full.slice(0, full.lastIndexOf(':'))
-      if (path.includes('//')) continue
+      if (path.includes('//') || /:\/\/.*[?#]/.test(urlTokenPrefix(text, match.index))) continue
       if (!path.includes('.') && !path.includes('/')) continue
       links.push({ path, line: Number(lineText), index: match.index, length: full.length })
       continue
@@ -49,9 +48,8 @@ export function findPathLineLinks(text: string, continuesPreviousRow = false): P
     const path = full.replace(/\.+$/, '')
     if (path === '' || path.includes('//') || !FILE_EXTENSION.test(path)) continue
     const before = match.index === 0 ? undefined : text[match.index - 1]
-    const startsToken =
-      before === undefined ? !continuesPreviousRow : TOKEN_START_PREFIX.test(before)
-    if (!startsToken || insideUrl(text, match.index)) continue
+    if (before !== undefined && !TOKEN_START_PREFIX.test(before)) continue
+    if (urlTokenPrefix(text, match.index).includes('://')) continue
     links.push({ path, line: null, index: match.index, length: path.length })
   }
   return links

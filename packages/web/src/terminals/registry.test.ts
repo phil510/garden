@@ -17,15 +17,21 @@ class FakeUnicodeHandling {
   register(): void {}
 }
 
-/** Minimal stand-in for xterm's `IBufferLine`. Only `translateToString` is exercised by the
- *  registry, so that's all this needs. */
 class FakeBufferLine {
   constructor(
     private readonly text: string,
     readonly isWrapped = false,
   ) {}
-  translateToString(): string {
-    return this.text
+  translateToString(trimRight = false, start?: number, end?: number): string {
+    const text = this.text.slice(start, end)
+    return trimRight ? text.trimEnd() : text
+  }
+  get length(): number {
+    return this.text.length
+  }
+  getCell(column: number) {
+    const char = this.text[column]
+    if (char !== undefined) return { getChars: () => char, getWidth: () => 1 }
   }
 }
 
@@ -36,38 +42,39 @@ class FakeTerminal {
   disposed = false
   customKeyEventHandler: ((event: KeyboardEvent) => boolean) | undefined
   readonly unicode = new FakeUnicodeHandling()
-  readonly loadedAddons: unknown[] = []
-  /** Registration order of the three link providers. xterm's Linkifier resolves overlapping
-   *  matches by registration order (first registered wins) — this is what a registration-order
-   *  regression would get backwards. */
-  readonly linkRegistrationOrder: string[] = []
   /** The providers registered via `registerLinkProvider`, in registration order, so a test can
    *  call `provideLinks` on one of them directly instead of only observing registration order. */
   readonly linkProviders: ILinkProvider[] = []
   readonly linkHandler: ILinkHandler | undefined
   private readonly bufferLines = new Map<number, FakeBufferLine>()
-  readonly buffer = { active: { getLine: (n: number) => this.bufferLines.get(n) } }
+  readonly buffer = {
+    active: {
+      getLine: (n: number) => {
+        // xterm can wrap an out-of-bounds lookup in a full circular buffer.
+        const length = this.buffer.active.length
+        if (length > 0) return this.bufferLines.get(n % length)
+      },
+      length: 0,
+    },
+  }
 
   constructor(options?: { linkHandler?: ILinkHandler }) {
     this.linkHandler = options?.linkHandler
     FakeTerminal.instances.push(this)
   }
-  loadAddon(addon: unknown): void {
-    this.loadedAddons.push(addon)
-    if (addon instanceof FakeWebLinksAddon) this.linkRegistrationOrder.push('web-links')
-  }
+  loadAddon(): void {}
   open(container: HTMLElement): void {
     this.element = document.createElement('div')
     container.appendChild(this.element)
   }
   registerLinkProvider(provider: ILinkProvider): void {
     this.linkProviders.push(provider)
-    this.linkRegistrationOrder.push(this.linkProviders.length === 1 ? 'markdown-link' : 'path-line')
   }
   /** Sets the text of a 0-based buffer row, as `provideLinks` (1-based line numbers) will read it
    *  back via `getLine(lineNumber - 1)`. */
   setLine(lineNumber0Based: number, text: string, isWrapped = false): void {
     this.bufferLines.set(lineNumber0Based, new FakeBufferLine(text, isWrapped))
+    this.buffer.active.length = Math.max(this.buffer.active.length, lineNumber0Based + 1)
   }
   private dataHandler: ((data: string) => void) | undefined
   onData(handler: (data: string) => void): void {
@@ -96,10 +103,6 @@ class FakeFitAddon {
   proposeDimensions(): PaneSize | undefined {
     return proposed
   }
-}
-
-class FakeWebLinksAddon {
-  constructor(readonly handler?: (event: MouseEvent, uri: string) => void) {}
 }
 
 class FakeSocket {
@@ -145,7 +148,6 @@ class FakeResizeObserver {
 
 vi.mock('@xterm/xterm', () => ({ Terminal: FakeTerminal }))
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: FakeFitAddon }))
-vi.mock('@xterm/addon-web-links', () => ({ WebLinksAddon: FakeWebLinksAddon }))
 const pathLineMocks = vi.hoisted(() => ({
   repos: [] as { path: string }[],
   getFile: undefined as unknown as (...args: unknown[]) => Promise<unknown>,
@@ -335,32 +337,16 @@ describe('attachPane', () => {
     expect(lastTerminal().unicode.activeVersion).toBe(unicodeV11Provider.version)
   })
 
-  it('loads the web links addon so URLs render as clickable links', async () => {
-    const { attachPane } = await loadRegistry()
-
-    attachPane('session-a', aContainer({ width: '800px', height: '600px' }), 0)
-
-    expect(lastTerminal().loadedAddons).toContainEqual(expect.any(FakeWebLinksAddon))
-  })
-
-  it('loads the web links addon on a pane created after the first', async () => {
+  it('asks the markdown provider before the path and URL providers', async () => {
     const { attachPane } = await loadRegistry()
     attachPane('session-a', aContainer({ width: '800px', height: '600px' }), 0)
+    const terminal = lastTerminal()
+    terminal.setLine(0, '[src/a.ts](https://example.com/)')
 
-    attachPane('session-b', aContainer({ width: '800px', height: '600px' }), 0)
-
-    expect(lastTerminal().loadedAddons).toContainEqual(expect.any(FakeWebLinksAddon))
-  })
-
-  it('registers the markdown-link provider, then path:line, then the web links addon, so an overlapping match resolves to the most specific provider', async () => {
-    const { attachPane } = await loadRegistry()
-
-    attachPane('session-a', aContainer({ width: '800px', height: '600px' }), 0)
-
-    expect(lastTerminal().linkRegistrationOrder).toEqual([
-      'markdown-link',
-      'path-line',
-      'web-links',
+    expect(terminal.linkProviders.map((provider) => provideLinks(provider, 1)?.[0]?.text)).toEqual([
+      'src/a.ts',
+      'src/a.ts',
+      'https://example.com/',
     ])
   })
 
@@ -419,6 +405,65 @@ describe('attachPane', () => {
       terminal.setLine(0, 'ers/profile.json', true)
 
       expect(provideLinks(pathLineProvider(terminal), 1)).toBeUndefined()
+    })
+
+    it('opens the full path and line from every segment of a soft wrap', async () => {
+      const { attachPane } = await loadRegistry()
+      const { useLocalStore } = await import('../state/localStore.js')
+      const { useSessionStore } = await import('../state/sessionStore.js')
+      useSessionStore.setState({ sessions: { 'session-a': { cwd: '/work/repo' } } as never })
+      const requestOpenFile = vi.fn()
+      useLocalStore.setState({ requestOpenFile })
+      attachPane('session-a', aContainer({ width: '800px', height: '600px' }), 0)
+      const terminal = lastTerminal()
+      terminal.setLine(0, 'a.ts src/fea')
+      terminal.setLine(1, 'ture/deep/lo', true)
+      terminal.setLine(2, 'ng.ts:42 end', true)
+      terminal.setLine(3, 'next.ts')
+      const provider = pathLineProvider(terminal)
+
+      for (const row of [1, 2, 3]) {
+        const links = provideLinks(provider, row)
+        expect(links?.map((link) => link.text)).toEqual(
+          row === 1 ? ['a.ts', 'src/feature/deep/long.ts:42'] : ['src/feature/deep/long.ts:42'],
+        )
+        const link = links?.at(-1)
+        expect(link?.range).toEqual({ start: { x: 6, y: 1 }, end: { x: 8, y: 3 } })
+        link?.activate(new MouseEvent('click'), link.text)
+      }
+      expect(provideLinks(provider, 4)?.map((link) => link.text)).toEqual(['next.ts'])
+      await vi.waitFor(() => expect(requestOpenFile).toHaveBeenCalledTimes(3))
+      expect(requestOpenFile.mock.calls).toEqual(
+        Array.from({ length: 3 }, () => [
+          { kind: 'session', sessionId: 'session-a' },
+          'src/feature/deep/long.ts',
+          42,
+        ]),
+      )
+    })
+
+    it('keeps erased cells as separators before a wrapped row', async () => {
+      const { attachPane } = await loadRegistry()
+      attachPane('session-a', aContainer({ width: '800px', height: '600px' }), 0)
+      const terminal = lastTerminal()
+      terminal.setLine(0, 'src/foo.ts  ')
+      terminal.setLine(1, 'whatever', true)
+      const provider = pathLineProvider(terminal)
+
+      expect(provideLinks(provider, 1)?.map((link) => link.text)).toEqual(['src/foo.ts'])
+      expect(provideLinks(provider, 2)).toBeUndefined()
+    })
+
+    it('stops at the end of a full buffer whose oldest row starts mid-wrap', async () => {
+      const { attachPane } = await loadRegistry()
+      attachPane('session-a', aContainer({ width: '800px', height: '600px' }), 0)
+      const terminal = lastTerminal()
+      terminal.setLine(0, 'cutoff/ ', true)
+      terminal.setLine(1, 'README.md', true)
+      const provider = pathLineProvider(terminal)
+
+      expect(provideLinks(provider, 2)?.map((link) => link.text)).toEqual(['README.md'])
+      expect(provideLinks(provider, 3)).toBeUndefined()
     })
 
     it('opens a session-target file with no toast', async () => {
@@ -525,25 +570,36 @@ describe('attachPane', () => {
     openSpy.mockRestore()
   })
 
-  it('opens a plain-URL link from the web links addon with explicit noopener and noreferrer', async () => {
+  it('opens the full plain HTTPS URL from every row of a long wrap', async () => {
     const { attachPane } = await loadRegistry()
     const openSpy = vi.spyOn(window, 'open').mockReturnValue(null)
     attachPane('session-a', aContainer({ width: '800px', height: '600px' }), 0)
-    const webLinksAddon = lastTerminal().loadedAddons.find(
-      (addon): addon is FakeWebLinksAddon => addon instanceof FakeWebLinksAddon,
-    )
-    if (webLinksAddon?.handler === undefined) throw new Error('no web links handler registered')
+    const terminal = lastTerminal()
+    const url = `https://example.com/${'a'.repeat(2400)}?next=/a.html:42`
+    const rows = url.match(/.{1,80}/g) ?? []
+    rows.forEach((text, index) => terminal.setLine(index, text, index > 0))
+    const provider = terminal.linkProviders[2]!
 
-    webLinksAddon.handler(new MouseEvent('click'), 'https://example.com/')
+    rows.forEach((_, index) => {
+      expect(provideLinks(pathLineProvider(terminal), index + 1)).toBeUndefined()
+      const links = provideLinks(provider, index + 1)
+      expect(links?.[0]?.text).toBe(url)
+      links?.[0]?.activate(new MouseEvent('click'), links[0].text)
+    })
 
-    expect(openSpy).toHaveBeenCalledWith('https://example.com/', '_blank', 'noopener,noreferrer')
+    expect(openSpy).toHaveBeenCalledTimes(rows.length)
+    expect(
+      openSpy.mock.calls.every(
+        (args) => args[0] === url && args[1] === '_blank' && args[2] === 'noopener,noreferrer',
+      ),
+    ).toBe(true)
     openSpy.mockRestore()
   })
 })
 
 describe('the OSC 8 link handler', () => {
   // xterm's OscLinkProvider reads `options.linkHandler` in exactly one place, so this is the
-  // only structural path an OSC 8 URI can reach `window.open` through — neither WebLinksAddon
+  // only structural path an OSC 8 URI can reach `window.open` through — neither the plain URL provider
   // nor the path:line provider (tested above and via pathLineLinks.test.ts) read this option.
   // The accept/reject matrix for `normalizeLinkUrl` itself lives in hyperlinks.test.ts; this
   // test only needs to prove the wiring doesn't hand a hostile scheme straight to the browser.

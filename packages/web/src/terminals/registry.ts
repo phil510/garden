@@ -1,6 +1,5 @@
 import { PANE_CLOSE_CODES } from '@garden/shared'
 import { FitAddon } from '@xterm/addon-fit'
-import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { getFile } from '../api/client.js'
@@ -15,7 +14,9 @@ import { useSessionStore } from '../state/sessionStore.js'
 import { useSettingsStore } from '../state/settingsStore.js'
 import { useToastStore } from '../state/toastStore.js'
 import { findMarkdownLinks } from './markdownLinks.js'
+import { findBufferLinks } from './bufferLinks.js'
 import { findPathLineLinks } from './pathLineLinks.js'
+import { findWebLinks } from './hyperlinks.js'
 import { resolvePaneKeydown } from './paneKeydown.js'
 import { shouldReusePane } from './paneReuse.js'
 import { createTerminalLinkMouse } from './terminalLinkMouse.js'
@@ -129,17 +130,8 @@ function createPane(sessionId: string, container: HTMLElement, epoch: number): P
   terminal.element?.addEventListener('mousedown', linkMouse.startGesture, mouseCapture)
   container.ownerDocument.addEventListener('mouseup', linkMouse.finishGesture, mouseCapture)
 
-  // xterm's Linkifier resolves overlapping link matches by registration order, first registered
-  // wins. Three providers are registered below, in this order: markdown-link, file path, then
-  // WebLinksAddon. A markdown link's label text can itself look like a path:line reference or a
-  // bare URL (e.g. `[src/foo.ts:42](https://example.com)`), so markdown-link goes first — it's
-  // the only ordering where clicking the label always opens the parenthesized url rather than
-  // being shadowed by a more generic matcher over the same buffer columns. The file-path provider
-  // (`path:line` or a bare path) goes next, still ahead of WebLinksAddon, so a path:line link
-  // (e.g. inside a dev-server URL like `http://localhost:5173/src/App.tsx:120`) keeps opening in
-  // garden's own editor instead of being shadowed by the addon's plain URL match over the same
-  // buffer columns. A bare path that is merely the tail of a URL is excluded by the matcher
-  // itself, not by ordering.
+  // xterm gives earlier providers priority. Markdown labels can look like paths or URLs, and
+  // development-server URLs ending in a file and line should still open in Garden's editor.
   terminal.registerLinkProvider({
     provideLinks(bufferLineNumber, callback) {
       const line = terminal.buffer.active.getLine(bufferLineNumber - 1)
@@ -164,18 +156,13 @@ function createPane(sessionId: string, container: HTMLElement, epoch: number): P
 
   terminal.registerLinkProvider({
     provideLinks(bufferLineNumber, callback) {
-      const line = terminal.buffer.active.getLine(bufferLineNumber - 1)
-      if (line === undefined) {
-        callback(undefined)
-        return
-      }
-      const text = line.translateToString(true)
-      const links = findPathLineLinks(text, line.isWrapped).map((link) => ({
-        text: text.slice(link.index, link.index + link.length),
-        range: {
-          start: { x: link.index + 1, y: bufferLineNumber },
-          end: { x: link.index + link.length + 1, y: bufferLineNumber },
-        },
+      const links = findBufferLinks(
+        terminal.buffer.active,
+        bufferLineNumber,
+        findPathLineLinks,
+      ).map((link) => ({
+        text: link.text,
+        range: link.range,
         activate: () => {
           void openPathLine(sessionId, link.path, link.line)
         },
@@ -184,13 +171,20 @@ function createPane(sessionId: string, container: HTMLElement, epoch: number): P
     },
   })
 
-  // WebLinksAddon's default handler opens a blank window and clears its `opener` by hand, which
-  // isolates the new tab but sends a Referer header naming this page. `openExternalLink` uses an
-  // explicit `noopener,noreferrer` instead, so this custom handler brings plain-URL links up to
-  // the same isolation — and the same allowlist — OSC 8 links get above.
-  terminal.loadAddon(
-    new WebLinksAddon(linkMouse.activate, { hover: linkMouse.hover, leave: linkMouse.leave }),
-  )
+  terminal.registerLinkProvider({
+    provideLinks(bufferLineNumber, callback) {
+      const links = findBufferLinks(terminal.buffer.active, bufferLineNumber, findWebLinks).map(
+        (link) => ({
+          text: link.text,
+          range: link.range,
+          activate: linkMouse.activate,
+          hover: linkMouse.hover,
+          leave: linkMouse.leave,
+        }),
+      )
+      callback(links.length > 0 ? links : undefined)
+    },
+  })
 
   // `proposeDimensions` reports "no size to fit to" in two ways for a pane that is hidden or not
   // laid out yet: NaN, or its own clamped minimum. Either would size the pty to garbage, so

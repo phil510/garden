@@ -126,11 +126,26 @@ export function normalizeLinkUrl(text: string): URL | undefined {
   return url
 }
 
+// Use the punctuation boundaries of xterm's WebLinksAddon for URLs printed in prose.
+const PRINTED_URL = /https?:\/\/[^\s"'!*(){}|\\^<>`]*[^\s"':,.!?{}|\\^~[\]()`<>]/gi
+
+export function findWebLinks(text: string): { index: number; length: number }[] {
+  const links: { index: number; length: number }[] = []
+  for (const { 0: candidate, index } of text.matchAll(PRINTED_URL)) {
+    const url = normalizeLinkUrl(candidate)
+    // URL parsing repairs malformed authorities. Require the printed host to agree.
+    if (url && candidate.toLowerCase().startsWith(`${url.protocol}//${url.host}`)) {
+      links.push({ index, length: candidate.length })
+    }
+  }
+  return links
+}
+
 /** Normalizes and validates `text`, then opens it the way a link click should: a new tab,
  *  explicitly isolated from this page via `noopener` (the new tab gets no `window.opener` back
  *  to us) and `noreferrer` (no Referer header naming this page) rather than relying on a
  *  browser's implicit `noopener` for `_blank`. This is the only path to `window.open` in this
- *  module — both the OSC 8 `linkHandler` and the plain-URL `WebLinksAddon` handler call it
+ *  module — both the OSC 8 `linkHandler` and the plain-URL provider call it
  *  directly with the matched text, so no caller can reach `window.open` without going through
  *  `normalizeLinkUrl`'s allowlist first. A `text` that fails normalization does nothing on
  *  click. There's no "was this actually blocked?" check on the result: `window.open` always
