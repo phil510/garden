@@ -90,7 +90,8 @@ the peer its member file is `<its own $GARDEN_SESSION_ID>.md` — the id `garden
 just returned. It opens with a line naming the peer's task and stays maintained at milestones
 (see "Write the run down" below for why the id, not a label). A _ready_ report also carries the
 head SHA, unresolved review threads (`reviewThreads.isResolved`, paginated; a reply doesn't resolve
-one), the check rollup state and `reviewDecision`, the facts a trusted ready report gets wrong. `message-session` covers the rest of the brief.
+one), the check rollup state and `reviewDecision`, the facts a trusted ready report gets wrong (a reply counted as resolution, red or pending CI, a draft
+PR). `message-session` covers the rest of the brief.
 
 Include post-merge cleanup in the brief for work that runs through merge. After confirming
 the merge, the peer finishes its PR watch per `watch-pr`, removes its task worktree and local
@@ -183,7 +184,7 @@ A wave's life, in order:
    - **Manual steps only the human can do**, such as a login valid for an hour, are demand like a
      question. Peers don't ask for them; each tells you what it is ready to run and how long it
      takes, and you batch those into one ask per window, so one login covers every run that needs
-     it.
+     it. That batched ask is the handoff the `alert` skill raises on the first ask.
 5. **Release review-bot loops last, per PR, one or two at a time.** A PR's loop starts once its
    wave is verified, every PR it depends on has merged, and it has been brought up to date with the
    main branch. A loop that finishes before verification is redone when testing forces a change,
@@ -254,8 +255,8 @@ merge: ask-human (approver: <name>) · create-issue: auto · swarm: 6f1c9e2a-3b7
 
 ## Roster
 
-- PR #170 → session `garden-c1` → paused at draft, awaiting your go
-- issue #160 → session `garden-e2` → loop not yet released
+- PR #170 → session `6f1c9e2a` (garden-c1) → paused at draft, awaiting your go
+- issue #160 → session `3b7d4c58` (garden-e2) → loop not yet released
 
 ## Blocked
 
@@ -272,12 +273,13 @@ merge: ask-human (approver: <name>) · create-issue: auto · swarm: 6f1c9e2a-3b7
 
 `swarm` is your own `swarmId` from `garden ls`, and only a top-level session has one: if you are
 top-level, dispatching your first peer mints you one (see "Dispatch" above), so it's there to record
-by the time you write the header. A child shows `parent` set and no `swarmId`, which is the normal shape, not a
+by the time you write the swarm line. A child shows `parent` set and no `swarmId`, which is the normal shape, not a
 failed attach. Find its swarm by following `parent` up, or with `garden ls --json --swarm <id>`.
 
 The roster says who owns what and which gate of yours it waits at; Blocked says what event unblocks
 it. A roster gate is one you hold (paused at draft, a merge ask), so the roster changes only on your
-own actions and copies no pipeline state.
+own actions and copies no pipeline state. A row goes when its work merges or its session is wound
+down.
 
 Blocked records the event that unblocks, not a status — "waiting on your user", "answered but
 the peer hasn't been told" and "peer has it and is working" look alike in a status field and need
@@ -356,7 +358,7 @@ command in the same checkout you would verify from is evidence: re-running its g
 what it proved, and lands the output in your window twice. Verify before a merge or a deletion, on
 a major decision, when your user asks, or when that peer has been wrong more than once — and
 dispatch a subagent so the evidence doesn't land in your window. "Ready to merge" is live GitHub
-state that changes after the peer wrote it, so before telling your user, read it there and confirm
+state that changes after the peer wrote it, so before telling your user, read it there yourself and confirm
 the owning session is alive (`garden ls`): a cheap read, not a re-review. A
 recommendation out of proportion to the finding behind it is a decision, not a report: put it to
 your user.
@@ -461,7 +463,7 @@ mis-kill is silent: its owner is never told.
 A session whose cwd is inside its own worktree is refused when it tries to remove it, so the parent
 does it: kill the session, check that `git status --porcelain --ignored` shows only build output and
 gitignored pipeline state (a ship-it worktree always shows `.ship-it/`) and that HEAD is the PR's
-merged head SHA (after a squash merge HEAD isn't on main), then remove the worktree.
+merged head SHA (after a squash merge HEAD isn't on main), then remove the worktree. If either check fails, leave it and tell your user what's in it.
 
 Winding down a peer leaves the run folder in place: other members still need their files, and a
 peer mid-write to its own has no way to know it just disappeared. Remove `.orchestration/<run>/`
