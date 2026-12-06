@@ -336,7 +336,9 @@ report is a prompt to check, not the confirmation: **confirm `gh pr view <url> -
 5. **Remove the worktree and local branch** — only if every worker is confirmed stopped. A worker
    whose termination is uncertain may still be writing into the worktree, so keep both and say so.
    Otherwise, from the main checkout (the first entry of
-   `git -C <worktree> worktree list --porcelain`), never from inside the worktree:
+   `git -C <worktree> worktree list --porcelain`), never from inside the worktree: move your
+   working directory to the main checkout first, and make removal your last shell action, since
+   removing the directory your shell sits in leaves it in a deleted cwd.
    `git -C <main> worktree remove <worktree>`, then `git -C <main> branch -D <branch>` — `-D`
    because a squash or rebase merge leaves the branch looking unmerged to git, and `MERGED` was
    just confirmed. Removal must come first: git refuses to delete a branch checked out in a
