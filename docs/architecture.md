@@ -51,10 +51,11 @@ changing one.
   Codex receives hook configuration on a private per-session backend. Hook trust is approved
   through Codex's native UI and persisted by Codex; Garden never writes trust records.
   The separately installed plugins remain opt-in.
-- **Loopback only, no auth.** The server listens on `127.0.0.1`; `HOST` in `config.ts` is a
-  constant, not a setting. Nothing authenticates a request, and the `/fs` endpoints serve file
-  contents scoped only by session cwd, which is not strong enough to expose to a network.
-  Supporting remote access means designing authentication first.
+- **Loopback only, no auth.** The server listens on `127.0.0.1`, fixed in `config.ts`.
+  The file tree and its previews use a session or listed project scope. The absolute file
+  preview route can read files anywhere Garden has OS read access and requires a loopback
+  Host header to guard against DNS rebinding. Remote access requires an authentication and
+  file access design.
 
 ### 1.2 What a session's state is made of
 

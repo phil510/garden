@@ -116,6 +116,10 @@ export function getFile(scope: FsScope, path: string): Promise<FileResponse> {
   return request(`/fs/file?${query.toString()}`)
 }
 
+export function getAbsoluteFile(path: string): Promise<FileResponse> {
+  return request(`/fs/absolute-file?${new URLSearchParams({ path }).toString()}`)
+}
+
 export function updateUiState(patch: UiStateRequest): Promise<OkResponse> {
   return request('/ui-state', {
     method: 'PUT',
