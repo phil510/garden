@@ -36,4 +36,14 @@ describe('Claude launch argv', () => {
       ])
     },
   )
+
+  it('appends the prompt as the last positional argument on spawn only', () => {
+    const request = { id: 'garden-id', cwd: '/repo', prompt: '/pr-walkthrough 12' }
+    expect(claudeCommand(['claude'], 'spawn', '/s.json', request).slice(-3)).toEqual([
+      '--settings',
+      '/s.json',
+      '/pr-walkthrough 12',
+    ])
+    expect(claudeCommand(['claude'], 'resume', '/s.json', request)).not.toContain(request.prompt)
+  })
 })

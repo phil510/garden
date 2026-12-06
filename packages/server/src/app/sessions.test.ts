@@ -64,6 +64,24 @@ describe('createSession harness boundary', () => {
     })
   })
 
+  it('passes an initial prompt to the harness spawn command', async () => {
+    const spawnCommand = vi.fn<(request: HarnessLaunchRequest) => readonly string[]>(() => ['x'])
+    const tmux = {
+      listPanes: () => Promise.resolve([]),
+      newSession: () => Promise.resolve(),
+    } as unknown as TmuxPort
+    await createSession(
+      {
+        projection: { dispatch: vi.fn(), sessions: () => [] } as unknown as Projection,
+        tmux,
+        harness: { ...fakeHarness(), spawnCommand },
+        serverPort: 4310,
+      },
+      { cwd: '/repo', prompt: '/pr-walkthrough 12' },
+    )
+    expect(spawnCommand.mock.calls[0]![0]).toMatchObject({ prompt: '/pr-walkthrough 12' })
+  })
+
   it('does not register a process tmux refused to start', async () => {
     const dispatch = vi.fn()
     const failure = new Error('spawn refused')

@@ -145,6 +145,8 @@ export interface HarnessLaunchRequest {
   readonly model?: string
   readonly effort?: EffortLevel
   readonly permissionMode?: PermissionMode
+  /** Positional prompt for a spawn; resume ignores it. */
+  readonly prompt?: string
 }
 
 export interface TranscriptLayout {

@@ -29,7 +29,7 @@ async function waitFor<T>(read: () => T, accept: (value: T) => boolean): Promise
   throw new Error('condition did not become true')
 }
 
-function setup(backend = '') {
+function setup(backend = '', initialPrompt?: string) {
   const appDir = mkdtempSync(join(tmpdir(), 'codex-launcher-'))
   directories.push(appDir)
   const fake = join(appDir, 'fake.cjs')
@@ -54,6 +54,7 @@ if (mode === 'backend') {
     cwd: appDir,
     backendCommand: [process.execPath, fake, 'backend'],
     terminalCommand: [process.execPath, fake, 'terminal', "literal ' $() argument"],
+    ...(initialPrompt === undefined ? {} : { initialPrompt }),
   })
   function launch() {
     const child = spawn(command[0]!, command.slice(1), {
@@ -109,6 +110,21 @@ describe('Codex session launcher', () => {
     await exited
     expect(dead(backendPid)).toBe(true)
     expect(readCodexEndpoint(fixture.appDir, 'test')).toBeNull()
+  })
+
+  it('appends the initial prompt after --remote and --cd, unexpanded', async () => {
+    const fixture = setup('', '$probe 12')
+    fixture.launch()
+    const tui = await waitFor(() => fixture.info('terminal'), Boolean)
+    const descriptor = readCodexEndpoint(fixture.appDir, 'test')!
+    expect(tui?.args).toEqual([
+      "literal ' $() argument",
+      '--remote',
+      descriptor.endpoint,
+      '--cd',
+      fixture.appDir,
+      '$probe 12',
+    ])
   })
 
   it('stops the terminal when its backend dies', async () => {

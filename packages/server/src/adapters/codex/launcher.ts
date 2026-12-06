@@ -39,6 +39,8 @@ export function codexLauncherCommand(options: {
   cwd: string
   backendCommand: readonly string[]
   terminalCommand: readonly string[]
+  /** Positional prompt for the TUI's first turn, appended after `--remote` and `--cd`. */
+  initialPrompt?: string
 }): readonly string[] {
   const descriptor = codexEndpointPath(options.appDir, options.id)
   mkdirSync(join(options.appDir, 'native-endpoints'), { recursive: true, mode: 0o700 })
@@ -121,7 +123,7 @@ function startTerminal() {
   const temporary = options.descriptor + '.' + generation + '.tmp';
   fs.writeFileSync(temporary, JSON.stringify({version:1,generation,endpoint,pid:process.pid}), {mode:0o600,flag:'wx'});
   fs.renameSync(temporary, options.descriptor);
-  terminal = spawn(options.terminalCommand[0], [...options.terminalCommand.slice(1), '--remote', endpoint, '--cd', options.cwd], {cwd:options.cwd,stdio:'inherit'});
+  terminal = spawn(options.terminalCommand[0], [...options.terminalCommand.slice(1), '--remote', endpoint, '--cd', options.cwd, ...(options.initialPrompt === undefined ? [] : [options.initialPrompt])], {cwd:options.cwd,stdio:'inherit'});
   terminal.once('error', fail);
   terminal.once('exit', code => { stop(code ?? 1); finish(); });
 }
