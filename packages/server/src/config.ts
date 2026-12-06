@@ -226,8 +226,8 @@ export function parseConfigFile(
   if (pollIntervalMinutes !== undefined && !isPollIntervalMinutes(pollIntervalMinutes)) {
     throw new Error(`${source}: "pollIntervalMinutes" must be a positive integer`)
   }
-  if (reviewPrompt !== undefined && !isLaunchCommand(reviewPrompt)) {
-    throw new Error(`${source}: "reviewPrompt" must be a non-empty string`)
+  if (reviewPrompt !== undefined && typeof reviewPrompt !== 'string') {
+    throw new Error(`${source}: "reviewPrompt" must be a string`)
   }
   return {
     port: port ?? defaults.port,
@@ -239,7 +239,7 @@ export function parseConfigFile(
     ignoreAuthors: ignoreAuthors ?? DEFAULT_CONFIG_FILE.ignoreAuthors,
     quietWindowMinutes: quietWindowMinutes ?? DEFAULT_CONFIG_FILE.quietWindowMinutes,
     pollIntervalMinutes: pollIntervalMinutes ?? DEFAULT_CONFIG_FILE.pollIntervalMinutes,
-    ...(reviewPrompt === undefined ? {} : { reviewPrompt }),
+    ...(isLaunchCommand(reviewPrompt) ? { reviewPrompt } : {}),
   }
 }
 

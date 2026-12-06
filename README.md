@@ -80,7 +80,7 @@ garden reads `<appDir>/config.json` on startup, writing a default one on first r
   use — no restart required.
 
 - `reviewPrompt` — optional first prompt for a session that Start creates from a review request;
-  `{number}` becomes the PR number. Unset by default, so Start opens a plain session. Passed to the
+  `{number}` becomes the PR number. Unset by default — and an empty or whitespace-only value counts as unset — so Start opens a plain session. Passed to the
   harness verbatim, so it uses that harness's own syntax: `/pr-walkthrough {number}` (slash
   command) for Claude Code, `$pr-walkthrough {number}` (skill mention) for Codex. Each harness
   instance has its own app dir and so its own template. Config file only, read at each Start (no

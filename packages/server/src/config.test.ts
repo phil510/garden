@@ -323,8 +323,21 @@ describe('parseConfigFile reviewPrompt', () => {
     expect(parsed.reviewPrompt).toBe('$pr-walkthrough {number}')
   })
 
-  it.each([[7], [''], ['   ']])('rejects reviewPrompt of %j', (value) => {
-    expect(() => parseConfigFile(JSON.stringify({ reviewPrompt: value }), '/c.json')).toThrow(
+  it.each([[''], ['   ']])(
+    'treats blank reviewPrompt %j as unset without resetting the config',
+    (value) => {
+      const parsed = parseConfigFile(
+        JSON.stringify({ reviewPrompt: value, roots: ['/work'], port: 4321 }),
+        '/c.json',
+      )
+      expect(parsed.reviewPrompt).toBeUndefined()
+      expect(parsed.roots).toEqual(['/work'])
+      expect(parsed.port).toBe(4321)
+    },
+  )
+
+  it('rejects a non-string reviewPrompt', () => {
+    expect(() => parseConfigFile(JSON.stringify({ reviewPrompt: 7 }), '/c.json')).toThrow(
       /"reviewPrompt"/,
     )
   })
