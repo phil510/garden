@@ -84,10 +84,13 @@ is not one peer per PR. Reusing a peer means updating the task line that opens i
 finishes, and immediately if blocked, with a pointer to the result, its state, and what it needs
 from you. Give it your full Garden UUID (your `GARDEN_SESSION_ID`); the peer cannot derive it. Without that contract a peer goes
 silent on completion or returns the whole story. Include the run folder's absolute path too, and
-tell the peer its member file is `<its own $GARDEN_SESSION_ID>.md` — the id `garden new --json`
+point the brief at `run.md`'s `## Standing rules` so it carries only the task and its deltas: rules
+retyped into each brief drift between copies, and a change becomes one edit plus a short relay. Tell
+the peer its member file is `<its own $GARDEN_SESSION_ID>.md` — the id `garden new --json`
 just returned. It opens with a line naming the peer's task and stays maintained at milestones
-(see "Write the run down" below for why the id, not a label). `message-session` covers the rest
-of the brief.
+(see "Write the run down" below for why the id, not a label). A _ready_ report also carries the
+head SHA, unresolved review threads (`reviewThreads.isResolved`, paginated; a reply doesn't resolve
+one), the check rollup state and `reviewDecision`, the facts a trusted ready report gets wrong. `message-session` covers the rest of the brief.
 
 Include post-merge cleanup in the brief for work that runs through merge. After confirming
 the merge, the peer finishes its PR watch per `watch-pr`, removes its task worktree and local
@@ -132,9 +135,12 @@ system reports that it's gone. Merging a peer's PR yourself, under your own poli
 telling the peer closes its gate — the same rule as above, not an exception: a relayed merge approval
 leaves a peer nothing to check, only your word to trust or refuse, while a merge leaves a public record it
 can confirm instead. Cleanup (worktree, branch) stays with whichever session is alive and holding
-the PR; you inherit it only if that peer died while holding.
+the PR; you inherit it only if that peer died while holding, or can't remove its own worktree
+("Winding down").
 
-**A peer you own that runs its own sessions is part of your swarm**, so the rules in "Pace a large
+**A sub-orchestrator earns its place only with several children** — one PR goes to a plain session,
+since a single child adds a relay hop and a context with nothing to coordinate. **A peer you own
+that runs its own sessions is part of your swarm**, so the rules in "Pace a large
 swarm in waves" go into the brief it gives its own peers. Telling it what's happening in the run
 informs the sub-swarm without governing it: its sessions put asks in front of the human at
 their own pace, and the gate you are holding has quietly been bypassed.
@@ -234,13 +240,22 @@ Every file in the folder has exactly one writer, and anyone in the run may read 
 that one-writer rule is what makes free reading safe with no locking, since no two sessions ever
 race to update the same bytes.
 
-`run.md` is yours alone. It holds only what no other system holds — a policy header and two
-sections:
+`run.md` is yours alone, and the only state file you keep: a second status note goes stale at every
+compaction. It holds only what no other system holds — the standing rules and three short sections:
 
 ```markdown
 # settings-ui — started 2026-09-21
 
+## Standing rules
+
 merge: ask-human (approver: <name>) · create-issue: auto · swarm: 6f1c9e2a-3b7d-4c58-9a0e-2d4f8b1c7e35
+
+- merge main in, never rebase
+
+## Roster
+
+- PR #170 → session `garden-c1` → paused at draft, awaiting your go
+- issue #160 → session `garden-e2` → loop not yet released
 
 ## Blocked
 
@@ -250,8 +265,8 @@ merge: ask-human (approver: <name>) · create-issue: auto · swarm: 6f1c9e2a-3b7
 
 ## Decisions
 
-- user: settings read path is client-only, no server proxy
-- user: proxy through the server after all (supersedes client-only — CORS blocked the direct read)
+- user: settings read path is client-only, no server proxy (superseded by: proxy through the server)
+- user: proxy through the server after all (CORS blocked the direct read)
 - default, awaiting user: settings cache TTL 60s (cheap to change; PR #171 records it)
 ```
 
@@ -259,6 +274,10 @@ merge: ask-human (approver: <name>) · create-issue: auto · swarm: 6f1c9e2a-3b7
 top-level, dispatching your first peer mints you one (see "Dispatch" above), so it's there to record
 by the time you write the header. A child shows `parent` set and no `swarmId`, which is the normal shape, not a
 failed attach. Find its swarm by following `parent` up, or with `garden ls --json --swarm <id>`.
+
+The roster says who owns what and which gate of yours it waits at; Blocked says what event unblocks
+it. A roster gate is one you hold (paused at draft, a merge ask), so the roster changes only on your
+own actions and copies no pipeline state.
 
 Blocked records the event that unblocks, not a status — "waiting on your user", "answered but
 the peer hasn't been told" and "peer has it and is working" look alike in a status field and need
@@ -281,16 +300,18 @@ with the work already done on the likelier branch. One that is costly to reverse
 anything deployed or outward-facing — goes under Blocked as waiting on your user, because
 proceeding would make the decision for them.
 
-Decisions are appended with who made them and on what, never edited: a reversed decision and the
-reason it was reversed are both things nothing else on disk holds.
+Decisions are appended with who made them and on what. The one edit is marking a reversed
+decision's old line "superseded by …" in place, so a reader after compaction doesn't scan forward to
+learn it no longer stands; the reversal and its reason are things nothing else on disk holds.
 
 Everything else has an authoritative home: `garden ls` owns cwd, branch, liveness and status; git
 owns commits and worktrees; GitHub owns PR, CI and review state. A copy here can only go wrong —
 a green CI line is about a commit, not a time, so it is stale the moment a peer pushes however
 recently you wrote it. Point at plans, PRs and commits, and when the file disagrees with those
-sources, they win. `run.md` is authoritative only for intent and decisions.
+sources, they win. `run.md` is authoritative only for intent, decisions and who owns what.
 
-Write to it on a block or unblock, or a decision, and not otherwise: that keeps it
+Write to it on an assignment, a change at one of your gates, a block or unblock, a decision or a
+standing-rule change, and not otherwise: that keeps it
 small enough that updating it never becomes a task of its own, and means a change to it says
 something. It follows that the file is only as current as your last write — a head start for a
 session picking the run up, not live status.
@@ -310,7 +331,7 @@ that survived what your own context didn't.
 ## Keep the traffic small
 
 `message-session` owns address resolution and note sizing. Load it before your first message of
-the run, and **put it in every brief**: tell the peer to load it before it reports back, because a
+the run, and **put it in the standing rules**: every peer then loads it before it reports back, because a
 peer's five-page report costs you what your five-page brief cost it, and a peer that never read
 the skill has no reason to know that.
 
@@ -334,7 +355,9 @@ A peer running its own pipeline has already had a review stage, and output it pa
 command in the same checkout you would verify from is evidence: re-running its greps re-proves
 what it proved, and lands the output in your window twice. Verify before a merge or a deletion, on
 a major decision, when your user asks, or when that peer has been wrong more than once — and
-dispatch a subagent so the evidence doesn't land in your window. A
+dispatch a subagent so the evidence doesn't land in your window. "Ready to merge" is live GitHub
+state that changes after the peer wrote it, so before telling your user, read it there and confirm
+the owning session is alive (`garden ls`): a cheap read, not a re-review. A
 recommendation out of proportion to the finding behind it is a decision, not a report: put it to
 your user.
 
@@ -352,7 +375,9 @@ touch a contract or invariant says so and runs rounds; the peer's judgment stays
 stack, tell each peer to batch: say when the batch ends and review the final heads once, since each
 intermediate head is superseded before anyone merges it. In a queue of PRs waiting to merge, bring
 up to date only the one that merges, or has its loop released, next: every merge moves the base
-again, so updating the whole queue after each one redoes the same work once per merge ahead of it.
+again, so updating the whole queue after each one redoes the same work once per merge ahead of it. A push
+to an approved PR usually dismisses its approval, while the host's "update branch" (a conflict-free
+merge of the base) may keep it; that is repo policy to check, not a constant.
 
 ## Wait on reports, never by polling
 
@@ -432,6 +457,11 @@ Kill only by full garden id, and only an id that appears in the list of your chi
 `garden ls --json | jq -r --arg me "$GARDEN_SESSION_ID" '.[] | select(.parent==$me) | .id'`. A
 session not in it is not yours to kill — ask your user. A visible name can be reused or shared, so a name picks the wrong session easily, and a
 mis-kill is silent: its owner is never told.
+
+A session whose cwd is inside its own worktree is refused when it tries to remove it, so the parent
+does it: kill the session, check that `git status --porcelain --ignored` shows only build output and
+gitignored pipeline state (a ship-it worktree always shows `.ship-it/`) and that HEAD is the PR's
+merged head SHA (after a squash merge HEAD isn't on main), then remove the worktree.
 
 Winding down a peer leaves the run folder in place: other members still need their files, and a
 peer mid-write to its own has no way to know it just disappeared. Remove `.orchestration/<run>/`

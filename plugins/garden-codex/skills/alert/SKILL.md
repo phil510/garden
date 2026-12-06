@@ -2,9 +2,11 @@
 name: alert
 description: >-
   Use when this session is blocked on something only the human can provide — a scope or judgment
-  call, an approval reserved for the human, a manual step such as a login — and it has already
-  asked for it three times — the original and two repeats — without an answer. Not for the first
-  ask, and not for the next question in a live conversation. Also use for the events a workflow skill names as major on their
+  call, an approval reserved for the human — and it has already asked for it three times — the
+  original and two repeats — without an answer. Not for the first ask of a question, and not for the
+  next question in a live conversation. Use on the first ask when the session has handed the human a
+  manual step it can't do itself and can't continue without — a login, a test run as the human, a
+  consent prompt. Also use for the events a workflow skill names as major on their
   own (ship-it's "ready to merge"), and whenever an alert is already up and what is open has
   changed or nothing waits on the human any more. Covers raising, rewriting and clearing the
   session's alert with `garden alert`.
@@ -20,10 +22,17 @@ miss something that is stuck on them, not to report that you are working.
 ## When to alert
 
 - **Blocked on the human, and the ask has gone unanswered.** You need something only the human can
-  give: a scope or judgment call, an approval reserved for the human, a manual step like a login.
-  You have asked for it three times — the original and two repeats — and still have no answer. The
-  first ask is just a question; the human may be reading the pane right now. The next question in a
-  live conversation never warrants an alert.
+  give: a scope or judgment call, an approval reserved for the human. You have asked for it three
+  times — the original and two repeats — and still have no answer. The first ask of a question is
+  just a question; the human may be reading the pane right now. The next question in a live
+  conversation never warrants an alert.
+- **You've handed the human a manual step, and can't continue until it's done.** A test driven
+  through a UI or door as the human, an SSO login, a consent prompt: an action you can't do
+  yourself. Alert on the first ask. A handoff isn't a question the human may be reading right now,
+  so waiting for a third ask only leaves you idle. It matters more when you hold something shared,
+  such as a sandbox slot or a lock, since the wait then blocks others too. Say what to do and where
+  the steps are: "Sandbox test steps posted in this pane, ~10 min; I hold the sandbox slot until
+  done." Clear it once the human picks the steps up.
 - **A few events are major on their own.** The workflow skills name them; today that is `ship-it`'s
   "ready to merge". These alert immediately, without waiting for a repeat.
 
@@ -59,5 +68,5 @@ How readily to alert depends on who is already watching:
 - **Solo and orchestrator sessions** rarely alert. The human watches those panes directly, so a
   question there is already in front of them.
 - **Child sessions of an orchestrator** may alert more readily. They report to both the
-  orchestrator and the human, and the human may be watching a different pane. The repeat rule still
-  applies; a child just meets it sooner, since an unanswered ask there is more likely to go unseen.
+  orchestrator and the human, and the human may be watching a different pane. The repeat rule for
+  questions still applies; a child just meets it sooner, since an unanswered ask there is more likely to go unseen.
