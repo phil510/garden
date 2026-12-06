@@ -129,7 +129,24 @@ describe('resolvePathLineTarget', () => {
     })
   })
 
-  it('returns null for a path outside every project and the session cwd', () => {
-    expect(resolvePathLineTarget(repos, '/scratch/proj', 's1', '/etc/hosts', 1)).toBeNull()
+  it('opens an absolute path outside the listed projects as a transient preview', () => {
+    expect(resolvePathLineTarget(repos, '/scratch/proj', 's1', '/outside/notes.md', 1)).toEqual({
+      kind: 'absolute',
+      path: '/outside/notes.md',
+      line: 1,
+    })
+  })
+
+  it('keeps parent segments in an explicit absolute path for filesystem resolution', () => {
+    const path = '/work/app/symlink/../notes.md'
+    expect(resolvePathLineTarget(repos, undefined, 's1', path, null)).toEqual({
+      kind: 'absolute',
+      path,
+      line: null,
+    })
+  })
+
+  it('returns null for a relative path outside every project and the session cwd', () => {
+    expect(resolvePathLineTarget(repos, '/scratch/proj', 's1', '../notes.md', 1)).toBeNull()
   })
 })

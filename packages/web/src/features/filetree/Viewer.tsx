@@ -1,7 +1,6 @@
 import type { FileResponse } from '@garden/shared'
 import type { ThemedToken } from 'shiki'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { getFile } from '../../api/client'
 import { commandFailureMessage } from '../../api/reportCommandFailure'
 import { useLocalStore, type OpenFileRequest } from '../../state/localStore'
 import { useSessionStore } from '../../state/sessionStore'
@@ -14,11 +13,11 @@ import { tokenStyle } from './tokenStyle'
 import { resetModeForOpenedFile, shouldResetMode, type ViewMode } from './viewMode'
 import {
   activeSource,
+  fetchViewerFile,
   isLoading,
   liveTransient,
   nextLoaded,
   sourceKey,
-  sourceScope,
   type LoadedFile,
   type TransientFile,
 } from './viewerSource'
@@ -27,25 +26,25 @@ interface ViewerProps {
   /** The panel's shown project root, and that root's persisted open file (root-relative). */
   root: string | null
   openFile: string | null
-  /** Called once a session-sourced request has loaded, so the panel can bring this tab forward. */
-  onSessionFileOpened: () => void
+  /** Called once a transient file loads, so the panel can bring this tab forward. */
+  onTransientFileOpened: () => void
   /** The path of the file currently displayed, or null; the tab above takes its name from it. */
   onShownPathChange: (path: string | null) => void
-  /** Whether a session-sourced file is on top of the root's open file, so the tree can skip highlighting it. */
+  /** Whether a transient file is on top of the root's open file. */
   onTransientShownChange: (shown: boolean) => void
 }
 
 /**
  * Read-only, one file at a time, no tabs of its own. Shows the panel root's persisted open file,
- * unless a `path:line` click from a pane with no containing project put a session-sourced file
- * on top of it (transient: cleared when the root or open file changes, never persisted). Both
+ * unless a terminal link opened a transient file (cleared when the root or open file changes,
+ * and never persisted). Both
  * refetch on every refresh epoch. A file that fails to load shows its error in place of the
  * content, including when a refetch fails after an earlier success.
  */
 export function Viewer({
   root,
   openFile,
-  onSessionFileOpened,
+  onTransientFileOpened,
   onShownPathChange,
   onTransientShownChange,
 }: ViewerProps) {
@@ -100,7 +99,7 @@ export function Viewer({
       return () => undefined
     }
     let cancelled = false
-    getFile(sourceScope(source), source.path)
+    fetchViewerFile(source)
       .then((response) => {
         if (!cancelled) recordResult(key, { kind: 'file', file: response })
       })
@@ -131,16 +130,25 @@ export function Viewer({
       return () => undefined
     }
     let cancelled = false
+    const target = { ...requested, path }
     const show = (result: LoadedFile['result'], pendingLineAfter: number | null) => {
-      const next: TransientFile = { sessionId: requested.sessionId, path, root, openFile }
-      const nextKey = sourceKey({ kind: 'session', sessionId: next.sessionId, path })
+      const next: TransientFile = { source: target, root, openFile }
+      const nextKey = sourceKey(target)
       if (nextKey !== key) justLoadedKey.current = nextKey
       setTransient(next)
       recordResult(nextKey, result)
+      if (
+        pendingLineAfter !== null &&
+        result.kind === 'file' &&
+        result.file.kind === 'text' &&
+        isMarkdownFile(result.file.path)
+      ) {
+        setMode('source')
+      }
       setPendingLine(pendingLineAfter)
-      onSessionFileOpened()
+      onTransientFileOpened()
     }
-    getFile({ sessionId: requested.sessionId }, path)
+    fetchViewerFile(target)
       .then((response) => {
         if (!cancelled) show({ kind: 'file', file: response }, line)
       })
@@ -148,7 +156,10 @@ export function Viewer({
         if (cancelled) return
         // A `path:line` the server can't resolve may be a false-positive match in terminal
         // output, so say so in a toast rather than opening an error view for it.
-        const cwd = useSessionStore.getState().sessions[requested.sessionId]?.cwd
+        const cwd =
+          requested.kind === 'session'
+            ? useSessionStore.getState().sessions[requested.sessionId]?.cwd
+            : undefined
         const message = openFailureMessage(error, displayPath(cwd, path))
         if (message !== null) {
           useToastStore.getState().showToast(message, 'error')
@@ -171,7 +182,7 @@ export function Viewer({
     onShownPathChange(shownPath)
   }, [shownPath, onShownPathChange])
 
-  const transientShown = source?.kind === 'session'
+  const transientShown = source !== null && source.kind !== 'root'
   useEffect(() => {
     onTransientShownChange(transientShown)
   }, [transientShown, onTransientShownChange])
@@ -259,7 +270,9 @@ export function Viewer({
   return (
     <div className="fp-viewer">
       <div className="fp-viewer-header">
-        <span className="fp-viewer-path">{file.path}</span>
+        <span className="fp-viewer-path" title={file.path}>
+          {file.path}
+        </span>
         {truncatedShown && (
           <span className="fp-viewer-truncated" title="Only the start of this file is shown.">
             Truncated

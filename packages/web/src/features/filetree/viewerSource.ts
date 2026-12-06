@@ -1,16 +1,13 @@
 import type { FileResponse } from '@garden/shared'
-import type { FsScope } from '../../api/client'
+import { getAbsoluteFile, getFile } from '../../api/client'
+import type { OpenFileRequest } from '../../state/localStore'
 
-/** A file the viewer can show: root-relative inside a listed project, or session-cwd-relative. */
-export type ViewerSource =
-  | { kind: 'root'; root: string; path: string }
-  | { kind: 'session'; sessionId: string; path: string }
+export type ViewerSource = OpenFileRequest['source'] & { path: string }
 
-/** A session-sourced file shown on top of the persisted one. It lives only while the panel's
+/** A transient file shown on top of the persisted one. It lives only while the panel's
  *  root and open file are what they were when it opened. */
 export interface TransientFile {
-  sessionId: string
-  path: string
+  source: Exclude<ViewerSource, { kind: 'root' }>
   root: string | null
   openFile: string | null
 }
@@ -34,19 +31,28 @@ export function activeSource(
   transient: TransientFile | null,
 ): ViewerSource | null {
   const live = liveTransient(root, openFile, transient)
-  if (live !== null) return { kind: 'session', sessionId: live.sessionId, path: live.path }
+  if (live !== null) return live.source
   if (root !== null && openFile !== null) return { kind: 'root', root, path: openFile }
   return null
 }
 
 export function sourceKey(source: ViewerSource): string {
-  return source.kind === 'root'
-    ? `root ${source.root} ${source.path}`
-    : `session ${source.sessionId} ${source.path}`
+  switch (source.kind) {
+    case 'root':
+      return `root ${source.root} ${source.path}`
+    case 'session':
+      return `session ${source.sessionId} ${source.path}`
+    case 'absolute':
+      return `absolute ${source.path}`
+  }
 }
 
-export function sourceScope(source: ViewerSource): FsScope {
-  return source.kind === 'root' ? { root: source.root } : { sessionId: source.sessionId }
+export function fetchViewerFile(source: ViewerSource): Promise<FileResponse> {
+  if (source.kind === 'absolute') return getAbsoluteFile(source.path)
+  return getFile(
+    source.kind === 'root' ? { root: source.root } : { sessionId: source.sessionId },
+    source.path,
+  )
 }
 
 /** Whether a refetch brought nothing new, so the viewer can keep its view mode and scroll. */
