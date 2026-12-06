@@ -1,6 +1,7 @@
 import type { ErrorResponse } from '@garden/shared'
 import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify'
 import {
+  InvalidFilePathError,
   NotADirectoryError,
   NotAFileError,
   PathNotFoundError,
@@ -39,6 +40,7 @@ const STATUS_BY_ERROR: readonly (readonly [ErrorClass, number])[] = [
   [ConfigWriteRefusedError, 409],
   [RootNotListedError, 403],
   [PathOutsideRootError, 400],
+  [InvalidFilePathError, 400],
   [NotAFileError, 400],
   [NotADirectoryError, 400],
 ]

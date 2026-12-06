@@ -53,6 +53,34 @@ describe('findPathLineLinks', () => {
       ])
     })
 
+    it('links an extensionless absolute path', () => {
+      expect(findPathLineLinks('read /tmp/fixture')).toEqual([
+        { path: '/tmp/fixture', line: null, index: 5, length: 12 },
+      ])
+    })
+
+    it('links the whole quoted absolute path and keeps its optional line', () => {
+      expect(findPathLineLinks('see "/tmp/fixture notes.md":3')).toEqual([
+        { path: '/tmp/fixture notes.md', line: 3, index: 5, length: 21 },
+      ])
+    })
+
+    it('keeps a line and column inside a quoted absolute link', () => {
+      expect(findPathLineLinks('see `/tmp/report.md:42:2` next')).toEqual([
+        { path: '/tmp/report.md', line: 42, index: 5, length: 19 },
+      ])
+    })
+
+    it('links a complete absolute path with unicode and punctuation', () => {
+      expect(findPathLineLinks('see /tmp/Café+notes@home.txt').map((link) => link.path)).toEqual([
+        '/tmp/Café+notes@home.txt',
+      ])
+    })
+
+    it('does not link the prefix of an unquoted absolute filename', () => {
+      expect(findPathLineLinks('see /tmp/notes!final.txt')).toEqual([])
+    })
+
     it('links a file in the current directory', () => {
       expect(findPathLineLinks('see package.json and README.md').map((l) => l.path)).toEqual([
         'package.json',

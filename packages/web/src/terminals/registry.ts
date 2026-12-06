@@ -5,8 +5,8 @@ import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { getFile } from '../api/client.js'
 import { connectPaneSocket, type PaneSize } from '../api/paneSocket.js'
-import { openFailureMessage } from '../features/filetree/pathLineErrors.js'
-import { resolveAgainst, resolvePathLineTarget } from '../features/filetree/projectPaths.js'
+import { displayPath, openFailureMessage } from '../features/filetree/pathLineErrors.js'
+import { resolvePathLineTarget } from '../features/filetree/projectPaths.js'
 import { refreshRepoList } from '../features/sidebar/repoListCache.js'
 import { screenshotSessionId } from '../screenshotSession.js'
 import { useLocalStore } from '../state/localStore.js'
@@ -52,21 +52,24 @@ function hasSize(element: HTMLElement): boolean {
   return parseFloat(style.width) > 0 && parseFloat(style.height) > 0
 }
 
-/** Opens a clicked file path, with an optional line, in the file panel: re-rooting it onto the
- *  project containing the file, or showing it through the session when no listed project does. */
+/** Opens a clicked file path in its project or as a transient preview. */
 async function openPathLine(sessionId: string, path: string, line: number | null): Promise<void> {
   const cwd = useSessionStore.getState().sessions[sessionId]?.cwd
   const { showToast } = useToastStore.getState()
-  if (cwd === undefined) {
+  if (cwd === undefined && !path.startsWith('/')) {
     showToast(`Can't open ${path}: session directory unknown`, 'error')
     return
   }
   const target = resolvePathLineTarget((await refreshRepoList()) ?? [], cwd, sessionId, path, line)
   if (target === null) {
-    showToast(`${resolveAgainst(cwd, path)} isn't in any known project`, 'error')
+    showToast(`${displayPath(cwd, path)} isn't in any known project`, 'error')
     return
   }
   const store = useLocalStore.getState()
+  if (target.kind === 'absolute') {
+    store.requestOpenFile({ kind: 'absolute' }, target.path, target.line)
+    return
+  }
   if (target.kind === 'session') {
     store.requestOpenFile({ kind: 'session', sessionId }, target.path, target.line)
     return
@@ -76,8 +79,13 @@ async function openPathLine(sessionId: string, path: string, line: number | null
   try {
     await getFile({ root: target.root }, target.path)
   } catch (error) {
-    const message = openFailureMessage(error, resolveAgainst(cwd, path))
+    const message = openFailureMessage(error, displayPath(cwd, path))
     if (message !== null) {
+      if (path.startsWith('/')) {
+        // An explicit absolute link can also name a repository symlink to a file outside it.
+        store.requestOpenFile({ kind: 'absolute' }, path, line)
+        return
+      }
       showToast(message, 'error')
       return
     }

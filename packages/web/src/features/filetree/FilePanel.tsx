@@ -95,7 +95,7 @@ export function FilePanel({ onReveal }: { onReveal: () => void }) {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [bumpFsRefresh])
 
-  // A session-fallback file switches the tab without persisting it for the root, so the choice
+  // A transient file switches the tab without persisting it for the root, so the choice
   // lives here, tied to the root it was made for.
   const [tabOverride, setTabOverride] = useState<TabOverride | null>(null)
   if (tabOverride !== null && tabOverride.root !== root) setTabOverride(null)
@@ -112,6 +112,7 @@ export function FilePanel({ onReveal }: { onReveal: () => void }) {
   )
 
   const [shownPath, setShownPath] = useState<string | null>(null)
+  const editorLabel = shownPath?.startsWith('/') ? shownPath.split('/').at(-1) : shownPath
   const [transientShown, setTransientShown] = useState(false)
 
   const loadDir = useCallback(
@@ -147,7 +148,7 @@ export function FilePanel({ onReveal }: { onReveal: () => void }) {
     requestOpenFile({ kind: 'root', root }, path, null)
   }
 
-  const onSessionFileOpened = useCallback(() => setTabOverride({ root, tab: 'editor' }), [root])
+  const onTransientFileOpened = useCallback(() => setTabOverride({ root, tab: 'editor' }), [root])
 
   return (
     <>
@@ -205,7 +206,7 @@ export function FilePanel({ onReveal }: { onReveal: () => void }) {
           title={shownPath ?? undefined}
           onClick={() => setTab('editor')}
         >
-          {shownPath ?? 'Editor'}
+          {editorLabel ?? 'Editor'}
         </button>
       </div>
       <div className="fp-tab-content" hidden={activeTab !== 'files'}>
@@ -245,7 +246,7 @@ export function FilePanel({ onReveal }: { onReveal: () => void }) {
           root={root}
           openFile={openFilePath}
           onReveal={onReveal}
-          onSessionFileOpened={onSessionFileOpened}
+          onTransientFileOpened={onTransientFileOpened}
           onShownPathChange={setShownPath}
           onTransientShownChange={setTransientShown}
         />
