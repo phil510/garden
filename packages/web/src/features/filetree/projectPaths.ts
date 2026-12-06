@@ -1,9 +1,10 @@
 import type { RepoEntry } from '@garden/shared'
 
-/** Where a clicked `path:line` opens: a listed project root, or the clicking session's own cwd. */
+/** Where a clicked file path opens in the viewer. */
 export type PathLineTarget =
   | { kind: 'root'; root: string; path: string; line: number | null }
   | { kind: 'session'; sessionId: string; path: string; line: number | null }
+  | { kind: 'absolute'; path: string; line: number | null }
 
 /** Collapses `.`, `..` and repeated separators in an absolute POSIX path, lexically. */
 export function normalizePath(abs: string): string {
@@ -58,15 +59,24 @@ export function relativeTo(root: string, abs: string): string {
 /** Decides where a terminal `path:line` click opens; null when no route can reach the file. */
 export function resolvePathLineTarget(
   repos: readonly RepoEntry[],
-  sessionCwd: string,
+  sessionCwd: string | undefined,
   sessionId: string,
   clicked: string,
   line: number | null,
 ): PathLineTarget | null {
-  const abs = resolveAgainst(sessionCwd, clicked)
+  const isAbsolute = clicked.startsWith('/')
+  const abs = isAbsolute
+    ? clicked
+    : sessionCwd === undefined
+      ? null
+      : resolveAgainst(sessionCwd, clicked)
+  if (abs === null) return null
+  // Let the filesystem resolve an explicit path with `..` against any symlinks it traverses.
+  if (isAbsolute && normalizePath(abs) !== abs) return { kind: 'absolute', path: abs, line }
   const entry = mostSpecificEntry(repos, abs)
   if (entry) return { kind: 'root', root: entry.path, path: relativeTo(entry.path, abs), line }
-  if (isWithin(sessionCwd, abs)) {
+  if (isAbsolute) return { kind: 'absolute', path: abs, line }
+  if (sessionCwd !== undefined && isWithin(sessionCwd, abs)) {
     return { kind: 'session', sessionId, path: relativeTo(sessionCwd, abs), line }
   }
   return null

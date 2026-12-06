@@ -341,11 +341,11 @@ describe('attachPane', () => {
     const { attachPane } = await loadRegistry()
     attachPane('session-a', aContainer({ width: '800px', height: '600px' }), 0)
     const terminal = lastTerminal()
-    terminal.setLine(0, '[src/a.ts](https://example.com/)')
+    terminal.setLine(0, '[src/a.ts:42](https://example.com/)')
 
     expect(terminal.linkProviders.map((provider) => provideLinks(provider, 1)?.[0]?.text)).toEqual([
-      'src/a.ts',
-      'src/a.ts',
+      'src/a.ts:42',
+      'src/a.ts:42',
       'https://example.com/',
     ])
   })
@@ -442,6 +442,34 @@ describe('attachPane', () => {
       )
     })
 
+    it('opens a quoted absolute filename with spaces from every wrapped row', async () => {
+      const { attachPane } = await loadRegistry()
+      const { useLocalStore } = await import('../state/localStore.js')
+      const requestOpenFile = vi.fn()
+      useLocalStore.setState({ requestOpenFile })
+      attachPane('session-a', aContainer({ width: '800px', height: '600px' }), 0)
+      const terminal = lastTerminal()
+      terminal.setLine(0, '"/tmp/a long', true)
+      terminal.setLine(1, ' path with é', true)
+      terminal.setLine(2, ' notes.txt:8"', true)
+      const provider = pathLineProvider(terminal)
+
+      for (const row of [1, 2, 3]) {
+        const link = provideLinks(provider, row)?.[0]
+        expect(link?.text).toBe('/tmp/a long path with é notes.txt:8')
+        link?.activate(new MouseEvent('click'), link.text)
+      }
+
+      await vi.waitFor(() => expect(requestOpenFile).toHaveBeenCalledTimes(3))
+      expect(requestOpenFile.mock.calls).toEqual(
+        Array.from({ length: 3 }, () => [
+          { kind: 'absolute' },
+          '/tmp/a long path with é notes.txt',
+          8,
+        ]),
+      )
+    })
+
     it('keeps erased cells as separators before a wrapped row', async () => {
       const { attachPane } = await loadRegistry()
       attachPane('session-a', aContainer({ width: '800px', height: '600px' }), 0)
@@ -473,20 +501,26 @@ describe('attachPane', () => {
       expect(toast()).toBeNull()
     })
 
-    it.each(['src/foo.ts', '/work/repo/src/foo.ts'])(
-      'toasts that the session directory is unknown when clicking %s without a cwd',
-      async (token) => {
-        const { requestOpenFile, toast } = await clickLink(`see ${token} now`, null)
+    it('toasts that the session directory is unknown for a relative link without a cwd', async () => {
+      const { requestOpenFile, toast } = await clickLink('see src/foo.ts now', null)
 
-        await vi.waitFor(() =>
-          expect(toast()).toBe(`Can't open ${token}: session directory unknown`),
-        )
-        expect(requestOpenFile).not.toHaveBeenCalled()
-      },
-    )
+      await vi.waitFor(() =>
+        expect(toast()).toBe("Can't open src/foo.ts: session directory unknown"),
+      )
+      expect(requestOpenFile).not.toHaveBeenCalled()
+    })
 
-    it('toasts a path outside every project and the session directory', async () => {
-      const { requestOpenFile, toast } = await clickLink('wrote /tmp/x.ts:3')
+    it('requests an outside-project absolute file even when the session cwd is unknown', async () => {
+      const { requestOpenFile, toast } = await clickLink('wrote /tmp/x.ts:3', null)
+
+      await vi.waitFor(() =>
+        expect(requestOpenFile).toHaveBeenCalledWith({ kind: 'absolute' }, '/tmp/x.ts', 3),
+      )
+      expect(toast()).toBeNull()
+    })
+
+    it('toasts a relative path outside every project and the session directory', async () => {
+      const { requestOpenFile, toast } = await clickLink('wrote ../../tmp/x.ts:3')
 
       await vi.waitFor(() => expect(toast()).toBe("/tmp/x.ts isn't in any known project"))
       expect(requestOpenFile).not.toHaveBeenCalled()
@@ -500,7 +534,7 @@ describe('attachPane', () => {
       it('toasts a missing file when the probe answers 404', async () => {
         const { ApiError } = await import('../api/client.js')
         pathLineMocks.getFile = () => Promise.reject(new ApiError('no such path', 404))
-        const { requestOpenFile, toast } = await clickLink('at /other/proj/gone.ts:3')
+        const { requestOpenFile, toast } = await clickLink('at ../../other/proj/gone.ts:3')
 
         await vi.waitFor(() => expect(toast()).toBe('File not found: /other/proj/gone.ts'))
         expect(requestOpenFile).not.toHaveBeenCalled()
@@ -509,9 +543,24 @@ describe('attachPane', () => {
       it('toasts the server reason when the probe answers 400', async () => {
         const { ApiError } = await import('../api/client.js')
         pathLineMocks.getFile = () => Promise.reject(new ApiError('not a file: dir', 400))
-        const { toast } = await clickLink('at /other/proj/dir:3')
+        const { toast } = await clickLink('at ../../other/proj/dir:3')
 
         await vi.waitFor(() => expect(toast()).toBe("Can't open /other/proj/dir: not a file: dir"))
+      })
+
+      it('uses an absolute preview if the in-project path resolves outside the project', async () => {
+        const { ApiError } = await import('../api/client.js')
+        pathLineMocks.getFile = () => Promise.reject(new ApiError('path escapes root', 400))
+        const { requestOpenFile, toast } = await clickLink('at /other/proj/outside.ts:3')
+
+        await vi.waitFor(() =>
+          expect(requestOpenFile).toHaveBeenCalledWith(
+            { kind: 'absolute' },
+            '/other/proj/outside.ts',
+            3,
+          ),
+        )
+        expect(toast()).toBeNull()
       })
 
       it('opens the file with no toast when the probe succeeds', async () => {

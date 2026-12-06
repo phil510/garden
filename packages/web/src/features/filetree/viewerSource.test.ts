@@ -8,10 +8,15 @@ import {
   sourceKey,
   isLoading,
   type LoadedFile,
+  type TransientFile,
 } from './viewerSource'
 
 describe('liveTransient', () => {
-  const transient = { sessionId: 's1', path: 'y.ts', root: '/a', openFile: 'x.ts' }
+  const transient: TransientFile = {
+    source: { kind: 'session', sessionId: 's1', path: 'y.ts' },
+    root: '/a',
+    openFile: 'x.ts',
+  }
 
   it('keeps a transient file while root and open file match', () => {
     expect(liveTransient('/a', 'x.ts', transient)).toBe(transient)
@@ -39,7 +44,11 @@ describe('activeSource', () => {
   })
 
   it('prefers a transient file opened against the current root and open file', () => {
-    const transient = { sessionId: 's1', path: 'y.ts', root: '/a', openFile: 'x.ts' }
+    const transient: TransientFile = {
+      source: { kind: 'session', sessionId: 's1', path: 'y.ts' },
+      root: '/a',
+      openFile: 'x.ts',
+    }
     expect(activeSource('/a', 'x.ts', transient)).toEqual({
       kind: 'session',
       sessionId: 's1',
@@ -48,7 +57,11 @@ describe('activeSource', () => {
   })
 
   it('drops a transient file once the open file changes', () => {
-    const transient = { sessionId: 's1', path: 'y.ts', root: '/a', openFile: 'x.ts' }
+    const transient: TransientFile = {
+      source: { kind: 'session', sessionId: 's1', path: 'y.ts' },
+      root: '/a',
+      openFile: 'x.ts',
+    }
     expect(activeSource('/a', 'z.ts', transient)).toEqual({
       kind: 'root',
       root: '/a',
@@ -57,13 +70,21 @@ describe('activeSource', () => {
   })
 
   it('drops a transient file once the root changes', () => {
-    const transient = { sessionId: 's1', path: 'y.ts', root: '/a', openFile: null }
+    const transient: TransientFile = {
+      source: { kind: 'session', sessionId: 's1', path: 'y.ts' },
+      root: '/a',
+      openFile: null,
+    }
     expect(activeSource('/b', null, transient)).toBeNull()
   })
 
-  it('shows a transient file when the panel has no root', () => {
-    const transient = { sessionId: 's1', path: 'y.ts', root: null, openFile: null }
-    expect(activeSource(null, null, transient)?.kind).toBe('session')
+  it('shows an absolute preview when the panel has no root', () => {
+    const transient: TransientFile = {
+      source: { kind: 'absolute', path: '/outside/notes.md' },
+      root: null,
+      openFile: null,
+    }
+    expect(activeSource(null, null, transient)).toEqual(transient.source)
   })
 })
 

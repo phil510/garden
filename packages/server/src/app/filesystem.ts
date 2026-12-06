@@ -1,6 +1,6 @@
 // One-shot node:fs reads are allowed in app/; see the dependency rules in docs/architecture.md.
-import { open, readdir, realpath, stat } from 'node:fs/promises'
-import { extname, join, relative } from 'node:path'
+import { constants, open, readdir, realpath, stat, type FileHandle } from 'node:fs/promises'
+import { extname, isAbsolute, join, relative } from 'node:path'
 import type { FileResponse, TreeEntry, TreeResponse } from '@garden/shared'
 import { isWithinRoot } from '../domain/paths.js'
 import type { GitPort } from './ports.js'
@@ -34,7 +34,10 @@ export class PathNotFoundError extends Error {}
  *  path, or a symlink whose target escapes the root. */
 export class PathOutsideRootError extends Error {}
 
-/** `/fs/file` was asked to read a directory. */
+/** The path for an absolute preview is invalid or unreadable. */
+export class InvalidFilePathError extends Error {}
+
+/** A file preview was requested for something other than a regular file. */
 export class NotAFileError extends Error {}
 
 /** `/fs/tree` was asked to list a file. */
@@ -189,40 +192,26 @@ export async function readTree(deps: FilesystemDeps, request: TreeRequest): Prom
  *  for the viewer, not a validity guarantee, so a multi-byte character split at the cut
  *  point may render as a stray replacement character at the very end. */
 async function readCapped(
-  path: string,
+  handle: FileHandle,
   size: number,
   capBytes: number,
 ): Promise<{ text: string; truncated: boolean }> {
   const truncated = size > capBytes
   const length = truncated ? capBytes : size
-  const handle = await open(path, 'r')
-  try {
-    const buffer = Buffer.alloc(length)
-    await handle.read(buffer, 0, length, 0)
-    return { text: buffer.toString('utf8'), truncated }
-  } finally {
-    await handle.close()
-  }
+  const buffer = Buffer.alloc(length)
+  await handle.read(buffer, 0, length, 0)
+  return { text: buffer.toString('utf8'), truncated }
 }
 
-/** Reads at most `capBytes` bytes of an image by bounding the read call itself, the same
- *  technique `readCapped` uses for text: attempting to read one byte past the cap proves
- *  whether the file exceeds it at read time, immune to the file growing after the call
- *  starts — unlike a `stat()` taken beforehand, which a still-growing file (e.g. a live
- *  session writing a screenshot into the same cwd) can invalidate before the read runs. */
+/** Reading one byte past the cap detects oversized images even if a file grew since stat. */
 async function readCappedBinary(
-  path: string,
+  handle: FileHandle,
   capBytes: number,
 ): Promise<{ buffer: Buffer; truncated: boolean }> {
-  const handle = await open(path, 'r')
-  try {
-    const probe = Buffer.alloc(capBytes + 1)
-    const { bytesRead } = await handle.read(probe, 0, capBytes + 1, 0)
-    if (bytesRead > capBytes) return { buffer: Buffer.alloc(0), truncated: true }
-    return { buffer: probe.subarray(0, bytesRead), truncated: false }
-  } finally {
-    await handle.close()
-  }
+  const probe = Buffer.alloc(capBytes + 1)
+  const { bytesRead } = await handle.read(probe, 0, capBytes + 1, 0)
+  if (bytesRead > capBytes) return { buffer: Buffer.alloc(0), truncated: true }
+  return { buffer: probe.subarray(0, bytesRead), truncated: false }
 }
 
 /** A NUL byte never appears in valid UTF-8 text, and always round-trips faithfully through
@@ -247,24 +236,54 @@ export async function readFile(
 ): Promise<FileResponse> {
   const dir = await scopeDir(deps, request)
   const { absolute, relative: relativePath } = await resolveScoped(dir, request.path)
-  const info = await stat(absolute)
-  if (!info.isFile()) throw new NotAFileError(`not a file: ${request.path}`)
+  return readPreview(absolute, relativePath, request.path, capBytes, imageCapBytes)
+}
 
-  const extension = extname(absolute).slice(1).toLowerCase()
-  const mimeType = IMAGE_EXTENSIONS[extension]
-  if (mimeType !== undefined) {
-    const { buffer, truncated } = await readCappedBinary(absolute, imageCapBytes)
-    if (truncated) return { path: relativePath, kind: 'image', mimeType, truncated: true }
-    return {
-      path: relativePath,
-      kind: 'image',
-      mimeType,
-      truncated: false,
-      data: buffer.toString('base64'),
-    }
+export async function readAbsoluteFile(path: string): Promise<FileResponse> {
+  if (!isAbsolute(path) || path.includes('\0')) {
+    throw new InvalidFilePathError('a valid absolute path is required')
   }
+  try {
+    const absolute = await realpath(path)
+    return await readPreview(absolute, path, path, FILE_SIZE_CAP_BYTES, IMAGE_SIZE_CAP_BYTES)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP') {
+      throw new PathNotFoundError(`no such path: ${path}`, { cause: error })
+    }
+    if (code === 'EACCES' || code === 'EPERM') {
+      throw new InvalidFilePathError(`file is not readable: ${path}`, { cause: error })
+    }
+    throw error
+  }
+}
 
-  const { text, truncated } = await readCapped(absolute, info.size, capBytes)
-  if (looksBinary(text)) return { path: relativePath, kind: 'binary' }
-  return { path: relativePath, kind: 'text', text, truncated }
+async function readPreview(
+  absolute: string,
+  path: string,
+  requestedPath: string,
+  capBytes: number,
+  imageCapBytes: number,
+): Promise<FileResponse> {
+  if (!(await stat(absolute)).isFile()) throw new NotAFileError(`not a file: ${requestedPath}`)
+  // Open nonblocking in case the file was replaced with a FIFO after stat.
+  const handle = await open(absolute, constants.O_RDONLY | constants.O_NONBLOCK)
+  try {
+    const info = await handle.stat()
+    if (!info.isFile()) throw new NotAFileError(`not a file: ${requestedPath}`)
+
+    const extension = extname(absolute).slice(1).toLowerCase()
+    const mimeType = IMAGE_EXTENSIONS[extension]
+    if (mimeType !== undefined) {
+      const { buffer, truncated } = await readCappedBinary(handle, imageCapBytes)
+      if (truncated) return { path, kind: 'image', mimeType, truncated: true }
+      return { path, kind: 'image', mimeType, truncated: false, data: buffer.toString('base64') }
+    }
+
+    const { text, truncated } = await readCapped(handle, info.size, capBytes)
+    if (looksBinary(text)) return { path, kind: 'binary' }
+    return { path, kind: 'text', text, truncated }
+  } finally {
+    await handle.close()
+  }
 }

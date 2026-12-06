@@ -7,10 +7,10 @@ import {
   type PersistedRootState,
 } from './filePanelPersistence'
 
-/** A `path:line` request for the viewer. `root` paths are root-relative to a listed project;
- *  `session` paths are relative to that session's cwd and are never persisted. */
+/** A file request for the viewer. Only project-root-relative files are persisted. */
 export interface OpenFileRequest {
-  source: { kind: 'root'; root: string } | { kind: 'session'; sessionId: string }
+  source:
+    { kind: 'root'; root: string } | { kind: 'session'; sessionId: string } | { kind: 'absolute' }
   path: string
   /** Null means "no jump target" — a plain tree click, as opposed to a real `path:line` link. */
   line: number | null
