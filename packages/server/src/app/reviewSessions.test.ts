@@ -3,9 +3,10 @@ import { DEFAULT_UI_STATE } from '@garden/shared'
 import { aSession } from '@garden/shared/fixtures'
 import type { ReviewItem, SessionState } from '@garden/shared'
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_CONFIG_FILE } from '../config.js'
 import type { GardenEvent } from '../domain/types.js'
 import { NoLocalCloneError, ReviewNotFoundError, SessionNotFoundError } from './errors.js'
-import type { TmuxNewSessionRequest, TmuxPort } from './ports.js'
+import type { HarnessLaunchRequest, TmuxNewSessionRequest, TmuxPort } from './ports.js'
 import type { Projection } from './projection.js'
 import type { ReviewStore } from './reviews.js'
 import { createReviewStore } from './reviews.js'
@@ -39,9 +40,11 @@ function harness(
   gate?: Promise<void>,
   sessionIds: string[] = [],
   reviewsFor?: (sessions: SessionState[]) => Pick<ReviewStore, 'item' | 'link'>,
+  reviewPrompt?: string,
 ) {
   const known = sessionIds.map((id) => aSession({ id }))
   const spawned: TmuxNewSessionRequest[] = []
+  const launches: HarnessLaunchRequest[] = []
   const links = new Map<string, string>()
   const tmux: TmuxPort = {
     listPanes: () => Promise.resolve([]),
@@ -85,9 +88,21 @@ function harness(
       },
       link: (key, sessionId) => links.set(key, sessionId),
     },
-    harness: fakeHarness(),
+    harness: {
+      ...fakeHarness(),
+      spawnCommand: (request) => {
+        launches.push(request)
+        return ['harness-spawn']
+      },
+    },
+    config: {
+      read: () => ({
+        ...DEFAULT_CONFIG_FILE,
+        ...(reviewPrompt === undefined ? {} : { reviewPrompt }),
+      }),
+    },
   })
-  return { sessions, spawned, links }
+  return { sessions, spawned, links, launches }
 }
 
 describe('createReviewSessions', () => {
@@ -97,6 +112,25 @@ describe('createReviewSessions', () => {
     expect(spawned.map((request) => request.cwd)).toEqual(['/r/widgets'])
     expect(spawned[0]?.sessionId).toBe(sessionId)
     expect(links.get('acme/widgets#7')).toBe(sessionId)
+  })
+
+  it('starts the session with the review prompt, filling in every {number}', async () => {
+    const { sessions, launches } = harness(
+      [aReview()],
+      undefined,
+      [],
+      undefined,
+      '/pr-walkthrough {number} (#{number})',
+    )
+    await sessions.start('acme', 'widgets', 7)
+    expect(launches.map((launch) => launch.prompt)).toEqual(['/pr-walkthrough 7 (#7)'])
+  })
+
+  it('starts the session with no prompt when none is configured', async () => {
+    const { sessions, launches } = harness([aReview()])
+    await sessions.start('acme', 'widgets', 7)
+    expect(launches).toHaveLength(1)
+    expect(launches[0]).not.toHaveProperty('prompt')
   })
 
   it('replaces a link to a session missing from the projection with a new session', async () => {
@@ -120,9 +154,16 @@ describe('createReviewSessions', () => {
   })
 
   it('returns the linked session without starting another', async () => {
-    const { sessions, spawned } = harness([aReview({ sessionId: 'session-1' })])
+    const { sessions, spawned, launches } = harness(
+      [aReview({ sessionId: 'session-1' })],
+      undefined,
+      [],
+      undefined,
+      '/pr-walkthrough {number}',
+    )
     expect(await sessions.start('acme', 'widgets', 7)).toEqual({ sessionId: 'session-1' })
     expect(spawned).toEqual([])
+    expect(launches).toEqual([])
   })
 
   it('makes one session for concurrent starts and returns it to both', async () => {

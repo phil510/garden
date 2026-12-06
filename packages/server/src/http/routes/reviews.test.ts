@@ -1,4 +1,5 @@
 import { fakeHarness } from '../../app/harness.fixture.js'
+import { DEFAULT_CONFIG_FILE } from '../../config.js'
 import { DEFAULT_UI_STATE } from '@garden/shared'
 import { aSession } from '@garden/shared/fixtures'
 import type { ReviewItem } from '@garden/shared'
@@ -60,6 +61,7 @@ function buildApp(items: ReviewItem[], sessionIds: string[] = []) {
     serverPort: 4310,
     reviews,
     harness: fakeHarness(),
+    config: { read: () => DEFAULT_CONFIG_FILE },
   })
   const app = createApp()
   const reviewDismisser: ReviewDismisser = {
