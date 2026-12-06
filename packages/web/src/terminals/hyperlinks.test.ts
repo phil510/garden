@@ -154,7 +154,7 @@ describe('normalizeLinkUrl', () => {
 
 describe('openExternalLink', () => {
   // `openExternalLink` is the only function in this module that calls `window.open` — the OSC 8
-  // `linkHandler` and the `WebLinksAddon` handler in registry.ts both hand it their matched text
+  // `linkHandler` and the plain URL provider in registry.ts both hand it their matched text
   // directly, unnormalized, so it has to normalize internally rather than trust a caller to have
   // done so. These tests exercise it the way both call sites do: with raw text, not a pre-built
   // URL.
