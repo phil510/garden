@@ -48,6 +48,13 @@ waiting.
   `{ "sessionId", "previousSessionId" }`, with `previousSessionId` null when nothing moved). An
   unknown session id writes no link.
 
+When the instance's `reviewPrompt` is set in its `config.json`, a session that `start` creates opens
+with that template as its first prompt, `{number}` replaced by the PR number, so the harness runs
+the review command on its first turn. The template is passed verbatim in the harness's own syntax:
+`/pr-walkthrough {number}` (slash command) for Claude Code, `$pr-walkthrough {number}` (skill
+mention) for Codex. With it unset the session starts empty. A session that is already linked is
+opened and sent nothing.
+
 The link is what makes the panel show Open session for that PR, so which verb you pick decides which
 session the user lands in.
 
