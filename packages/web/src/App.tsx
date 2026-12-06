@@ -218,7 +218,7 @@ export function App() {
           >
             {/* Both stay mounted so switching views keeps the file tree's expansion and tabs. */}
             <div className="filepanel-pane" hidden={rightPanel !== 'files'}>
-              <FilePanel />
+              <FilePanel onReveal={() => setRightPanel('files')} />
             </div>
             <div className="filepanel-pane" hidden={rightPanel !== 'watches'}>
               <WatchesPanel />

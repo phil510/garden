@@ -33,7 +33,7 @@ function repoLabel(repo: RepoEntry): string {
 /** Toggleable right panel that browses one `/repos` project at a time. The shown root changes
  *  only through the project dropdown, the jump button or a terminal `path:line` click; session
  *  focus feeds the jump button's target and nothing else. */
-export function FilePanel() {
+export function FilePanel({ onReveal }: { onReveal: () => void }) {
   const slots = useUiStore((state) => state.uiState.slots)
   const focusedSlot = useUiStore((state) => state.uiState.focusedSlot)
   const hydrated = useUiStore((state) => state.hydrated)
@@ -245,6 +245,7 @@ export function FilePanel() {
         <Viewer
           root={root}
           openFile={openFilePath}
+          onReveal={onReveal}
           onTransientFileOpened={onTransientFileOpened}
           onShownPathChange={setShownPath}
           onTransientShownChange={setTransientShown}

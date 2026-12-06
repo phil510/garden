@@ -26,6 +26,7 @@ interface ViewerProps {
   /** The panel's shown project root, and that root's persisted open file (root-relative). */
   root: string | null
   openFile: string | null
+  onReveal: () => void
   /** Called once a transient file loads, so the panel can bring this tab forward. */
   onTransientFileOpened: () => void
   /** The path of the file currently displayed, or null; the tab above takes its name from it. */
@@ -44,6 +45,7 @@ interface ViewerProps {
 export function Viewer({
   root,
   openFile,
+  onReveal,
   onTransientFileOpened,
   onShownPathChange,
   onTransientShownChange,
@@ -63,7 +65,11 @@ export function Viewer({
   const loadError = current?.kind === 'error' ? current.message : null
   // Set when a request has just loaded the file for `key`, so the fetch effect doesn't repeat it.
   const justLoadedKey = useRef<string | null>(null)
-  const [tokens, setTokens] = useState<ThemedToken[][] | null>(null)
+  const [tokenized, setTokenized] = useState<{
+    file: FileResponse
+    tokens: ThemedToken[][]
+  } | null>(null)
+  const tokens = tokenized?.file === file ? tokenized.tokens : null
   const [pendingLine, setPendingLine] = useState<number | null>(null)
   const [openAnyway, setOpenAnyway] = useState<ReadonlySet<string>>(new Set())
   const [mode, setMode] = useState<ViewMode>('rendered')
@@ -122,6 +128,7 @@ export function Viewer({
       // The root's open file drives the fetch; this only carries the line to it, and drops a
       // session-sourced file that would otherwise stay on top of it.
       if (requested.root !== root) return () => undefined
+      onReveal()
       setTransient(null)
       // An errored file isn't refetched by this click, so nothing would consume the line.
       setPendingLine(loadError === null ? line : null)
@@ -147,6 +154,7 @@ export function Viewer({
       }
       setPendingLine(pendingLineAfter)
       onTransientFileOpened()
+      onReveal()
     }
     fetchViewerFile(target)
       .then((response) => {
@@ -200,19 +208,19 @@ export function Viewer({
 
   useEffect(() => {
     if (file === null || file.kind !== 'text' || gated) {
-      setTokens(null)
+      setTokenized(null)
       return
     }
     if (showMarkdown && mode === 'rendered') {
       // Rendered mode never displays the token view, so skip tokenizing the whole file —
       // fenced code blocks tokenize their own snippet on demand via MarkdownCodeBlock.
-      setTokens(null)
+      setTokenized(null)
       return
     }
     let cancelled = false
     tokenizeFile(file.path, file.text)
       .then((result) => {
-        if (!cancelled) setTokens(result)
+        if (!cancelled) setTokenized({ file, tokens: result })
       })
       .catch(() => undefined)
     return () => {
