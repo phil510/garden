@@ -483,8 +483,8 @@ session not in it is not yours to kill — ask your user. The garden/tmux name a
 differ only by a suffix, so a name picks the wrong session easily, and a mis-kill is silent: its
 owner is never told.
 
-A session whose cwd is inside its own worktree is refused when it tries to remove it, so the parent
-does it: kill the session, check that `git status --porcelain --ignored` shows only build output and
+A session's cwd lives in its own worktree, and removing it from inside pulls the directory out from
+under the session's shell and harness, so the parent does it: kill the session, check that `git status --porcelain --ignored` shows only build output and
 gitignored pipeline state (a ship-it worktree always shows `.ship-it/`) and that HEAD is the PR's
 merged head SHA (after a squash merge HEAD isn't on main), then remove the worktree. If either check fails, leave it and tell your user what's in it.
 
