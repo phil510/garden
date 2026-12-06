@@ -16,6 +16,8 @@ export interface CreateSessionRequest {
   readonly callerSessionId?: string
   readonly model?: string
   readonly effort?: EffortLevel
+  /** First prompt for the harness to run on its first turn. Spawn-only: never sent on resume. */
+  readonly prompt?: string
 }
 
 export interface CreateSessionResult {
@@ -102,6 +104,7 @@ export async function createSession(
     cwd: request.cwd,
     ...(request.model === undefined ? {} : { model: request.model }),
     ...(request.effort === undefined ? {} : { effort: request.effort }),
+    ...(request.prompt === undefined ? {} : { prompt: request.prompt }),
     ...(permissionMode === undefined ? {} : { permissionMode }),
   }
   const command = harness.spawnCommand(launchRequest)

@@ -68,7 +68,7 @@ export function createServer(deps: ServerDeps, logger: Logger = noopLogger): Fas
   app.register((instance) => fsRoutes(instance, deps))
   app.register((instance) =>
     reviewRoutes(instance, {
-      sessions: createReviewSessions(deps),
+      sessions: createReviewSessions({ ...deps, config: deps.configPort }),
       reviewDismisser: deps.reviewDismisser,
       reviews: deps.reviews,
     }),

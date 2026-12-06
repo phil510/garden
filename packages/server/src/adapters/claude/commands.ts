@@ -6,6 +6,7 @@ export interface ClaudeLaunchOptions {
   readonly model?: string
   readonly effort?: EffortLevel
   readonly permissionMode?: 'default' | 'bypassPermissions'
+  readonly prompt?: string
 }
 
 export function claudeCommand(
@@ -25,5 +26,6 @@ export function claudeCommand(
     ...(request.effort === undefined ? [] : ['--effort', request.effort]),
     '--settings',
     settingsPath,
+    ...(operation === 'spawn' && request.prompt !== undefined ? [request.prompt] : []),
   ]
 }

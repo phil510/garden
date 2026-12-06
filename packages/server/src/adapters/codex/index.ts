@@ -41,6 +41,7 @@ interface Launch {
   model?: string
   effort?: EffortLevel
   permissionMode?: PermissionMode
+  prompt?: string
 }
 interface Options {
   appDir: string
@@ -320,7 +321,11 @@ export function createCodexHarness(options: Options) {
     ]
   }
 
-  function launchCommand(request: Launch, terminalCommand: readonly string[]) {
+  function launchCommand(
+    request: Launch,
+    terminalCommand: readonly string[],
+    initialPrompt?: string,
+  ) {
     const shellContext = { ...options.instanceEnv, GARDEN_SESSION_ID: request.id }
     return codexLauncherCommand({
       appDir: options.appDir,
@@ -336,6 +341,7 @@ export function createCodexHarness(options: Options) {
         ]),
       ],
       terminalCommand,
+      ...(initialPrompt === undefined ? {} : { initialPrompt }),
     })
   }
 
@@ -382,7 +388,7 @@ export function createCodexHarness(options: Options) {
       }
     },
     spawnCommand(request: Launch): readonly string[] {
-      return launchCommand(request, [...readCommand(), ...flags(request)])
+      return launchCommand(request, [...readCommand(), ...flags(request)], request.prompt)
     },
     resumeCommand(request: Launch): readonly string[] {
       const alias = aliases[request.id]

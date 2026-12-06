@@ -23,8 +23,13 @@ vi.mock('./nativeStatus.js', () => ({
 function launch(command: readonly string[]): {
   terminalCommand: string[]
   backendCommand: string[]
+  initialPrompt?: string
 } {
-  return JSON.parse(command[2]!) as { terminalCommand: string[]; backendCommand: string[] }
+  return JSON.parse(command[2]!) as {
+    terminalCommand: string[]
+    backendCommand: string[]
+    initialPrompt?: string
+  }
 }
 
 const nativeA = '01999999-aaaa-7777-bbbb-0123456789ab'
@@ -686,6 +691,22 @@ describe('launch status ordering', () => {
       f.close()
     }
   })
+})
+
+it('hands the initial prompt to the launcher on spawn and never on resume', () => {
+  const f = fixture()
+  try {
+    const harness = createCodexHarness(f.options)
+    const request = { id: 'garden', cwd: f.directory, prompt: '$pr-walkthrough 12' }
+    harness.beforeLaunch(request)
+    expect(launch(harness.spawnCommand(request)).initialPrompt).toBe('$pr-walkthrough 12')
+    expect(launch(harness.spawnCommand({ id: 'garden', cwd: f.directory }))).not.toHaveProperty(
+      'initialPrompt',
+    )
+    expect(launch(harness.resumeCommand(request))).not.toHaveProperty('initialPrompt')
+  } finally {
+    f.close()
+  }
 })
 
 it('reads the current command for every new and resumed launch', () => {

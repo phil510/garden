@@ -317,6 +317,32 @@ describe('parseConfigFile watch settings', () => {
   })
 })
 
+describe('parseConfigFile reviewPrompt', () => {
+  it('passes a valid template through verbatim', () => {
+    const parsed = parseConfigFile('{"reviewPrompt": "$pr-walkthrough {number}"}', '/c.json')
+    expect(parsed.reviewPrompt).toBe('$pr-walkthrough {number}')
+  })
+
+  it.each([[''], ['   ']])(
+    'treats blank reviewPrompt %j as unset without resetting the config',
+    (value) => {
+      const parsed = parseConfigFile(
+        JSON.stringify({ reviewPrompt: value, roots: ['/work'], port: 4321 }),
+        '/c.json',
+      )
+      expect(parsed.reviewPrompt).toBeUndefined()
+      expect(parsed.roots).toEqual(['/work'])
+      expect(parsed.port).toBe(4321)
+    },
+  )
+
+  it('rejects a non-string reviewPrompt', () => {
+    expect(() => parseConfigFile(JSON.stringify({ reviewPrompt: 7 }), '/c.json')).toThrow(
+      /"reviewPrompt"/,
+    )
+  })
+})
+
 describe('ensureConfigFile', () => {
   let home: string
   let configPath: string
@@ -574,5 +600,18 @@ describe('Codex launch command', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it('recovers reviewPrompt when an unrelated field fails validation', () => {
+    withTempAppDir((appDir) => {
+      mkdirSync(appDir, { recursive: true })
+      const path = configFilePath(appDir)
+      writeFileSync(
+        path,
+        JSON.stringify({ port: 99999, reviewPrompt: '/pr-walkthrough {number}' }),
+        'utf8',
+      )
+      expect(readConfigFile(path).reviewPrompt).toBe('/pr-walkthrough {number}')
+    })
   })
 })
