@@ -24,6 +24,9 @@ export interface ConfigFile {
   readonly ignoreAuthors: readonly string[]
   readonly quietWindowMinutes: number
   readonly pollIntervalMinutes: number
+  /** First prompt for a session started from a review request; `{number}` becomes the PR number.
+   *  Passed to the harness verbatim, so it uses that harness's own syntax. Absent = no prompt. */
+  readonly reviewPrompt?: string
 }
 export interface Config {
   readonly harness: Harness
@@ -180,6 +183,7 @@ export function parseConfigFile(
     ignoreAuthors,
     quietWindowMinutes,
     pollIntervalMinutes,
+    reviewPrompt,
   } = raw as {
     port?: unknown
     roots?: unknown
@@ -190,6 +194,7 @@ export function parseConfigFile(
     ignoreAuthors?: unknown
     quietWindowMinutes?: unknown
     pollIntervalMinutes?: unknown
+    reviewPrompt?: unknown
   }
   if (port !== undefined && !isPort(port)) {
     throw new Error(`${source}: "port" must be an integer between 1 and 65535`)
@@ -221,6 +226,9 @@ export function parseConfigFile(
   if (pollIntervalMinutes !== undefined && !isPollIntervalMinutes(pollIntervalMinutes)) {
     throw new Error(`${source}: "pollIntervalMinutes" must be a positive integer`)
   }
+  if (reviewPrompt !== undefined && !isLaunchCommand(reviewPrompt)) {
+    throw new Error(`${source}: "reviewPrompt" must be a non-empty string`)
+  }
   return {
     port: port ?? defaults.port,
     roots: (roots as readonly string[] | undefined) ?? DEFAULT_CONFIG_FILE.roots,
@@ -231,6 +239,7 @@ export function parseConfigFile(
     ignoreAuthors: ignoreAuthors ?? DEFAULT_CONFIG_FILE.ignoreAuthors,
     quietWindowMinutes: quietWindowMinutes ?? DEFAULT_CONFIG_FILE.quietWindowMinutes,
     pollIntervalMinutes: pollIntervalMinutes ?? DEFAULT_CONFIG_FILE.pollIntervalMinutes,
+    ...(reviewPrompt === undefined ? {} : { reviewPrompt }),
   }
 }
 
@@ -326,8 +335,8 @@ export function writeConfigFile(path: string, contents: Record<string, unknown>)
  *  writing anything or logging — a `GET /settings` re-read isn't the boot-time warning path.
  *
  *  A file that parses as JSON but fails `parseConfigFile`'s validation on some field (e.g. a
- *  hand-edited `"port"`) recovers `claudeCommand`, `codexCommand`, `ignoreAuthors`, `quietWindowMinutes` and
- *  `pollIntervalMinutes` individually — each keeps its on-disk value when it validates on its
+ *  hand-edited `"port"`) recovers `claudeCommand`, `codexCommand`, `ignoreAuthors`, `quietWindowMinutes`,
+ *  `pollIntervalMinutes` and `reviewPrompt` individually — each keeps its on-disk value when it validates on its
  *  own, and takes its default only when it is itself invalid or absent — rather than reporting
  *  defaults for values that are actually sitting on disk. Every other key falls back to its
  *  default. */
@@ -355,8 +364,14 @@ function recoverValidKeys(text: string): ConfigFile {
     return DEFAULT_CONFIG_FILE
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return DEFAULT_CONFIG_FILE
-  const { claudeCommand, codexCommand, ignoreAuthors, quietWindowMinutes, pollIntervalMinutes } =
-    raw as Record<string, unknown>
+  const {
+    claudeCommand,
+    codexCommand,
+    ignoreAuthors,
+    quietWindowMinutes,
+    pollIntervalMinutes,
+    reviewPrompt,
+  } = raw as Record<string, unknown>
   return {
     ...DEFAULT_CONFIG_FILE,
     claudeCommand: isLaunchCommand(claudeCommand)
@@ -372,6 +387,7 @@ function recoverValidKeys(text: string): ConfigFile {
     pollIntervalMinutes: isPollIntervalMinutes(pollIntervalMinutes)
       ? pollIntervalMinutes
       : DEFAULT_CONFIG_FILE.pollIntervalMinutes,
+    ...(isLaunchCommand(reviewPrompt) ? { reviewPrompt } : {}),
   }
 }
 
