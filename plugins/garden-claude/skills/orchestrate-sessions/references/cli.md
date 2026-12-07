@@ -59,24 +59,23 @@ garden ls --json --since-days 30 --max-recap-chars 2000
 
 Output is a **bare array** of `SessionState` objects — not `{"sessions": [...]}`. Each object:
 
-| field           | meaning                                                                               |
-| --------------- | ------------------------------------------------------------------------------------- |
-| `id`            | canonical Garden UUID for durable addressing                                          |
-| `sessionName`   | current Claude registry name, or `null`                                               |
-| `cwd`           | working directory the session was created in                                          |
-| `repoRoot`      | git repo root, or `null` if not in a repo                                             |
-| `branch`        | checked-out branch, or `null`                                                         |
-| `title`         | display title, or `null`                                                              |
-| `recap`         | last recap text, or `null`                                                            |
-| `liveness`      | `"live"` or `"dead"`                                                                  |
-| `status`        | `"working"` \| `"needs-approval"` \| `"waiting"` \| `"unknown"`, or `null` while dead |
-| `statusReason`  | free-text elaboration on `status`, or `null`                                          |
-| `exitCode`      | process exit code once dead, or `null` while live                                     |
-| `tmuxName`      | the underlying tmux session name, or `null`                                           |
-| `pipeConnected` | whether the events pipe (where PR-watch digests arrive) is connected                  |
-| `lastActivity`  | epoch ms of the last timestamped transcript line                                      |
-| `parent`        | id of the session this one was spawned/adopted under, absent if it has none           |
-| `swarmId`       | id of the swarm this session is a top-level member of, absent if it has none          |
+| field          | meaning                                                                               |
+| -------------- | ------------------------------------------------------------------------------------- |
+| `id`           | canonical Garden UUID for durable addressing                                          |
+| `sessionName`  | current Claude registry name, or `null`                                               |
+| `cwd`          | working directory the session was created in                                          |
+| `repoRoot`     | git repo root, or `null` if not in a repo                                             |
+| `branch`       | checked-out branch, or `null`                                                         |
+| `title`        | display title, or `null`                                                              |
+| `recap`        | last recap text, or `null`                                                            |
+| `liveness`     | `"live"` or `"dead"`                                                                  |
+| `status`       | `"working"` \| `"needs-approval"` \| `"waiting"` \| `"unknown"`, or `null` while dead |
+| `statusReason` | free-text elaboration on `status`, or `null`                                          |
+| `exitCode`     | process exit code once dead, or `null` while live                                     |
+| `tmuxName`     | the underlying tmux session name, or `null`                                           |
+| `lastActivity` | epoch ms of the last timestamped transcript line                                      |
+| `parent`       | id of the session this one was spawned/adopted under, absent if it has none           |
+| `swarmId`      | id of the swarm this session is a top-level member of, absent if it has none          |
 
 A session has at most one of `parent`/`swarmId` — never both. An absent key reads as `null`
 through jq's `.parent` or `.swarmId`, so `null` there means "none", not a failed lookup. To find

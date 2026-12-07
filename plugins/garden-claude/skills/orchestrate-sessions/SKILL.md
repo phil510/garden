@@ -90,10 +90,7 @@ head SHA, unresolved review threads (`reviewThreads.isResolved`, paginated), the
 and `reviewDecision` — the facts a trusted ready report gets wrong (a reply counted as resolution,
 red or pending CI, a draft PR). `message-session` covers the rest of the brief.
 
-A peer that keeps ownership of its PR starts its watch per `watch-pr` once the PR exists, and has
-it active before it sends any report that hands the PR to you, the draft-pause report included: a
-paused draft still gets reviews and CI runs, and a peer with no watch sleeps through them while you
-assume someone is listening.
+Every peer that holds a PR watches it (`watch-pr`), so say so in the brief: a peer with no watch sleeps through reviews and CI while you assume someone is listening. Before accepting its handoff, confirm the PR is `active` in `garden watches --session <peer's id> --json`.
 
 Include post-merge cleanup in the brief for work that runs through merge. After confirming
 the merge, the peer finishes its PR watch per `watch-pr`, removes its task worktree and local
@@ -109,19 +106,8 @@ complete, act in that turn. Reuse the peer for its next task or close it as desc
 Tell a peer working in a stack or a wave to pause at its draft PR ("Pace a large swarm in waves"
 below says why). In a swarm paced in waves, the brief also names the peer's wave, and the member
 file's task line records it. Tell a later-wave peer its questions wait until you say its wave is
-open: it parks each in its member file and carries on with whatever doesn't depend on the answer, or
-on a stated default where the decision is cheap to reverse ("Write the run down" says which).
-
-A digest that arrives while a peer is paused at its draft wakes it to read what changed (per
-`watch-pr`) and report it to you; it is not a go-ahead, so the peer starts no review loop, acts on
-no review feedback and moves toward no merge until you say so. When the pause report arrives, check
-it before accepting: a PR URL proves the PR exists, not that anyone is listening. Read
-`garden watches --session <peer's id> --json` and confirm the PR is `active` under that peer, the
-session that owns it (a watch started from your own pane attaches to you), and that the peer's
-`pipeConnected` is true in `garden ls --json` (an `active` watch wakes nobody until its pipe
-connects; the plugin connects the pipe at session start, so it is usually missing because the plugin
-or CLI predates the session). If either fails, send the peer back to fix it. It is a cheap live
-read, not a re-review.
+open: it parks each in its member file and carries on with whatever doesn't depend on the answer,
+or on a stated default where the decision is cheap to reverse ("Write the run down" says which).
 
 **Settle merge/approval policy in the brief.** Naming the approver and the merge policy before
 the peer starts is what keeps an `ask`-style gate from stalling later. So is saying which
@@ -184,7 +170,7 @@ A wave's life, in order:
    ("Dispatch"), and they reach the human as one batch when its wave opens. Permission prompts are
    not held: one is a ten-second answer, the console shows `needs-approval` whatever you hold back,
    and a peer stalled on a prompt before its draft exists is drafting being gated.
-3. **Each session pauses at its draft PR.** It runs ship-it through internal review, with its review
+3. **Each session pauses at its draft PR.** It runs its pipeline through internal review, with its review
    loop named as usual, and stops before that loop starts to wait for your go-ahead. Everything
    past that point spends review rounds before anyone knows the wave fits together.
 4. **Verify the wave.** Verified means sandbox-tested end to end — or, for library-only PRs, one
@@ -385,8 +371,7 @@ what it proved, and lands the output in your window twice. Verify before a merge
 a major decision, when your user asks, or when that peer has been wrong more than once — and
 dispatch a subagent so the evidence doesn't land in your window. "Ready to merge" is live GitHub
 state that changes after the peer wrote it, so before telling your user, read it there yourself and confirm
-the owning session is alive (`garden ls`) and still watching the PR (the same two reads as the draft-pause
-check in "Dispatch"): a cheap read, not a re-review. A
+the owning session is alive (`garden ls`) and still watching the PR (the `garden watches --session` read from "Dispatch"): a cheap read, not a re-review. A
 recommendation out of proportion to the finding behind it is a decision, not a report: put it to
 your user.
 
