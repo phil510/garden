@@ -93,6 +93,11 @@ head SHA, unresolved review threads (`reviewThreads.isResolved`, paginated), the
 and `reviewDecision` — the facts a trusted ready report gets wrong (a reply counted as resolution,
 red or pending CI, a draft PR). `message-session` covers the rest of the brief.
 
+A peer that keeps ownership of its PR starts its watch per `watch-pr` once the PR exists, and has
+it active before it sends any report that hands the PR to you, the draft-pause report included: a
+paused draft still gets reviews and CI runs, and a peer with no watch sleeps through them while you
+assume someone is listening.
+
 Include post-merge cleanup in the brief for work that runs through merge. After confirming
 the merge, the peer finishes its PR watch per `watch-pr`, removes its task worktree and local
 branch when safe, and reports `cleaned`. Tell it how: move its working directory to the main
@@ -105,10 +110,19 @@ complete, act in that turn. Reuse the peer for its next task or close it as desc
 "Winding down".
 
 Tell a peer working in a stack or a wave to pause at its draft PR ("Pace a large swarm in waves"
-below says why). In a swarm paced in waves, the brief also names the peer's wave, and the member
-file's task line records it. Tell a later-wave peer its questions wait until you say its wave is
-open: it parks each in its member file and carries on with whatever doesn't depend on the answer,
-or on a stated default where the decision is cheap to reverse ("Write the run down" says which).
+below says why). A digest that arrives while it is paused wakes it to read what changed (per
+`watch-pr`) and report it to you; it is not a go-ahead, so the peer starts no review loop, acts on
+no review feedback and moves toward no merge until you say so. When the pause report arrives, check
+it before accepting: a PR URL proves the PR exists, not that anyone is listening. Read
+`garden watches --session <peer's id> --json` and confirm the PR is `active` under that peer, the
+session that owns the PR, not yours, and that the peer's `pipeConnected` is true in
+`garden ls --json` (an `active` watch with no connected pipe wakes nobody; here the peer starts its
+own event forwarder, so a missing one is the likely failure). If either fails, send the peer back to
+fix it. It is a cheap live read, not a re-review. In a swarm paced in waves, the brief also names
+the peer's wave, and the member file's task line records it. Tell a later-wave peer its questions
+wait until you say its wave is open: it parks each in its member file and carries on with whatever
+doesn't depend on the answer, or on a stated default where the decision is cheap to reverse ("Write
+the run down" says which).
 
 **Settle merge/approval policy in the brief.** Naming the approver and the merge policy before
 the peer starts is what keeps an `ask`-style gate from stalling later. So is saying which
@@ -360,7 +374,8 @@ what it proved, and lands the output in your window twice. Verify before a merge
 a major decision, when your user asks, or when that peer has been wrong more than once — and
 dispatch a subagent so the evidence doesn't land in your window. "Ready to merge" is live GitHub
 state that changes after the peer wrote it, so before telling your user, read it there yourself and confirm
-the owning session is alive (`garden ls`): a cheap read, not a re-review. A
+the owning session is alive (`garden ls`) and still watching the PR (the reads in "Dispatch"'s
+pause paragraph): a cheap read, not a re-review. A
 recommendation out of proportion to the finding behind it is a decision, not a report: put it to
 your user.
 
