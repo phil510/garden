@@ -8,8 +8,7 @@ direction. Worker agents reference them by number.
 - `workflow.md` — header, brief, stage checklist, append-only annotations.
 - `decisions.md` — append-only log of auto-resolved gates and accepted limitations; the orchestrator
   curates what reaches the PR body.
-- `plan.md` — planner output, developer input (initial mode).
-- `review-round-<k>.md` — internal review output, developer input (fix-round mode).
+- `review-round-<k>.md` — internal review output, implementer input (fix-round mode).
 - `events/<iso>-<kind>.md` — external event lifecycle, grown in place (`event-routing.md` § Event
   file lifecycle), and escalations.
 
@@ -17,10 +16,10 @@ Workers write; the orchestrator reads, and writes annotations, brief edits and i
 `decisions.md` lines. Atomic rename for every write.
 
 **Single-writer-per-moment.** The orchestrator is the sole dispatcher, and only one worker holds a
-write pen at any time: each worker self-idles after it reports, and the orchestrator spawns the
+write pen at any time: each worker self-idles after it reports, and the orchestrator dispatches the
 next only after the prior has reported. An escalating worker keeps the pen through the pause,
 because nothing else is dispatched until it reports. The reviewer (external mode) creates each
-event file on intake and appends its classification; the developer (fix-round) appends to that
+event file on intake and appends its classification; the implementer (fix-round) appends to that
 same file afterwards.
 
 ## #2 — Worker-authored messages (worker → orchestrator, asynchronous)
@@ -138,13 +137,13 @@ outcome lives in the event file, and the fix commit shows on the PR by itself.
   it doesn't hold the merge. A
   `decline` gives a substantive reason citing the brief; an `escalate` gives a short ack that the
   comment is being routed to the owner.
-- **Developer** (`fix` on a comment or review): after commit and push, replies with the commit sha,
-  resolves an inline conversation, and records both `reply_id` and `commit_sha`.
+- **Implementer** (`fix` on a comment or review): after commit and push, replies with the commit
+  sha, resolves an inline conversation, and records both `reply_id` and `commit_sha`.
 
 **Thread ids are derived at the point of use, not plumbed.** Replying needs only the numeric REST
 review-comment id. Resolving is GraphQL-only and needs a `PullRequestReviewThread` node id, which
 neither `gh pr view` nor a REST comment listing returns — a review comment's REST `node_id` is the
-comment's, not its thread's. The developer looks it up itself at resolve time by walking the PR's
+comment's, not its thread's. The implementer looks it up itself at resolve time by walking the PR's
 review threads and matching `fullDatabaseId`, as its agent definition's fix-round mode describes.
 
 **Tone floor.** Brief, professional, factual. State what was done or why it won't be done. No

@@ -60,10 +60,10 @@ An external reviewer needs one more thing to land on the right work: `${EVENT_FI
 activity file it escalated from (the escalation's `**Artifact:**`). Without it the reviewer runs a
 fresh intake, finds every id already recorded, and reports `nothing-new` — dropping the decision.
 
-`review_cap` needs no replacement reviewer. Its decision is another fix round or accepting the
-round as is, and both are moves the orchestrator makes anyway: a fix round is SKILL.md's dirty path
-on the escalated round file; accepting ticks stage 3 itself (one atomic write with
-`> NOTE <iso> — orchestrator: stage 3 accepted with limitations per events/<iso>-escalation.md`)
+`review_cap` needs no replacement reviewer. Its decision is another fix round or accepting the round
+as is, and both are moves the orchestrator makes anyway: a fix round is SKILL.md's dirty path on the
+escalated round file; accepting ticks `Internal review` itself (one atomic write with
+`> NOTE <iso> — orchestrator: internal review accepted with limitations per events/<iso>-escalation.md`)
 and writes each accepted finding to `decisions.md`, since no reviewer is left to name them.
 
 A worker that is merely **silent** after the decision message — an idle notification with no
@@ -81,7 +81,7 @@ escalation.
 # Event: escalation — <iso>
 
 **Reason:** autonomy_exceeded | error | stall | ambiguity | review_cap | <short free text>
-**Stage:** plan | dev | review
+**Stage:** implement | review
 **Artifact:** <path to the stage artifact with full detail>
 **One-liner:** <≤120 char summary>
 
@@ -125,8 +125,7 @@ the user.
 
 | Persona     | Escalation path                                                                                                                                                                                                             | Typical reasons                                    |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| Planner     | Event + `ESCALATING` → auto-resolve or user → decision messaged back                                                                                                                                                        | `ambiguity`, `error`                               |
-| Developer   | Event + `ESCALATING` → auto-resolve or user → decision messaged back                                                                                                                                                        | `autonomy_exceeded`, `error`, `stall`, `ambiguity` |
+| Implementer | Event + `ESCALATING` → auto-resolve or user → decision messaged back                                                                                                                                                        | `autonomy_exceeded`, `error`, `stall`, `ambiguity` |
 | Reviewer    | Event + `ESCALATING` → auto-resolve or user → decision messaged back                                                                                                                                                        | `ambiguity`, `review_cap`                          |
 | Review-loop | No event — an inline `escalating` message (`communication.md` § #2b); the orchestrator pages the user and replies, and the worker resumes in place. Its state lives in its own state file, so there is no Resolution block. | the item kinds in its `why:` line                  |
 
@@ -139,11 +138,11 @@ fixes wrote — severity (how bad the finding is if hit, a separate axis from wh
 holding or rising across rounds. Findings the reviewer marked `advisory` as unreachable are its
 clean-with-limitations outcome and don't arrive here. Another per-finding patch round reliably
 yields a narrower instance of the same defect: each fix is locally correct against one finding, and
-nobody holds the whole region. Instead, give one author the whole affected region — a fresh
-developer whose opener names the region, hands it the prior round files as the test suite its
+nobody holds the whole region. Instead, give the implementer the whole affected region: a
+wake message that names the region, hands it the prior round files as the test suite its
 rewrite must pass, and tells it to re-verify ground truth from source rather than from the previous
-fixes. If the churn smells premise-level — the fixes contradict each other because the brief or
-plan is ambiguous about what the region is for — page the user instead.
+fixes. If the churn smells premise-level — the fixes contradict each other because the brief
+is ambiguous about what the region is for — page the user instead.
 
 ## Edge cases
 

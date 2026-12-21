@@ -25,7 +25,7 @@ hand it to, and doing it yourself spends your context on text that worker is abo
 `review_loop.outcome` as `pending` or `running`. With the loop `skipped`, every non-terminal digest
 goes to a reviewer from the start.
 
-Non-terminal digests are routed one at a time. One that arrives while a reviewer or developer round
+Non-terminal digests are routed one at a time. One that arrives while a review or fix round
 is in flight waits until that round has reported, then gets a fresh reviewer like any other. The
 reviewer diffs against everything already in `events/`, so a queued digest whose activity a later
 round absorbed comes back `nothing-new`.
@@ -122,15 +122,15 @@ still settling (`UNKNOWN`, `BLOCKED`, or no checks reported) or at the deadline.
 
 Bot and human comments get the same dispositions:
 
-- `fix` → spawn a fresh developer in fix-round-from-event mode; it commits, replies, and resolves
-  the conversation. Its push starts a checks wait.
+- `fix` → wake the implementer in `fix-round` mode with the event file; it commits, replies, and
+  resolves the conversation. Its push starts a checks wait.
 - `decline` → nothing to dispatch: the reviewer has already replied with the reason and left the
   conversation open for visibility. An open declined thread doesn't hold the merge.
 - `escalate` → the reviewer annotates and sends `ESCALATING`; resolve it (`escalate-resume.md`),
   then message the decision back to that reviewer.
 
 Check failures and merge conflicts collapse to `fix | escalate` — you can't decline a broken build
-or a conflict, and no PR reply is posted. A conflict's `fix` is the developer merging the base
+or a conflict, and no PR reply is posted. A conflict's `fix` is the implementer merging the base
 branch and resolving it; it escalates only when the resolution needs a judgment §5 doesn't cover.
 On a stacked PR whose brief records the base as on hold, don't dispatch that merge: the base is
 about to change, so the resolution would be against code that may not land. Note the conflict and
@@ -149,21 +149,21 @@ escalates `ambiguity` rather than re-classifying. Human push-back gets human att
 second automated decline.
 
 **Sequencing.** The reviewer classifies **all findings in one event in one invocation**. All clean
-(`fix` / `decline`) → dispatch every `fix` finding to one fresh developer round. Any `escalate` →
+(`fix` / `decline`) → dispatch every `fix` finding as one fix round. Any `escalate` →
 the reviewer reports without dispatching; once the decision is in, it re-classifies and reports,
 and only then do you dispatch. No partial dispatch: with three fixes and one escalate, the fixes
 wait for the decision, which keeps ordering deterministic.
 
 **Stop is a barrier.** Once a digest ends in `merged` or `closed`, all routing ceases, without
-waiting behind a round in flight: nothing that round produces can still land usefully — a developer
-dispatched next would push to a merged branch — and waiting keeps the `active` lock held on a
+waiting behind a round in flight: nothing that round produces can still land usefully — an
+implementer woken next would push to a merged branch — and waiting keeps the `active` lock held on a
 finished pipeline. The in-flight worker's report, when it arrives, isn't dispatched. Anything else
 the final digest named, any event file a reviewer wrote but nobody classified, any classified `fix`
-finding no developer round picked up, and the late report's findings go in the completion summary
-under **"Unrouted at stop"**, with what the source gives: the final digest only its counts, authors
-and digest id (`garden digest <id>` lists the items), an event file or report its findings and
-path. `pipeline-finish.sh` reports the event files it can see as `unrouted_candidates` — it derives
-them, so verify before quoting them to the user.
+finding no fix round picked up, and the late report's findings go in the completion summary under
+**"Unrouted at stop"**, with what the source gives: the final digest only its counts, authors and
+digest id (`garden digest <id>` lists the items), an event file or report its findings and path.
+`pipeline-finish.sh` reports the event files it can see as `unrouted_candidates` — it derives them,
+so verify before quoting them to the user.
 
 ## Event file lifecycle
 
@@ -181,10 +181,10 @@ decline: reviewer posts a reply → records reply_id
 escalate: escalate-resume.md; the escalation event gets a Resolution block
    │
    ▼
-Orchestrator reads the counts → any fix findings → dispatches a developer
+Orchestrator reads the counts → any fix findings → wakes the implementer
    │
    ▼
-Developer fixes → replies → resolves conversations → appends a Developer round section
+Implementer fixes → replies → resolves conversations → appends a Fix round section
    │
    ▼
 Lifecycle complete; the file is the permanent audit trail
@@ -196,8 +196,8 @@ Lifecycle complete; the file is the permanent audit trail
   reasoning and resolutions live only there.
 - **Atomic writes.** Each append is a full-file rewrite via atomic rename.
 - **Crash windows are accepted.** Some records and the actions they describe are separate writes —
-  a classification and its replies, a push and its developer-round marker — so a worker dying
+  a classification and its replies, a push and its fix-round marker — so a worker dying
   between them can drop a reply or repeat a fix, and nothing reconciles that.
-- **The findings-section shape is the developer's input contract.** Both `events/<iso>-<kind>.md`
+- **The findings-section shape is the implementer's input contract.** Both `events/<iso>-<kind>.md`
   and `review-round-<k>.md` expose it — `Disposition: fix`, `Severity`, `Location`, `Issue`,
   `Failure scenario` — one contract, two sources.
