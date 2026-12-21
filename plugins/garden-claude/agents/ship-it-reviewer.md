@@ -359,10 +359,10 @@ Observed IDs` and under any actor's `### Generated IDs` section (`implementer`, 
    further new IDs to its `## Observed IDs`, then classify the whole file from step 5. When your
    opener carries `${EVENT_FILE}`, that's the file the orchestrator found in this state.
 
-   When `${EVENT_FILE}` is already classified, you are replacing a reviewer that escalated on it
-   and is gone: the escalation event whose `**Artifact:**` names this file carries the decision in
-   its `## Resolution` block. Skip intake entirely — its IDs are recorded, so intake would find
-   nothing new — and go to step 13.
+   When `${EVENT_FILE}` is already classified, you are here to apply a decision to it: its reviewer
+   escalated and is gone, or the user answered the external round cap. The latest escalation event
+   whose `**Artifact:**` names this file carries the decision in its `## Resolution` block. Skip
+   intake entirely — its IDs are recorded, so intake would find nothing new — and go to step 13.
 
 2. **Read the digest and the PR's state:**
 
@@ -600,7 +600,7 @@ Observed IDs` and under any actor's `### Generated IDs` section (`implementer`, 
 
 13. **On the decision** — a message from the orchestrator, or the Resolution block you were spawned
     against: read the escalation event's `## Resolution` block, which is authoritative over the
-    message. Re-classify each `escalate` finding in the event file as the decision directs, editing
+    message. Re-classify each finding the decision covers in the event file as it directs, editing
     its `**Disposition:**` in place (atomic rename) so the event still has one classification. Post
     the reply a new `decline` owes (step 9a) and record its id, then run step 10 and finish through
     step 12 as for any clean classification.

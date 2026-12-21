@@ -123,7 +123,8 @@ still settling (`UNKNOWN`, `BLOCKED`, or no checks reported) or at the deadline.
 Bot and human comments get the same dispositions:
 
 - `fix` → wake the implementer in `fix-round` mode with the event file; it commits, replies, and
-  resolves the conversation. Its push starts a checks wait.
+  resolves the conversation. Its push starts a checks wait. The fourth such round after the ready
+  flip needs the user's word first (**Round cap**).
 - `decline` → nothing to dispatch: the reviewer has already replied with the reason and left the
   conversation open for visibility. An open declined thread doesn't hold the merge.
 - `escalate` → the reviewer annotates and sends `ESCALATING`; resolve it (`escalate-resume.md`),
@@ -135,6 +136,10 @@ branch and resolving it; it escalates only when the resolution needs a judgment 
 On a stacked PR whose brief records the base as on hold, don't dispatch that merge: the base is
 about to change, so the resolution would be against code that may not land. Note the conflict and
 wait for the hold to lift.
+
+A conflict you found yourself, in a checks wait or the merge-eligibility step, has no event file
+yet. Spawn an external reviewer with `${DIGEST}` `none` to record and classify it, so the fix is
+counted and audited like any other.
 
 `fix | escalate` is for undecided failures. A check the brief records as deferred by the user is
 already decided: a digest whose only failure is that check needs no reviewer, and a reviewer that
@@ -153,6 +158,31 @@ second automated decline.
 the reviewer reports without dispatching; once the decision is in, it re-classifies and reports,
 and only then do you dispatch. No partial dispatch: with three fixes and one escalate, the fixes
 wait for the decision, which keeps ordering deterministic.
+
+**Round cap.** Three fix rounds run after the ready flip without asking; the next one goes to the
+user first. Findings that keep arriving on a PR that already passed review usually mean the design
+is wrong somewhere, and another patch hides that instead of fixing it. So when a classification
+carries `fix` findings and `pipeline-status.sh` reports `post_ready_fix_rounds` of 3 or more, wake
+nobody unless §5 already waives the cap:
+
+1. Write `events/<iso>-escalation.md` (`escalate-resume.md` § Escalation event shape) with
+   `**Reason:** external_round_cap` and the activity file as `**Artifact:**`, and append
+   `> ESCALATED <iso> — orchestrator: external_round_cap; see events/<iso>-escalation.md`.
+2. Page the user with what the rounds had in common, not only the newest findings, and raise
+   `garden alert` right away (`alert` skill), as for a merge page.
+3. Until they answer, hold every non-terminal digest, so one decision doesn't turn into two pages.
+4. Record the answer as for any escalation (Resolution block, `> RESOLVED`), clear the alert, and
+   carry it out yourself:
+   - **Continue** → run that fix round. The next one asks again, unless the user waives the cap: a
+     one-line §5 edit, `external fix rounds uncapped (user, <iso>)`.
+   - **Rework** → edit the brief if its scope changed, wake the implementer with the activity file
+     and the Resolution, then run an internal review of the result.
+   - **Stop** → SKILL.md's abort path, which leaves the branch and PR in place.
+   - **Anything else**, such as declining the findings → a fresh external reviewer with the activity
+     file as `${EVENT_FILE}` and the decision in its opener, to re-classify it.
+
+Fix rounds the user asked for (`brief.md` § Mid-pipeline user concerns) live in round files and
+don't count.
 
 **Stop is a barrier.** Once a digest ends in `merged` or `closed`, all routing ceases, without
 waiting behind a round in flight: nothing that round produces can still land usefully — an

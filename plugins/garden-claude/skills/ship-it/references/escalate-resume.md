@@ -80,7 +80,7 @@ escalation.
 ```markdown
 # Event: escalation — <iso>
 
-**Reason:** autonomy_exceeded | error | stall | ambiguity | review_cap | <short free text>
+**Reason:** autonomy_exceeded | error | stall | ambiguity | review_cap | external_round_cap | <short free text>
 **Stage:** implement | review
 **Artifact:** <path to the stage artifact with full detail>
 **One-liner:** <≤120 char summary>
@@ -112,7 +112,7 @@ The orchestrator appends the Resolution block once decided — by auto-resolve o
 **Resolved at:** <iso>
 **Decision:** <option / free text>
 **Rationale:** <optional note; on an orchestrator-accepted review_cap, the accepted findings>
-**Applied via:** auto-resolve, logged to decisions.md | message to <worker name> | fresh-spawn as <worker name> | orchestrator (a review_cap carried out directly) — each `at <iso>`
+**Applied via:** auto-resolve, logged to decisions.md | message to <worker name> | fresh-spawn as <worker name> | orchestrator (a cap carried out directly) — each `at <iso>`
 ```
 
 The reason codes name the common cases, not the legal ones. When none fits — above all when the
@@ -123,11 +123,12 @@ the user.
 
 ## Who escalates
 
-| Persona     | Escalation path                                                                                                                                                                                                             | Typical reasons                                    |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| Implementer | Event + `ESCALATING` → auto-resolve or user → decision messaged back                                                                                                                                                        | `autonomy_exceeded`, `error`, `stall`, `ambiguity` |
-| Reviewer    | Event + `ESCALATING` → auto-resolve or user → decision messaged back                                                                                                                                                        | `ambiguity`, `review_cap`                          |
-| Review-loop | No event — an inline `escalating` message (`communication.md` § #2b); the orchestrator pages the user and replies, and the worker resumes in place. Its state lives in its own state file, so there is no Resolution block. | the item kinds in its `why:` line                  |
+| Persona      | Escalation path                                                                                                                                                                                                             | Typical reasons                                    |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Implementer  | Event + `ESCALATING` → auto-resolve or user → decision messaged back                                                                                                                                                        | `autonomy_exceeded`, `error`, `stall`, `ambiguity` |
+| Reviewer     | Event + `ESCALATING` → auto-resolve or user → decision messaged back                                                                                                                                                        | `ambiguity`, `review_cap`                          |
+| Review-loop  | No event — an inline `escalating` message (`communication.md` § #2b); the orchestrator pages the user and replies, and the worker resumes in place. Its state lives in its own state file, so there is no Resolution block. | the item kinds in its `why:` line                  |
+| Orchestrator | Writes the event itself, pages the user, and carries out the decision (`event-routing.md` § Dispositions, Round cap)                                                                                                        | `external_round_cap`                               |
 
 For `Size: small`, `review_cap` fires on the first dirty internal round — the cap is 1, not 3.
 
