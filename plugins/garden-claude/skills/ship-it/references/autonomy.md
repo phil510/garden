@@ -16,26 +16,26 @@ to, ask: **if I'm wrong about this, what gets thrown away?**
 
 - **Escalate now** when later work will assume the answer. A wrong guess here isn't corrected in
   place — it's discovered several files later, after other work is built on top of it, and the fix
-  is re-planning or re-implementing rather than editing a line.
+  is re-implementing rather than editing a line.
 - **Decide, log, continue** when the decision is contained: reversible inside the commit that made
   it, with nothing downstream depending on which way it went. Pick a reasonable interpretation,
   write down why, keep moving.
 
-Stage is a decent proxy, because of _when_ each worker's output is consumed: a planner's ambiguity
-is load-bearing almost by construction (the plan is what every later stage reads), while a
-reviewer's is usually contained inside one finding, one round, one commit. But the proxy isn't the
-rule — a developer's naming choice in commit 3 that commit 7 already imports is load-bearing too.
-Judge the actual dependency, not the stage label.
+The role is a decent proxy: the implementer's early choices are load-bearing almost by construction,
+because the rest of the change is built on them, while a reviewer's ambiguity is usually contained
+inside one finding, one round, one commit. But the proxy isn't the rule — a naming choice in commit
+3 that nothing imports is contained, and one that commit 7 already imports isn't. Judge the actual
+dependency.
 
 ## Decide, log, continue
 
 Contained by default:
 
-- A planner or reviewer ambiguity the project's docs settle — the answer already exists, it just
+- An ambiguity the project's docs settle — the answer already exists, it just
   needed looking up.
-- A planner ambiguity where the brief's objective still holds and only the _how_ is in question —
+- An ambiguity where the brief's objective still holds and only the _how_ is in question —
   the destination is fixed, the route is unclear.
-- A developer verify failure, for up to three attempts with a genuinely different approach each
+- A verify failure, for up to three attempts with a genuinely different approach each
   time. One failed attempt is normal; three identical retries are stalling, not deciding.
 
 Resolve it, write one line to `decisions.md`, and keep going.
@@ -45,20 +45,21 @@ Resolve it, write one line to `decisions.md`, and keep going.
 Some situations have no contained interpretation to pick between, or guessing wrong costs enough
 that guessing is itself the wrong move:
 
-- **Planner: work too large to decompose, or needs slicing.** A plan that doesn't decompose isn't
-  an ambiguous plan, it's not a plan yet, and deciding alone here decides the shape of everything
-  downstream on a guess.
+- **Implementer: work too large for one PR.** Slicing it decides the shape of everything that
+  follows, so it is the user's call, made before anything is built.
 - **Reviewer: an acceptance criterion that costs more to satisfy than it's worth.** This reads like
   exactly the judgment call an autonomous worker should make — which is why it's a hard stop. An AC
   that turns out disproportionate wasn't costed by whoever wrote it; quietly building around it, or
   quietly paying for it, erases the only signal that the work was mis-scoped. Surfacing it _is_ the
   resolution.
-- **Developer: `autonomy_exceeded` or `stall`.** An autonomy bound is a line the user drew on
+- **Implementer: `autonomy_exceeded` or `stall`.** An autonomy bound is a line the user drew on
   purpose, not the worker's to cross however contained it looks. A stall has no decision to log —
   more autonomy doesn't produce progress that wasn't happening.
 - **Reviewer: `review_cap` still dirty at the round cap.** The cap exists because rounds were
   supposed to converge and didn't; continuing past it unattended is the failure it's there to
   catch.
+- **Orchestrator: `external_round_cap`.** Findings that keep coming after the PR was ready usually
+  mean a design problem, which one more patch hides (`event-routing.md` § Dispositions).
 - **Anything that rewrites git history, has a side effect outside the worktree that §5
   doesn't permit, or can't be recovered from.** A bad decide-and-log is fixable by a later commit;
   a rewritten history or an unsanctioned change outside the pipeline's sandbox isn't.
@@ -78,7 +79,7 @@ before merging if it changed, because the PR is the surface that outlives the ru
 A line starts at column 0 with a bare ISO timestamp:
 
 ```
-2026-09-12T14:03:00Z — planner: interpreted "the settings panel" as the existing settings route,
+2026-09-12T14:03:00Z — implementer: interpreted "the settings panel" as the existing settings route,
 not a new one. The architecture doc lists no other settings surface; the issue never says "new".
 ```
 
@@ -86,7 +87,7 @@ not a new one. The architecture doc lists no other settings surface; the issue n
 
 Consult the project's docs before escalating an ambiguity; escalate only if they're silent too. A
 work item has nothing behind it but itself, while a project usually has documentation written to
-answer exactly the questions a worker runs into mid-stage.
+answer exactly the questions a worker runs into mid-work.
 
 - Start from the living docs the project's injected instructions name — the ones described as
   current truth, updated in place. They're authority: layering, dependency rules and test
