@@ -72,7 +72,7 @@ wanting one is a signal the design needs to change, not the grammar.
 
 | Annotate                                          | Don't annotate                                                                 |
 | ------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Stage `- [ ]` → `- [x]` flip (worker, on success) | Worker spawn — teammates are addressed by name; there's nothing to record      |
+| Stage `- [ ]` → `- [x]` flip (worker, on success) | Worker spawn or stop — `workers.log` records it                                |
 | Brief edit by orchestrator (`> RESOLVED`)         | Sub-task progress — task metadata covers it                                    |
 | `> ESCALATED` → `> RESOLVED` lifecycle            | Anything a downstream worker can derive from `workflow.md` or `events/`        |
 | Worker milestone (e.g. "draft PR opened")         | A decision or accepted limitation — that's a `decisions.md` line, not a `NOTE` |

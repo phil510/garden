@@ -42,11 +42,17 @@ a personal agent of the same name instead.
 
 ## Naming and the live-worker ledger
 
-The orchestrator keeps a **live-worker ledger** for each pipeline in its own context (Contract
-§ Ownership): per role, the live worker's name, its state — working, idle (the implementer between
-rounds), waiting on an escalation, or reported — and the next counter. It lasts for the current
-session only, because teammates don't outlive the orchestrator's session; on
-`/garden-claude:ship-it resume` in a new session nothing is live and every counter restarts at 1.
+The orchestrator keeps a **live-worker ledger** for each pipeline in `${SHIPITDIR}/workers.log`
+(Contract § Ownership). Append right after the spawn returns, before anything else: a worker the
+file doesn't name can't be reached after a restart.
+
+```bash
+printf '%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ) open <worker name> <resume key> $GARDEN_SESSION_ID" >> "${SHIPITDIR}/workers.log"
+```
+
+Append the same line with `closed` or `uncertain` when the worker is stopped or ends. Whether an
+open worker is working, idle, or waiting on an escalation comes from its last report and its native
+status, so the file doesn't record it.
 
 - **Counter per role, incremented on every spawn, decoupled from the round tag.** Reviewers get one
   per spawn — per internal round and per digest, interleaved, always the next integer; the round
@@ -71,8 +77,8 @@ alive at once, both believing they hold the pen.
 
 A woken worker that doesn't answer — an idle notification with no report — is silent, not gone. It
 may still write, so page the user rather than spawning a replacement beside it. A fresh spawn is
-right only when the ledger shows no live worker of that role: the previous one was stopped, it
-`teammate-terminated`, or this is a new session.
+right only when no live worker of that role is left: the previous one was stopped, it
+`teammate-terminated`, or it didn't answer after a restart and was ruled out (SKILL.md § Resume).
 
 ### Waking the implementer
 
@@ -86,9 +92,8 @@ ${PR_URL}      = https://github.com/org/repo/pull/123
 <diagnosis, if any>
 ```
 
-Send it only when no other worker holds the pen. If the implementer is gone — it
-`teammate-terminated`, or this is a new session — spawn the next-numbered one in `fix-round` mode
-with the full opener below.
+Send it only when no other worker holds the pen. If the implementer is gone, spawn the next-numbered
+one in `fix-round` mode with the full opener below.
 
 ### Thin opener
 
@@ -158,10 +163,13 @@ are replacing, and at finish for every worker still in this pipeline's ledger. N
 that is waiting on an escalation decision you still intend to send.
 
 A worker is **confirmed stopped** when `TaskStop` succeeded, or when it reported that the agent is
-not running. Any other result — an error, a timeout, an unrecognised name for a worker the ledger
-says is live — means termination is **uncertain**. Record it in the ledger as uncertain; at finish,
-an uncertain worker keeps the worktree and branch in place, since a worker that may still be
-running would be writing into a directory that no longer exists.
+not running. After a restart, an ID it doesn't recognise also counts, because the process that ran
+the worker has ended. A command the worker started can outlive it, so before a replacement starts
+also check that no process is still working in the worktree. Any other result — an error, a timeout,
+an unrecognised name for a worker the ledger says is live — means termination is **uncertain**.
+Record it in the ledger as uncertain; at finish, an uncertain worker keeps the worktree and branch
+in place, since a worker that may still be running would be writing into a directory that no longer
+exists.
 
 ## Permission mode
 

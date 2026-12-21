@@ -38,8 +38,8 @@ on demand, instead of reading `workflow.md` and `events/` on every hop.
    pipeline completion, or a contradictory signal.
 4. **Detail goes to the consumer, not through the orchestrator.** Per-finding dispositions live in
    the review or event file, which the _next worker_ reads. The orchestrator needs only the counts.
-5. **Disk remains the resume source.** Messages are ephemeral. A fresh orchestrator after session
-   death, or a fresh worker, rebuilds entirely from disk.
+5. **Disk remains the resume source.** Messages are ephemeral. A fresh worker rebuilds entirely from
+   disk, and a restarted orchestrator finds its workers there.
 
 **Why this doesn't violate "verify before trust."** Trusting a worker's report of _its own
 just-completed actions_ is a low-risk class — the worker knows what it did, and consequences surface
@@ -105,8 +105,7 @@ The orchestrator writes the decision to disk first — the event's `## Resolutio
 to the escalating worker under its existing name. The worker reads the Resolution block (disk is
 authoritative, the message is the wake-up) and continues its stage in place.
 
-Only if the original worker is no longer available, after confirming that worker and its commands
-are quiescent (`spawn-details.md`), fresh-spawn the role under the
+When that worker is gone (`escalate-resume.md` § Fallback), fresh-spawn the role under the
 next-numbered name with the same block in the opener — unless it escalated `review_cap`, which the
 orchestrator carries out itself (`escalate-resume.md`). This works because every worker is
 idempotent: a fresh one reconstructs everything from `workflow.md` and the stage artifacts.

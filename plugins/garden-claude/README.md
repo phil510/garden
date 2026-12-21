@@ -61,11 +61,12 @@ this checkout. A running session keeps the plugin set it loaded at startup. `cla
 fetches the new copy and ends with "Restart to apply changes": it takes effect in the next session,
 or in a running one after `/reload-plugins` (monitors need a restart).
 
-A `ship-it` pipeline is long-lived, so expect to upgrade mid-flight. Its state lives in the
-pipeline worktree's `.ship-it/` directory, not in the plugin or the session. After updating, start a new
-session and run `/garden-claude:ship-it resume`: it picks up the new copy of the skill and agents against
-the existing state. Nothing live carries over from the old session, so the orchestrator starts with
-no workers running.
+A `ship-it` pipeline is long-lived, so expect to upgrade mid-flight. Its state lives in the pipeline
+worktree's `.ship-it/` directory, not in the plugin or the session. After updating, restart the
+session and run `/garden-claude:ship-it resume`: it picks up the new copy of the skill and agents
+against the existing state. The orchestrator messages the workers the run recorded and replaces only
+the ones that don't answer. Workers can only be reached from the session that started them, so
+resuming in a different one replaces them all from disk; end the old session first.
 
 ## There is no `version` field, on purpose
 

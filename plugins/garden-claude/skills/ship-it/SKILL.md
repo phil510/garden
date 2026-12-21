@@ -59,10 +59,12 @@ Each of these is load-bearing, and each fails silently when broken.
   loop in your context is the cost the watch exists to remove (`watch-pr` § When digests cannot
   reach you).
 
-Two consequences: **any worker can be replaced** — a fresh one rebuilds its state from
-`workflow.md`, the stage artifacts and the branch, which is what makes the escalation fallback and
-resume work — and **session death takes every worker**. Disk survives; nothing in memory does. The
-PR watch belongs to the session that started it: a new session starts with none (§ Resume).
+**Your workers outlive your context.** After a compaction they are still running or idle, and still
+own their work: re-read `workers.log` and their native status, wait for the running ones, wake an
+idle one when there is work for it, and never spawn a second beside it. After a restart, message
+them before replacing any (§ Resume). A worker that is really gone can be replaced, because a fresh
+one rebuilds its state from `workflow.md`, the stage artifacts and the branch. The PR watch belongs
+to the session that started it: a new session starts with none.
 
 There is **no auto-rollback** — bad commits stay, and the user decides cleanup.
 
@@ -108,13 +110,14 @@ You are the <role> for ${BRANCH}<, in ${MODE} mode, round ${ROUND}>.
 Substitute the values above wherever your instructions reference ${VAR}.
 ```
 
-Keep the **live-worker ledger** (Contract § Ownership) in your head as you go. Before any fresh
-spawn, check it: a live worker of that role — the idle implementer, a worker waiting on an
-escalation, the review loop between rounds — is woken with `SendMessage`, never duplicated. After
-routing a reviewer's done report, `TaskStop` it (load the tool with ToolSearch if it's deferred) and
-record whether the stop was confirmed; the implementer stays idle until finish. Never stop a worker
-waiting on a decision you still intend to send. Mechanics: `spawn-details.md` § Naming and the
-live-worker ledger, § Waking the implementer, § Stopping a worker.
+Record every spawn and stop in the **live-worker ledger**, `workers.log` (Contract § Ownership), as
+it happens: it is how a resume finds your workers. Before any fresh spawn, check it: a live worker
+of that role — the idle implementer, a worker waiting on an escalation, the review loop between
+rounds — is woken with `SendMessage`, never duplicated. After routing a reviewer's done report,
+`TaskStop` it (load the tool with ToolSearch if it's deferred) and record whether the stop was
+confirmed; the implementer stays idle until finish. Never stop a worker waiting on a decision you
+still intend to send. Mechanics: `spawn-details.md` § Naming and the live-worker ledger, § Waking
+the implementer, § Stopping a worker.
 
 ## Scripts
 
@@ -363,12 +366,13 @@ abort** — worktree, branch, commits and PR stay for the user, per the no-auto-
 A stage worker's `ESCALATING` → `references/escalate-resume.md`. Auto-resolve within `autonomy.md`'s
 ladder and §5 if you can, logging a `decisions.md` line; otherwise page the user. Either way, disk
 first: append the event's `## Resolution` block and the `> RESOLVED` annotation, then `SendMessage`
-the escalator by its live name. Fresh-spawn under the next name only when it is gone — a new
-session, or `teammate-terminated` with no result. `review_cap` gets no replacement reviewer: a fix
-round sends the round file to the implementer, an accept means you tick `Internal review` and write
-the accepted findings to `decisions.md`. `external_round_cap` is yours from start to finish: page
-the user, then carry out the answer (`event-routing.md` § Dispositions, Round cap). A worker silent
-after the decision is not gone — page the user rather than spawn a second writer beside it.
+the escalator by its live name. Fresh-spawn under the next name only when it is gone — it
+`teammate-terminated` with no result, or didn't answer after a restart (§ Resume). `review_cap` gets
+no replacement reviewer: a fix round sends the round file to the implementer, an accept means you
+tick `Internal review` and write the accepted findings to `decisions.md`. `external_round_cap` is
+yours from start to finish: page the user, then carry out the answer (`event-routing.md`
+§ Dispositions, Round cap). A worker silent after the decision is not gone — page the user rather than
+spawn a second writer beside it.
 
 **Mid-pipeline scope changes and user concerns** — edit the brief in place and annotate, only
 between worker invocations: `brief.md` § Brief editing mid-pipeline, § Mid-pipeline user concerns. A
@@ -389,26 +393,52 @@ state error — also a bad `--worktree` path, or a lock naming a branch with no 
 report the script's own error text rather than concluding there's nothing to resume. Never run `pipeline-init.sh` on a resume; its exit 3 or 2 is the sign you should
 have resumed.
 
-Nothing from the old session is live: this pipeline's ledger starts empty and every counter restarts
-at 1. Before advancing, close each `open_escalations[]` entry as in § Escalations — the escalator is
-gone, so this is the fresh-spawn fallback (for an external reviewer, `${EVENT_FILE}` is the
-escalation's `**Artifact:**`). Every round below that goes to the implementer goes to a fresh one
-with the full opener, which then stays idle like the first.
+**Message the recorded workers before replacing any.** One that answers still has the context a
+replacement would have to rebuild. Unless `status` is already `completed` or `aborted`,
+`workers.log` says who they are:
 
-Then re-enter from the status JSON. Route on the _title_ of the first undone entry in `stages[]`,
-not its number, since a pipeline an older plugin copy started numbers its stages differently:
+1. **Rule out another owner.** If the last line names a session other than yours and
+   `garden ls --json` shows it `live`, its orchestrator may still be running this pipeline. Tell the
+   user and stop.
+2. **Message each `open` worker** by its resume key: `SendMessage` to the agent ID; a name given
+   before a compaction may no longer resolve after a restart. Start a five-minute background timer,
+   so that silence wakes you too; `ListAgents` gives the native status. Say that the session
+   restarted, and that it should re-read `${WORKFLOW}`, then finish and report its last assignment
+   if that is unfinished, repeat its last report if it is waiting on an answer, and otherwise change
+   nothing and reply `nothing outstanding`. Never message a `closed` or `uncertain` one: a message
+   can restart it beside its successor.
+3. **Replace only a worker that doesn't answer**: the message is refused, its turn ends without a
+   report, or its native status shows it isn't running five minutes later. One that is running is
+   answering, however long it takes. Before the replacement starts, rule the old worker out as a
+   writer: stop it, and confirm that no process it started is still working in the worktree
+   (`spawn-details.md` § Stopping a worker). If you can't confirm both, keep the worktree, spawn
+   nothing and page the user. Rule out an `uncertain` worker the same way.
+
+With no `workers.log` (an older plugin copy started the run) there is nobody to message and no
+session to check. Unless this is the session that ran it, have the user confirm that one has ended;
+check for processes still working in the worktree, then replace from disk.
+
+Once each worker has reported or been ruled out, route the reports, then close each remaining
+`open_escalations[]` entry as in § Escalations. If the escalator is gone, that is the fresh-spawn
+fallback (for an external reviewer, `${EVENT_FILE}` is the escalation's `**Artifact:**`). Below,
+"the implementer" and "the review-loop worker" mean the one that answered, or else a fresh one with
+the full opener.
+
+Then re-run `pipeline-status.sh` and re-enter from its JSON. Route on the _title_ of the first
+undone entry in `stages[]`, not its number, since a pipeline an older plugin copy started numbers
+its stages differently:
 
 | State                                      | Re-entry                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `status` `completed` or `aborted`          | Nothing to resume; say so.                                                                                                                                                                                                                                                                                                                                                             |
-| any stage before `Internal review`         | A fresh implementer in `initial` mode; it continues from the branch and the annotations.                                                                                                                                                                                                                                                                                               |
+| any stage before `Internal review`         | The implementer in `initial` mode; it continues from the branch and the annotations.                                                                                                                                                                                                                                                                                                   |
 | `Internal review`                          | A reviewer. If the highest-numbered `review-round-N.md` has `fix` findings and no `## Fix round` section (`## Developer round` from an older plugin copy), the implementer goes first on that file: reviewing unfixed code wastes a round. If a `review_cap` resolution accepted that round, carry out the accept instead.                                                             |
 | `Finish`, PR `MERGED` / `CLOSED`           | § Finish / § Abort — both safe to repeat.                                                                                                                                                                                                                                                                                                                                              |
 | `Finish`, otherwise — first                | Re-run `garden watch` as in step 4 unless the `opted out` note exists (it's idempotent; a new session has no watch), adding `--ignore-check <name>` for each `PR watch ignores check` note in `workflow.md` not followed by a matching `unignores` note. Record any limitation in the last clean round's `## Summary` that `decisions.md` lacks — the old session may have died first. |
 | then `review_loop.outcome` `pending`       | Spawn the review-loop worker as in step 4.                                                                                                                                                                                                                                                                                                                                             |
-| `running`                                  | Re-spawn the review-loop worker; it rebuilds from its state file and the loop skill's own files. If `phase` is `awaiting-rereview`, also start a backstop for the saved `bot` and `trigger_ts`.                                                                                                                                                                                        |
+| `running`                                  | The review-loop worker carries on; a replacement rebuilds from its state file and the loop skill's own files. For a replacement with `phase` `awaiting-rereview`, also start a backstop for the saved `bot` and `trigger_ts`.                                                                                                                                                          |
 | `skipped`, `passed` or `blocked`, PR draft | Append the outcome NOTE if missing (the external reviewer reads it as the loop's boundary), then step 5 — or, on `blocked`, the user page.                                                                                                                                                                                                                                             |
-| any outcome, PR ready                      | Finish the event work left behind: an `events[]` entry of kind `activity` with `classified: false` → external reviewer with it as `${EVENT_FILE}`; `fix_findings > 0` with no fix round → the implementer, subject to the round cap. Then, in a new session, one external reviewer with `${DIGEST}` `none` — activity while nobody watched reached no digest — and a checks wait.      |
+| any outcome, PR ready                      | Finish the event work left behind: an `events[]` entry of kind `activity` with `classified: false` → external reviewer with it as `${EVENT_FILE}`; `fix_findings > 0` with no fix round → the implementer, subject to the round cap. Then one external reviewer with `${DIGEST}` `none` — activity while nobody watched reached no digest — and a checks wait.                         |
 
 Route each report as usual before starting the next item.
 
@@ -460,6 +490,7 @@ changing every reader.
     active                    single-pipeline lock; one line: the branch
     <branch>/
       workflow.md             header + brief + stage checklist + annotations
+      workers.log             live-worker ledger: each worker's resume key and state
       decisions.md            append-only log of auto-resolved gates and accepted limitations
       review-round-N.md       internal review output, one per round
       review-loop-state.json  review-loop position and outcome (absent until the loop starts)
@@ -578,6 +609,7 @@ orchestrator routes off the first line.
 | reviewer, external     | `nothing-new`, `event <file> classified — <P> fix, <Q> decline, <R> escalate`, `pr merged`, or `pr closed`                                  |
 | review-loop            | `triggered`, `escalating`, or `done: <passed\|blocked>` — shapes in `references/communication.md` § #2b                                     |
 | any stage worker       | `ESCALATING — see events/<iso>-escalation.md, decision needed on <X>`                                                                       |
+| any worker             | `nothing outstanding` — only in answer to a restart message (§ Resume)                                                                      |
 
 - **Mergeability line** (implementer, both modes):
   `mergeability: <mergeable> / <mergeStateStatus> at <head-sha>`, from `gh pr view --json mergeable,mergeStateStatus,headRefOid` after the last push.
@@ -592,7 +624,16 @@ orchestrator routes off the first line.
 
 - **Workers never merge and never flip ready.** The orchestrator alone runs `gh pr ready` (after the
   pre-ready gate) and `gh pr merge` (after its own eligibility check, per `Merge policy`).
-- **Live-worker ledger, one per pipeline.** The orchestrator tracks, per role, the live worker's
-  name, its state (working, idle, waiting on an escalation, reported) and the next counter — in its
-  own context, for the current session only. Teammates do not survive the orchestrator's session, so
-  on resume nothing is live and every counter restarts at 1.
+- **Live-worker ledger, one per pipeline.** `workers.log` records which workers still hold work or
+  will be woken, so they can be reached after a compaction or a restart. The orchestrator alone
+  writes it, appending one line when a worker is spawned, and one when it is stopped or ends; a
+  worker's last line is its state:
+
+  ```
+  <iso> <open|closed|uncertain> <worker name> <resume key> <$GARDEN_SESSION_ID>
+  ```
+
+  The resume key is the agent ID the `Agent` call returned. `closed` means confirmed stopped;
+  `uncertain` means the stop couldn't be confirmed, so the worker is never messaged but still has to
+  be ruled out before another writer starts. The next counter for a role is one above the highest in
+  the file, or 1.

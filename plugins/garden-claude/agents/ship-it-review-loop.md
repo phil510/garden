@@ -93,8 +93,8 @@ After every trigger — yours or a fix round's — record it (§ State), send th
 
 ## State — never trust context across a wake
 
-A compaction, or an orchestrator-session death that hands the work to a _fresh_ review-loop worker,
-erases your context, so loop position lives on disk at `${SHIPITDIR}/review-loop-state.json`,
+A compaction erases detail from your context, and after a restart a _fresh_ review-loop worker may
+take over, so loop position lives on disk at `${SHIPITDIR}/review-loop-state.json`,
 rewritten atomically (write `.tmp`, then `mv`) on every transition. Its shape is fixed in the
 Contract section of `${SKILLDIR}/SKILL.md` § Review-loop outcome — `bot`, `trigger`, `round`,
 `phase`, `trigger_ts`, `outcome`, `reason`, `skill_dir` — because the orchestrator and
