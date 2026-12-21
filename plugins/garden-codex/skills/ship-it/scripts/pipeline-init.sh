@@ -101,16 +101,15 @@ TMP="$WORKFLOW.tmp.$$"
   printf '**Branch:** %s\n' "$BRANCH"
   printf '**Worktree:** %s\n' "$WORKTREE"
   printf '**Repo:** %s\n' "$REPO"
-  printf '**PR:** <populated by developer when stage 2 completes>\n\n'
+  printf '**PR:** <populated by implementer when the draft PR opens>\n\n'
   printf -- '---\n\n'
   printf '## Brief\n\n'
   printf '%s\n\n' "$BRIEF_BODY"
   printf -- '---\n\n'
   printf '## Stages\n'
-  printf -- '- [ ] 1. Plan\n'
-  printf -- '- [ ] 2. Develop + draft PR\n'
-  printf -- '- [ ] 3. Internal review\n'
-  printf -- '- [ ] 4. Finish\n\n'
+  printf -- '- [ ] 1. Implement + draft PR\n'
+  printf -- '- [ ] 2. Internal review\n'
+  printf -- '- [ ] 3. Finish\n\n'
   printf '## Annotations\n'
   printf '(append-only, written by workers and orchestrator. Annotations are\n'
   printf 'appended flat and chronological at the end of this section — never\n'
@@ -128,7 +127,7 @@ DTMP="$DECISIONS.tmp.$$"
   printf 'and which doc or finding backs it.\n\n'
   printf '<!-- Entries go below, one per auto-resolved gate or accepted limitation. Each starts at column 0\n'
   printf 'with a bare ISO timestamp, then " — <actor>: <decision>".\n'
-  printf 'e.g. 2026-09-12T14:03:00Z — planner: interpreted "the settings panel" as the existing web/settings route, not a new one. -->\n'
+  printf 'e.g. 2026-09-12T14:03:00Z — implementer: interpreted "the settings panel" as the existing web/settings route, not a new one. -->\n'
 } > "$DTMP"
 mv -- "$DTMP" "$DECISIONS"
 

@@ -94,3 +94,9 @@ count_fix_findings() {
        in_c && /^\*\*Disposition:\*\*[[:space:]]*fix([[:space:]]|$)/ { n++ }
        END { print n + 0 }' "$1"
 }
+
+# Whether a findings file records a finished fix round. A pipeline started by an older plugin
+# copy may hold `## Developer round` sections.
+has_fix_round() {
+  grep -qE '^## (Fix|Developer) round' "$1"
+}

@@ -199,6 +199,54 @@ describe('Claude ship-it pipeline-status.sh JSON', () => {
   })
 })
 
+describe('Claude ship-it pipeline-status.sh fix rounds', () => {
+  afterEach(() => {
+    cleanupTempDirs()
+  })
+
+  function snapshot(repo: string): unknown {
+    const result = run(PIPELINE_STATUS_SH, ['--worktree', repo, '--branch', 'feat/x'])
+    expect(result.code, result.stderr).toBe(0)
+    return JSON.parse(result.stdout) as unknown
+  }
+
+  function writeEvent(repo: string, iso: string, body: string): void {
+    writeFileSync(join(stateDir(repo, 'feat/x'), 'events', `${iso}-activity.md`), body)
+  }
+
+  const fixFinding = '## Reviewer classification\n**Disposition:** fix\n'
+
+  it.each(['Fix', 'Developer'])('counts an event with a "%s round" heading as routed', (word) => {
+    const repo = tempRepo()
+    init(repo, 'feat/x')
+    writeEvent(repo, '2026-11-16T10:00:00Z', `${fixFinding}## ${word} round 1 — x\n`)
+
+    expect(snapshot(repo)).toMatchObject({ events: [{ has_fix_round: true }] })
+    const finished = run(PIPELINE_FINISH_SH, ['--worktree', repo, '--status', 'completed'])
+    expect(JSON.parse(finished.stdout)).toMatchObject({ unrouted_candidates: [] })
+  })
+
+  it('counts only fix rounds on events dated after the ready flip', () => {
+    const repo = tempRepo()
+    init(repo, 'feat/x')
+    const fixed = `${fixFinding}## Fix round 1 — x\n`
+    writeEvent(repo, '2026-11-16T10:00:00Z', fixed)
+    writeEvent(repo, '2026-11-16T12:00:00Z', fixed)
+    writeEvent(repo, '2026-11-16T13:00:00Z', fixFinding)
+
+    expect(snapshot(repo)).toMatchObject({ post_ready_fix_rounds: 0 })
+
+    const workflow = join(stateDir(repo, 'feat/x'), 'workflow.md')
+    writeFileSync(
+      workflow,
+      readFileSync(workflow, 'utf8') +
+        '> NOTE 2026-11-16T11:00:00Z — orchestrator: PR flipped to ready\n',
+    )
+
+    expect(snapshot(repo)).toMatchObject({ post_ready_fix_rounds: 1 })
+  })
+})
+
 describe('Claude ship-it pipeline-finish.sh', () => {
   afterEach(() => {
     cleanupTempDirs()
@@ -211,7 +259,7 @@ describe('Claude ship-it pipeline-finish.sh', () => {
     writeFileSync(
       decisions,
       readFileSync(decisions, 'utf8') +
-        '2026-10-18T10:00:00Z — planner: chose A.\n2026-10-18T10:05:00Z — reviewer: accepted B.\n',
+        '2026-10-18T10:00:00Z — implementer: chose A.\n2026-10-18T10:05:00Z — reviewer: accepted B.\n',
     )
 
     const first = finish(repo, 'feat/x')

@@ -33,24 +33,20 @@ Everything else you have to "say" lives on disk.
 
 ## Idempotency
 
-A stage is entered by a **fresh spawn** — at the start, and as the escalation fallback when the
-escalator is gone. A cold start and a fallback replacement are the same code path and must produce
-the same outcome. A worker woken by an escalation decision is the exception: it never left, so it
-continues from its own context instead of rebuilding (§ Escalation).
+A **fresh spawn** rebuilds its state from `${WORKFLOW}` plus the artifacts on disk —
+`${SHIPITDIR}/decisions.md`, `${SHIPITDIR}/events/`, `review-round-*.md`, the branch's commits, and
+whatever your role names. That is true whether you are the first in your role or replacing a worker
+that is gone; both must produce the same outcome. A worker woken by a message is the exception: it
+never left, so it continues from its own context, re-reading from disk what the message points at.
 
-Rebuild your state from `${WORKFLOW}` plus the stage artifacts on disk — `${SHIPITDIR}/plan.md`,
-`${SHIPITDIR}/decisions.md`, `${SHIPITDIR}/events/`, `review-round-*.md`, and whatever your role
-names. Never lean on in-memory continuity from a prior session or a prior turn.
-
-Trust the prior artifacts as written, including any `## Acceptance criteria (derived from spec)`
-section a planner wrote into `plan.md`. The one thing that overrides them is a recorded decision: if
+Trust the prior artifacts as written. The one thing that overrides them is a recorded decision: if
 you see an `> ESCALATED` annotation followed by `> RESOLVED`, read the named event file in
 `${SHIPITDIR}/events/` and its `## Resolution` block. Treat the Decision and Rationale as binding
 on the escalated point, and pick up from where the escalation paused rather than redoing settled
 work. The user's Decision may be free text rather than one of the suggested options; interpret it
 against those options and the brief.
 
-While you are the active stage worker you are the sole writer to `${WORKFLOW}`
+From your spawn or wake-up until your done report you are the sole writer to `${WORKFLOW}`
 (single-writer-per-moment, enforced by the orchestrator's sequential dispatch). This holds through
 an escalation pause: while you wait for a decision you still hold the pen, which is why nothing
 else is dispatched.
@@ -65,16 +61,15 @@ a judgment call — the orchestrator can edit it mid-pipeline, so a stale opener
 
 Three input shapes exist. Identify yours from the header fields:
 
-- **Standard.** §3 holds the ACs, and `${SHIPITDIR}/plan.md` holds the task list.
-- **Spec-backed** (`Spec` is a path, §3 absent). The ACs are the planner-derived
-  `## Acceptance criteria (derived from spec)` section in `plan.md`. Read the spec in full; its
+- **Standard.** §3 holds the ACs.
+- **Spec-backed** (`Spec` is a path, §3 absent). The ACs are the behaviors in the spec's
+  Testing section. Read the spec in full; its
   architecture and costly-to-reverse decisions are **settled** — do not re-derive them. Something
   that contradicts a settled decision is an escalation (`reason: ambiguity`), not a judgment call.
-- **Small** (`Size: small`). There is no `plan.md`. §3's ACs are the task list, and there is no
-  coverage table to write or check.
+- **Small** (`Size: small`). §3 holds the ACs, and internal review gets one round and a smaller
+  roster.
 
-What you do with the ACs and tasks once you have them is role-specific and lives in your agent
-definition.
+What you do with the ACs is role-specific and lives in your agent definition.
 
 ## Write discipline
 
@@ -85,7 +80,7 @@ definition.
   prior line.
 - **Atomic rename for every state-file write.** Write `<file>.tmp`, then `mv <file>.tmp <file>`. A
   mid-write crash then leaves an orphan `.tmp`, not a corrupt artifact.
-- **Stage workers (planner, developer, reviewer) flip their checkbox in the same atomic write as
+- **Stage workers (implementer, reviewer) flip their checkbox in the same atomic write as
   the final `> NOTE`.** One write changes `- [ ]` → `- [x]` in `## Stages` and appends the note;
   then you signal. The review-loop never writes `workflow.md`.
 - The annotation grammar is exactly five kinds — `> NOTE`, `> BLOCKED`, `> STALLED`,
@@ -103,10 +98,17 @@ for it. Keep it to a few lines — which stage, the verdict, the file holding th
 orchestrator's context runs for the whole pipeline and every line you send is re-read on every turn
 it takes afterwards.
 
-After sending a done report, **stop and go idle.** You will not be messaged again; a fresh worker
-handles the next round. Do not keep working, poll, or re-message. After `ESCALATING` you are not
-done: going idle means waiting for the decision (§ Escalation). The orchestrator stops finished
-workers with `TaskStop`; that is expected and needs no response.
+Report only once your subagents and background commands have finished: one that completes later
+would wake you while another worker holds the pen. Then **stop and go idle** — don't keep working,
+poll, or re-message. What idle means depends on your role:
+
+- A **reviewer** is finished. A fresh one handles the next round, and the orchestrator stops you
+  with `TaskStop`; that is expected and needs no response.
+- The **implementer** stays, because its context is what makes the next fix cheap. It changes
+  nothing — no edits, commits, pushes or annotations — until the orchestrator's message wakes it
+  with a round of findings.
+
+After `ESCALATING` you are not done: going idle means waiting for the decision (§ Escalation).
 
 The long-lived review-loop worker reports more than once and resumes in place on each reply. Its
 payload kinds and reply semantics are in `${SKILLDIR}/references/communication.md` § #2b.
@@ -122,8 +124,9 @@ stop. A contained decision you make instead gets one line in `${SHIPITDIR}/decis
 Before escalating an ambiguity, check the project's living docs and any authority the brief names
 (a spec, a design doc); escalate only if they are silent too, and say in the event what they said.
 
-1. Save whatever you learned to your stage artifact, even incomplete (atomic rename). A successor
-   reads it if you don't survive to get the decision.
+1. Save what you have, even incomplete: the reviewer to its round or activity file (atomic rename),
+   the implementer as commits plus a milestone `> NOTE`. A successor reads it if you don't survive
+   to get the decision.
 2. Write `${SHIPITDIR}/events/<iso>-escalation.md` yourself, whole. Shape and reason codes:
    `${SKILLDIR}/references/escalate-resume.md` § Escalation event shape.
 3. Append `> ESCALATED <iso> — <actor>: <reason>; see events/<iso>-escalation.md` to the end of

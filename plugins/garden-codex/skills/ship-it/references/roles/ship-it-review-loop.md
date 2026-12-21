@@ -91,8 +91,8 @@ After every trigger — yours or a fix round's — record it (§ State), send th
 
 ## State — never trust context across a wake
 
-Compaction may lose details while leaving your handle live; a fresh runtime uses a replacement
-only after reconciling the prior writer. In either case, loop position lives on disk at `${SHIPITDIR}/review-loop-state.json`,
+A compaction erases detail from your context, and after a restart a _fresh_ review-loop worker may
+take over, so loop position lives on disk at `${SHIPITDIR}/review-loop-state.json`,
 rewritten atomically (write `.tmp`, then `mv`) on every transition. Its shape is fixed in the
 Contract section of `${SKILLDIR}/SKILL.md` § Review-loop outcome — `bot`, `trigger`, `round`,
 `phase`, `trigger_ts`, `outcome`, `reason`, `skill_dir` — because the orchestrator and
@@ -116,8 +116,8 @@ Read this file on your first turn and on every wake, and resume from `phase`. In
 `awaiting-rereview`, run the skill's status check once with the saved `trigger_ts` — the review may
 have landed while nobody was listening — and go idle if it hasn't; the orchestrator restarts the
 backstop from this file. A missing file means the loop never started — load the skill, run its
-setup, pick the bot, post the first trigger. Worst case a restart redoes one round; the ledger
-keeps it from re-litigating declines.
+setup, pick the bot, post the first trigger. Worst case a restart redoes one round; the ledger keeps
+it from re-litigating declines.
 
 The ledger stays where the skill puts it, under `${WORKTREE}`. Don't relocate it.
 
@@ -129,7 +129,7 @@ The ledger stays where the skill puts it, under `${WORKTREE}`. Don't relocate it
   user says so after `blocked`). A loop skill that flips ready on convergence is wrong here: skip
   that step.
 - **Stay inside the loop.** Your job is external bot-review convergence. Internal review already
-  ran and is done; you don't re-plan or take on work the reviewer and developer stages own. If the
+  ran and is done; you don't take on work the implementer and reviewer own. If the
   loop surfaces something outside bot-comment convergence, report to the orchestrator and ask.
 
 ## Report payload shapes

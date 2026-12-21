@@ -5,9 +5,9 @@ through garden's CLI, `alert` tells an agent when to raise `garden alert` for th
 `message-session` resolves a session's messaging address, `review-queue` reads and acts on the
 review-request queue with `garden reviews`, `watch-pr` tells an agent when to start,
 react to and stop a PR watch, and `ship-it` runs a scoped change end-to-end as
-a background pipeline (plan, develop, draft PR, internal review, optional review-bot loop, ready
-flip, watch through merge), invoked as `/garden-claude:ship-it`. The four ship-it workers ship as agents,
-`garden-claude:ship-it-planner`, `garden-claude:ship-it-developer`, `garden-claude:ship-it-reviewer` and
+a background pipeline (implement, draft PR, internal review, optional review-bot loop, ready
+flip, watch through merge), invoked as `/garden-claude:ship-it`. The three ship-it workers ship as
+agents, `garden-claude:ship-it-implementer`, `garden-claude:ship-it-reviewer` and
 `garden-claude:ship-it-review-loop`, which only the `ship-it` orchestrator spawns. Installed from the
 Claude marketplace catalog at `.claude-plugin/marketplace.json`, which lists only `garden-claude`.
 Codex uses its separate catalog at `.agents/plugins/marketplace.json`.
@@ -61,11 +61,12 @@ this checkout. A running session keeps the plugin set it loaded at startup. `cla
 fetches the new copy and ends with "Restart to apply changes": it takes effect in the next session,
 or in a running one after `/reload-plugins` (monitors need a restart).
 
-A `ship-it` pipeline is long-lived, so expect to upgrade mid-flight. Its state lives in the
-pipeline worktree's `.ship-it/` directory, not in the plugin or the session. After updating, start a new
-session and run `/garden-claude:ship-it resume`: it picks up the new copy of the skill and agents against
-the existing state. Nothing live carries over from the old session, so the orchestrator starts with
-no workers running.
+A `ship-it` pipeline is long-lived, so expect to upgrade mid-flight. Its state lives in the pipeline
+worktree's `.ship-it/` directory, not in the plugin or the session. After updating, end the session,
+bring the same one back with `garden resume`, and run `/garden-claude:ship-it resume`: it picks up
+the new copy of the skill and agents against the existing state. The orchestrator tries to reach the
+run's workers and replaces the ones it can't. A new session can't reach the old one's workers, so it
+replaces them all; end the old session first.
 
 ## There is no `version` field, on purpose
 

@@ -35,13 +35,13 @@ title,body,comments,labels,url` for a GitHub issue; whatever connector or CLI th
 | 6. Stop conditions                             | `PR merged`                                                                                                   |
 | 7. Merge policy                                | `ask`, unless the user said `auto`                                                                            |
 
-When `Spec` is set, §3 may be omitted — the planner derives ACs from the spec into `plan.md` — and
-§1–2 may point at the spec rather than restate it. §4–7 stay required regardless: a spec is
+When `Spec` is set, §3 may be omitted — the behaviors in the spec's Testing section are the ACs —
+and §1–2 may point at the spec rather than restate it. §4–7 stay required regardless: a spec is
 consumer-agnostic and never carries pipeline fields.
 
 `Size: small` means the change is known file-by-file before starting, fits in a commit or two, and
 involves no design decision — a few-line code change, a config value, a dependency bump. It still
-needs §1–7: the ACs become the developer's task list in place of a plan, so they must be concrete.
+needs §1–7. What it changes is internal review: one round and a smaller roster.
 
 ### Conventions come from injected instructions
 
@@ -71,8 +71,9 @@ to build_ without you supplying the answer:
 - The user asked to see the brief first → show it and wait.
 
 The line is _what_ versus _how_. The user decides what gets built, so a gap there is theirs to
-close; how to build it is yours and the planner's. Ask rather than resolve a _what_ gap plausibly:
-an assumption at intake is the most expensive kind, because everything downstream inherits it.
+close; how to build it is yours and the implementer's. Ask rather than resolve a _what_ gap
+plausibly: an assumption at intake is the most expensive kind, because everything downstream
+inherits it.
 
 Don't re-derive the header fields or §4–7 from the user; they come from the project and
 `autonomy.md` regardless of input quality.
@@ -98,21 +99,21 @@ When a user resolution changes scope:
    > RESOLVED <iso> — orchestrator: edited AC3 per user decision in escalation <iso>;
    >   was "add a retry to the uploader" → now "surface the upload error instead"
    ```
-3. If the edit invalidates a prior artifact (`plan.md`, a review round), append a matching
+3. If the edit invalidates a prior artifact (a review round, an open finding), append a matching
    annotation noting it. Staleness is the brief edit's ISO against the artifact's timestamp — no
-   version counter. Fresh-spawn the affected stage with the new brief, unless the change is a small
-   edit, which § Mid-pipeline user concerns routes on its own. The other exception is a worker
+   version counter. Dispatch the affected stage again with the new brief, unless the change is a
+   small edit, which § Mid-pipeline user concerns routes on its own. The other exception is a worker
    waiting on this very escalation: it still holds the pen, so it is not replaced; it re-reads the
    brief when the decision message arrives.
 
 Scope changes narrow as often as they grow. An AC that has run past a short paragraph has usually
-absorbed implementation detail that belongs in `plan.md` or the code, and every extra clause is one
+absorbed implementation detail that belongs in the code, and every extra clause is one
 more rule a later fix can contradict. When a resolution narrows scope, cut the AC down rather than
 appending qualifiers.
 
 Pivots — the user replacing a requirement rather than adjusting it — are rare and costly when
 handled as edits. Hold at the next worker boundary and dispatch nothing until the replacement is
-settled: every worker spawned on a half-decided requirement builds code the next decision deletes.
+settled: every round dispatched on a half-decided requirement builds code the next decision deletes.
 Then rewrite everything in the brief the old requirement reaches, not just the sentence carrying
 the new answer — a stale AC beside an annotation gives the next worker two instructions to choose
 between. Say whether the old code is deleted now or kept for compatibility, after checking what
@@ -139,17 +140,17 @@ as authorial input that can override the brief, not as another reviewer finding:
 2. Scope change: follow § Brief editing mid-pipeline, citing "user concern" in the annotation.
 3. Fix round: write a minimal findings-shaped input (`## User concern` with `Disposition: fix`,
    `Severity`, `Location`, `Issue`, `Failure scenario`) into the next-numbered `review-round-N.md`
-   and dispatch a fresh developer fix round against it. A small edit — the outcome is settled, the
-   location known, and it changes no contract, security boundary or data invariant — ends at the
-   developer's report once stage 3 is ticked, with no reviewer after it: reviewing a decided,
-   located change can only re-litigate the decision. Line count isn't the test; a one-line change
-   to an auth check is not small. Before stage 3 is ticked, a small edit joins the normal sequence.
-   Anything larger goes through the usual developer → reviewer rounds under the round cap.
+   and wake the implementer on it. A small edit — the outcome is settled, the location known, and it
+   changes no contract, security boundary or data invariant — ends at the implementer's report once
+   `Internal review` is ticked, with no reviewer after it: reviewing a decided, located change can
+   only re-litigate the decision. Line count isn't the test; a one-line change to an auth check is
+   not small. Before that, a small edit joins the normal sequence. Anything larger goes through the
+   usual fix and review rounds (SKILL.md step 3).
 4. Act only between worker invocations. If a worker is running, wait for its report. A worker
    waiting on an escalation is not running: edit the brief, then tell it to re-read it in the
    decision message; a fix-round ask waits until that worker reports.
 
-When told to batch — syncing several stacked PRs, say — dispatch developers without review, and
+When told to batch — syncing several stacked PRs, say — run the fix rounds without review, and
 hold the ready flip and merge, until told the batch is done; then review the final head once. Each
 intermediate head is superseded before anyone merges it, so reviewing it pays for findings on code
 that never ships.
