@@ -428,7 +428,8 @@ and carries the selected ID through the operation.
 - **Create** mints a Garden id and asks the selected harness for launch preparation and a
   command. Claude uses `--session-id`; Codex persists a pending alias before launch and binds
   the native id through `SessionStart`. Registration uses the harness launch status, so a
-  session is visible before any transcript exists.
+  session is visible before any transcript exists. A spawn with no caller the server knows has
+  no parent, and the CLI says so on stderr.
 - **Resume** asks the harness for its command: Claude uses `--resume <id>`; Codex resolves its
   bound native id or starts a still-pending session. tmux runs it by one of two mechanisms,
   chosen by whether it still holds the session. If it does (a dead pane kept by
@@ -439,7 +440,8 @@ and carries the selected ID through the operation.
 - **Kill** kills the tmux session and dispatches `session-unregistered`, which drops the
   id-to-name mapping. The session is `dead` with no tmux name at once, through the reducer. The
   transcript remains, so the session stays listed and resumable. A deliberate kill also clears the
-  session's alert; a session that dies on its own keeps it.
+  session's alert; a session that dies on its own keeps it. A kill that names a caller is refused
+  unless the target is that session's direct child; with no caller there is no check.
 
 ### 4.6 PR watches: store, poller, stream
 

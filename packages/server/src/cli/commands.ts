@@ -39,7 +39,7 @@ export interface CliClient {
     options?: SpawnOptions,
   ): Promise<CreateSessionResponse>
   resumeSession(id: string, options?: SpawnOptions): Promise<CreateSessionResponse>
-  killSession(id: string): Promise<OkResponse>
+  killSession(id: string, callerSessionId?: string): Promise<OkResponse>
   sendSessionMessage(
     id: string,
     request: SendSessionMessageRequest,
@@ -114,23 +114,40 @@ async function runCommand<T>(
   }
 }
 
-export function runNew(
+export async function runNew(
   io: Io,
   dir: string,
   json: boolean,
   client: CliClient = defaultClient,
   options: SpawnOptions = {},
+  callerSessionId?: string,
 ): Promise<0 | 1> {
-  const callerSessionId = process.env.GARDEN_SESSION_ID
   // The server's cwd is not the caller's, so a relative dir must be resolved here.
   const absoluteDir = resolve(dir)
-  return runCommand(
+  let created: CreateSessionResponse | undefined
+  const exitCode = await runCommand(
     io,
     json,
-    () => client.createSession(absoluteDir, callerSessionId, options),
+    async () => (created = await client.createSession(absoluteDir, callerSessionId, options)),
     ({ id, tmuxName, sessionName }) =>
       [id, tmuxName, ...(sessionName === undefined ? [] : [sessionName])].join('\t'),
   )
+  if (created !== undefined) await warnIfNoParent(io, created, callerSessionId)
+  return exitCode
+}
+
+/** A spawn with no parent still succeeds, so this is the only sign the caller gets. */
+async function warnIfNoParent(
+  io: Io,
+  { id, unknownCaller }: CreateSessionResponse,
+  callerSessionId: string | undefined,
+): Promise<void> {
+  if (callerSessionId !== undefined && unknownCaller !== true) return
+  const reason =
+    callerSessionId === undefined
+      ? `${NO_CALLER_SESSION}, so session ${id} has no parent and \`garden adopt\` will fail from here too`
+      : `this garden instance does not know the calling session, so session ${id} has no parent`
+  await writeAll(io.stderr, `garden: warning: ${reason}; group it in the web console\n`)
 }
 
 export function runLs(
@@ -180,11 +197,12 @@ export function runKill(
   id: string,
   json: boolean,
   client: CliClient = defaultClient,
+  callerSessionId?: string,
 ): Promise<0 | 1> {
   return runCommand(
     io,
     json,
-    () => client.killSession(id),
+    () => client.killSession(id, callerSessionId),
     () => 'killed',
   )
 }

@@ -225,10 +225,16 @@ export interface CreateSessionRequest extends SpawnOptions {
   callerSessionId?: string
 }
 export type ResumeSessionRequest = SpawnOptions
+/** With `callerSessionId`, the kill is refused unless the target is that session's direct child. */
+export interface KillSessionRequest {
+  callerSessionId?: string
+}
 export interface CreateSessionResponse {
   id: string
   tmuxName: string
   sessionName?: string
+  /** The `callerSessionId` sent with a create names no session here, so no parent was recorded. */
+  unknownCaller?: boolean
 }
 export interface OkResponse {
   ok: true

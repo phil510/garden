@@ -56,15 +56,11 @@ deserves is the user's cost-versus-quality call, and a bare `garden new` gives t
 the work, or the brief you are relaying pins one — and pass them again on `garden resume`, because
 garden doesn't store them and a bare resume sends none.
 
-Check `GARDEN_SESSION_ID` is set in your own environment before that first spawn — a session
-started by an older garden, or never started by garden at all, has it unset. Keep the inherited
-`GARDEN_HARNESS=codex`, port, app directory and tmux socket so commands reach the same instance;
-from an outside shell, select the Codex instance explicitly with `garden --codex …`. `garden new` still exits 0
-and returns a normal `{id, tmuxName}` in that case, but records no parent: the peer lands in Solo,
-untracked, and `garden adopt` on it exits 1 (`GARDEN_SESSION_ID is not set`), since that verb
-reads the same variable from the caller. If it's unset, say so before dispatching rather than
-spawning peers you can't later adopt — the user can group them by hand in the web console, or you
-can be restarted from garden so a fresh session picks the variable up.
+Keep the inherited `GARDEN_HARNESS=codex`, port, app directory and tmux socket so commands reach
+the same instance; from an outside shell, select the Codex instance explicitly with `garden --codex …`.
+
+If `garden new` warns that the peer has no parent, tell your user before dispatching more: they
+can group it in the web console, or restart you from garden.
 
 Reach for `garden adopt <id> --json` instead when the session already exists and wasn't spawned
 under you — one a teammate started, or one that predates your own `GARDEN_SESSION_ID` — to place
@@ -458,10 +454,10 @@ not on ceremony: a peer that reported done is evidence, once you've decided not 
 saying kill it. Only
 when nothing has reported and the status is ambiguous do you read `recap` or ask.
 
-Kill only by full garden id, and only an id that appears in the list of your children:
-`garden ls --json | jq -r --arg me "$GARDEN_SESSION_ID" '.[] | select(.parent==$me) | .id'`. A
-session not in it is not yours to kill — ask your user. A visible name can be reused or shared, so a name picks the wrong session easily, and a
-mis-kill is silent: its owner is never told.
+Kill only by full garden id, since a name can pick the wrong one of your own children. `garden kill`
+refuses a session that is not your child; overriding with `--force` is your user's decision, because a
+mis-killed session's owner is never told. The check needs your `GARDEN_SESSION_ID`, so without it
+ask your user before killing a session you did not start.
 
 Winding down a peer leaves the run folder in place: other members still need their files, and a
 peer mid-write to its own has no way to know it just disappeared. Remove `.orchestration/<run>/`
