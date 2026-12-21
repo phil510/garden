@@ -55,6 +55,8 @@ that guessing is itself the wrong move:
 - **Implementer: `autonomy_exceeded` or `stall`.** An autonomy bound is a line the user drew on
   purpose, not the worker's to cross however contained it looks. A stall has no decision to log —
   more autonomy doesn't produce progress that wasn't happening.
+- **Dropping something the user asked for.** An implementer can show that it shouldn't be done, but
+  only the user can withdraw it.
 - **Reviewer: `review_cap` still dirty at the round cap.** The cap exists because rounds were
   supposed to converge and didn't; continuing past it unattended is the failure it's there to
   catch.

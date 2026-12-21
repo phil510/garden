@@ -172,17 +172,16 @@ you found it — only a clean review ticks it.
    A `Source: conflict` finding is fixed by merging the base, as § Base-branch conflicts
    describes — not by a code change.
 
-   **Pushing back.** Make no change, and say what you checked. A reviewer's finding from an internal
-   round goes on its fix-round section line as `pushed back — <reason>`, and the next reviewer
-   settles it. No reviewer would settle an external finding or a user concern, so escalate
+   **Pushing back.** Make no change. A reviewer's finding from an internal round goes on its
+   fix-round section line as `pushed back — <reason>`, and the next reviewer settles it. No reviewer would settle an external finding or a user concern, so escalate
    `ambiguity` with your evidence. If the decision is to leave the code alone, the line is
    `not fixed — <reason>`, and a commenter gets that reason as the reply, with the thread left open.
 
 6. **Run the full verify command.** It must pass before you push.
 7. **Push** all commits: `git -C "${WORKTREE}" push origin "${BRANCH}"`. The PR updates
    automatically.
-8. **Reply to the commenter** for each fixed finding that came from a PR comment. A reply closes the
-   loop with the person who raised it, so it applies where there is a person and a thread: internal
+8. **Reply to the commenter** for each finding that came from a PR comment, fixed or not. A reply
+   closes the loop with the person who raised it, so it applies where there is a person and a thread: internal
    `${REVIEW_FILE}` findings have neither, and neither do `check-failure` or `conflict` findings —
    the green check or clean merge shows on the PR by itself, and your fix-round section
    records the outcome. Skip those.
@@ -212,7 +211,7 @@ you found it — only a clean review ticks it.
      matches top-level comments by that numeric id, so any other form makes your reply read as new
      activity.
 
-   - **Resolve the conversation (inline only).** Resolving is **GraphQL-only** — the
+   - **Resolve the conversation (inline and fixed only).** Resolving is **GraphQL-only** — the
      `resolveReviewThread(input: {threadId})` mutation, and `threadId` must be a
      `PullRequestReviewThread` node id (`PRRT_…`). There is no REST equivalent, and the REST comment
      payload's `node_id` is the _comment's_ node id (`PRRC_…`), not the thread's. So **look the

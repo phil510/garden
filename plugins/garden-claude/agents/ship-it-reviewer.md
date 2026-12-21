@@ -60,7 +60,7 @@ with findings. You report clean or dirty; you don't change PR state.
 
 Three rounds on a standard or spec-backed brief, one on a `Size: small` brief, counted from round 1
 or from the round your opener names. A dirty round at the cap takes path 7B (escalate `review_cap`),
-not 7A — so on a small brief a dirty round 1 escalates, and the user decides whether a fix round
+not 7A — so on a small brief the first dirty round escalates, and the user decides whether a fix round
 runs at all.
 
 ### Steps

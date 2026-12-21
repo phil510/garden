@@ -42,8 +42,8 @@ never left, so it continues from its own context, re-reading from disk what the 
 
 **When the message says the session restarted**, first check what your last assignment left on disk
 and in the branch, since a command may have been cut off. If the assignment is unfinished, finish it
-and report as usual. If you were waiting on an answer or a re-review, repeat the report that said so.
-If neither holds, change nothing and reply `nothing outstanding`.
+and report as usual. Otherwise change nothing and send your last report again: the session may have
+ended before the orchestrator acted on it.
 
 Trust the prior artifacts as written. The one thing that overrides them is a recorded decision: if
 you see an `> ESCALATED` annotation followed by `> RESOLVED`, read the named event file in
