@@ -63,9 +63,9 @@ accepted, since nobody is asked to review a draft.
 
 ## Checks wait
 
-Run one after the ready flip and after every push a fix round makes. It's what notices a PR going
-green — without it, a PR whose last check passes with no other activity sits mergeable and nobody
-acts.
+Run one after the ready flip and after every later fix round, even one that pushed nothing. It's what
+notices a PR going green — without it, a PR whose last check passes with no other activity sits
+mergeable and nobody acts.
 
 Check mergeability first (`gh pr view <url> --json mergeable`): a conflicting PR often gets no CI
 run at all, so `gh pr checks` reports "no checks" and a wait on it either stalls or misreads the
@@ -81,10 +81,10 @@ After the ready flip, set `since` to the flip time. The head hasn't moved, so `g
 shows the runs that finished while the PR was draft — often all passing or skipped — and would exit
 0 before the runs that ready triggers have registered. The first loop waits, up to three minutes,
 for a check started after the flip; if none appears, the draft-time results are the CI this head
-gets. After a push, leave `since` empty: a new head has no earlier results.
+gets. After a fix round, leave `since` empty.
 
 ```bash
-since=''   # the flip time after the ready flip; empty after a push
+since=''   # the flip time after the ready flip; empty after a fix round
 end=$(( $(date +%s) + 1800 )); grace=$(( $(date +%s) + 180 ))
 while [ -n "$since" ] && [ "$(date +%s)" -lt "$grace" ]; do
   gh pr checks <url> --json startedAt --jq "any(.[]; .startedAt >= \"$since\")" 2>/dev/null \
@@ -105,14 +105,15 @@ When it exits, read the result:
 - **rc 0** — every check passed. Go to SKILL.md's merge-eligibility step.
 - **rc 1 with failing checks** — a digest reporting the failure will reach a reviewer anyway; don't
   dispatch from the wait as well. A check §5 records as deferred by the user is already decided and
-  needs no fix round.
+  needs no fix round. If the last fix round left the failure alone, its digest has already come and
+  no other will: tell the user which check is still failing.
 - **rc 1 with `no checks reported on the '<branch>' branch`** — not a failure: either the repo has
   no CI or nothing has reported yet. The merge-eligibility step tells those apart; don't conclude
   either here.
 - **`timeout`** — checks still pending at the deadline. Tell the user which are still pending rather
   than waiting silently.
 
-A new push supersedes a running wait: start a fresh one and ignore the old one's result.
+A new wait supersedes a running one: ignore the old one's result.
 
 The merge-eligibility step's **re-check wait** is this loop with a different probe: re-read
 `gh pr view <url> --json mergeStateStatus` and `gh pr checks` each pass, and exit once neither is
@@ -123,7 +124,7 @@ still settling (`UNKNOWN`, `BLOCKED`, or no checks reported) or at the deadline.
 Bot and human comments get the same dispositions:
 
 - `fix` → wake the implementer in `fix-round` mode with the event file; it commits, replies, and
-  resolves the conversation. Its push starts a checks wait. Subject to the **Round cap** below.
+  resolves the conversation. The round's end starts a checks wait. Subject to the **Round cap** below.
 - `decline` → nothing to dispatch: the reviewer has already replied with the reason and left the
   conversation open for visibility. An open declined thread doesn't hold the merge.
 - `escalate` → the reviewer annotates and sends `ESCALATING`; resolve it (`escalate-resume.md`),

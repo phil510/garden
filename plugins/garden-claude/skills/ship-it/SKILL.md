@@ -254,7 +254,7 @@ Route each external reviewer report:
 - `pr merged` / `pr closed` → § Finish / § Abort.
 - `; clean <head-sha>` on either of the first two → step 7.
 
-After every fix round's push, start a checks wait; a new push supersedes a running one. The
+After every fix round, pushed or not, start a checks wait; a new one supersedes a running one. The
 implementer's mergeability line never reports `CONFLICTING` — it merges the base first — but an
 `UNKNOWN` it couldn't settle is for the checks wait's own mergeability check to retry.
 
@@ -381,7 +381,7 @@ page the user rather than spawn a second writer beside it.
 **Mid-pipeline scope changes and user concerns** — edit the brief in place and annotate, only
 between worker invocations: `brief.md` § Brief editing mid-pipeline, § Mid-pipeline user concerns. A
 small edit after `Internal review` is ticked ends at the implementer's report; after the ready flip
-that report starts a checks wait like any other push.
+that report starts a checks wait like any other fix round.
 
 Nothing ever ticks `Finish`, so `Status: completed | aborted` is the completion signal, not a
 fully-ticked checklist.
