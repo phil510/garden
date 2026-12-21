@@ -145,7 +145,7 @@ as authorial input that can override the brief, not as another reviewer finding:
    `Internal review` is ticked, with no reviewer after it: reviewing a decided, located change can
    only re-litigate the decision. Line count isn't the test; a one-line change to an auth check is
    not small. Before that, a small edit joins the normal sequence. Anything larger goes through the
-   usual fix and review rounds under the round cap.
+   usual fix and review rounds (SKILL.md step 3).
 4. Act only between worker invocations. If a worker is running, wait for its report. A worker
    waiting on an escalation is not running: edit the brief, then tell it to re-read it in the
    decision message; a fix-round ask waits until that worker reports.

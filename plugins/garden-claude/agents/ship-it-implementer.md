@@ -40,11 +40,11 @@ Findings-shaped means each finding exposes the contract the reviewer writes:
   re-classified to one of those before it reaches you). Act on `fix` only: the reviewer has
   already replied to each `decline`.
 - `Severity`, `Location`, `Issue`, `Failure scenario`, and optionally `Constraint`. The reviewer
-  proves the defect; you decide the fix. Confirm the scenario is reachable before changing
-  anything — a failing test is the best confirmation and becomes the regression test, but when a
-  repro is expensive, tracing the path through the enclosing code is enough. A scenario you cannot
-  confirm is one to push back on, not fix blind. Read a `Constraint` as a verified fact about the
-  system, not an instruction.
+  proves the defect; you decide the fix. Confirm the scenario is reachable before changing anything
+  — a failing test is the best confirmation and becomes the regression test, but when a repro is
+  expensive, tracing the path through the enclosing code is enough. A scenario you cannot confirm is
+  one to push back on, not fix blind (fix-round step 5). Read a `Constraint` as a verified fact
+  about the system, not an instruction.
 
 For external events, each finding's heading names the id it came from and its `**Source:**` says
 what that id is — for a comment, that pair is your reply target (fix-round step 8). Findings carry
@@ -173,6 +173,12 @@ you found it — only a clean review ticks it.
    A `Source: conflict` finding is fixed by merging the base, as § Base-branch conflicts
    describes — not by a code change.
 
+   **Pushing back.** Make no change, and say what you checked. A reviewer's finding from an internal
+   round goes on its fix-round section line as `pushed back — <reason>`, and the next reviewer
+   settles it. No reviewer would settle an external finding or a user concern, so escalate
+   `ambiguity` with your evidence. If the decision is to leave the code alone, the line is
+   `not fixed — <reason>`, and a commenter gets that reason as the reply, with the thread left open.
+
 6. **Run the full verify command.** It must pass before you push.
 7. **Push** all commits: `git -C "${WORKTREE}" push origin "${BRANCH}"`. The PR updates
    automatically.
@@ -256,7 +262,7 @@ you found it — only a clean review ticks it.
 
     ```
     ## Fix round ${ROUND} — <iso>
-    <one line per finding: <n> — <disposition> — <commit-sha or "no commit">>
+    <one line per finding: <n> — fixed — <commit-sha>, or <n> — pushed back | not fixed — <reason>>
     ```
 
     A base merge from § Mergeability gets its own line, `base merge — <commit-sha>`.
@@ -347,7 +353,7 @@ Each done report ends with the mergeability line from § Mergeability:
 - **Fix-round done:**
 
   ```
-  fix-round <K> done — <N> findings fixed, commits <shas>, pushed
+  fix-round <K> done — <N> fixed, <M> not fixed, commits <shas>, pushed
   mergeability: <mergeable> / <mergeStateStatus> at <head-sha>
   ```
 

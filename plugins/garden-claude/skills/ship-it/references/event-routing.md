@@ -123,8 +123,7 @@ still settling (`UNKNOWN`, `BLOCKED`, or no checks reported) or at the deadline.
 Bot and human comments get the same dispositions:
 
 - `fix` → wake the implementer in `fix-round` mode with the event file; it commits, replies, and
-  resolves the conversation. Its push starts a checks wait. The fourth such round after the ready
-  flip needs the user's word first (**Round cap**).
+  resolves the conversation. Its push starts a checks wait. Subject to the **Round cap** below.
 - `decline` → nothing to dispatch: the reviewer has already replied with the reason and left the
   conversation open for visibility. An open declined thread doesn't hold the merge.
 - `escalate` → the reviewer annotates and sends `ESCALATING`; resolve it (`escalate-resume.md`),
@@ -176,8 +175,8 @@ nobody unless §5 already waives the cap:
    - **Continue** → run that fix round. The next one asks again, unless the user waives the cap: a
      one-line §5 edit, `external fix rounds uncapped (user, <iso>)`.
    - **Rework** → edit the brief if its scope changed, wake the implementer with the activity file
-     and the Resolution, then run an internal review of the result: a changed design hasn't been
-     reviewed yet.
+     and the Resolution, then run an internal review of the result (SKILL.md step 3): a changed
+     design hasn't been reviewed yet.
    - **Stop** → SKILL.md's abort path, which leaves the branch and PR in place.
    - **Anything else**, such as declining the findings → a fresh external reviewer with the activity
      file as `${EVENT_FILE}` and the decision in its opener, to re-classify it. Run whatever `fix`

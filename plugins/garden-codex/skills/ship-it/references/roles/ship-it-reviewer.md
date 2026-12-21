@@ -44,7 +44,9 @@ For internal mode, `${ROUND}` is the round number — the orchestrator counts ex
    activity from old (§ Mode: external, step 1), and their classifications are what's already been
    addressed. An activity file without a classification is unfinished work, not history.
 3. In internal mode: read every prior `review-round-<N>.md` (`N < ${ROUND}`) in order if this isn't
-   round 1. Don't re-surface findings the implementer already addressed.
+   round 1. Don't re-surface findings the implementer already addressed. Settle each one marked
+   `pushed back`: check the reason against the code, then drop the finding or raise it again as
+   `fix`.
 
 ---
 
@@ -55,9 +57,10 @@ with findings. You report clean or dirty; you don't change PR state.
 
 ### Round cap
 
-Three rounds on a standard or spec-backed brief, one on a `Size: small` brief. A dirty round at the
-cap takes path 7B (escalate `review_cap`), not 7A — so on a small brief a dirty round 1 escalates,
-and the user decides whether a fix round runs at all.
+Three rounds on a standard or spec-backed brief, one on a `Size: small` brief, counted from round 1
+or from the round your opener names. A dirty round at the cap takes path 7B (escalate `review_cap`),
+not 7A — so on a small brief a dirty round 1 escalates, and the user decides whether a fix round
+runs at all.
 
 ### Steps
 
@@ -277,7 +280,7 @@ and the user decides whether a fix round runs at all.
    a. Update `${WORKFLOW}` in one atomic rename — tick `Internal review` and append the note:
 
    ```
-   > NOTE <iso> — reviewer: round ${ROUND} clean; PR remains draft
+   > NOTE <iso> — reviewer: round ${ROUND} clean
    ```
 
    b. Send your done message and stop. If `## Summary` names limitations you accepted, list each in
@@ -614,8 +617,8 @@ Observed IDs` and under any actor's `### Generated IDs` section (`implementer`, 
 
 ## Signalling
 
-- **Internal clean:** `round ${ROUND} clean — PR remains draft`, then each accepted limitation on
-  its own line, when there are any
+- **Internal clean:** `round ${ROUND} clean`, then each accepted limitation on its own line, when
+  there are any
 - **Internal dirty:** `round ${ROUND} dirty — <M> fix findings in review-round-${ROUND}.md`
 - **External, nothing new:** `nothing-new` (no event file written)
 - **External, PR already done:** `pr merged` or `pr closed` (nothing written)
