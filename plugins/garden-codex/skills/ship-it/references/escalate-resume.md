@@ -83,7 +83,7 @@ escalation.
 # Event: escalation — <iso>
 
 **Reason:** autonomy_exceeded | error | stall | ambiguity | review_cap | external_round_cap | <short free text>
-**Stage:** implement | review
+**Stage:** implement | review | watch
 **Artifact:** <path to the stage artifact with full detail>
 **One-liner:** <≤120 char summary>
 
@@ -128,7 +128,7 @@ the user.
 | Persona      | Escalation path                                                                                                                                                                                                             | Typical reasons                                    |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | Implementer  | Event + `ESCALATING` → auto-resolve or user → decision messaged back                                                                                                                                                        | `autonomy_exceeded`, `error`, `stall`, `ambiguity` |
-| Reviewer     | Event + `ESCALATING` → auto-resolve or user → decision messaged back                                                                                                                                                        | `ambiguity`, `review_cap`                          |
+| Reviewer     | Event + `ESCALATING` → auto-resolve or user → decision messaged back                                                                                                                                                        | `ambiguity`, `review_cap`, `error`                 |
 | Review-loop  | No event — an inline `escalating` message (`communication.md` § #2b); the orchestrator pages the user and replies, and the worker resumes in place. Its state lives in its own state file, so there is no Resolution block. | the item kinds in its `why:` line                  |
 | Orchestrator | Writes the event itself, pages the user, and carries out the decision (`event-routing.md` § Dispositions, Round cap)                                                                                                        | `external_round_cap`                               |
 

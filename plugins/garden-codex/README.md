@@ -44,9 +44,10 @@ A `ship-it` pipeline saves its state in the pipeline worktree's `.ship-it/` dire
 upgrading or restarting, ask Codex to run `garden-codex:ship-it resume [<branch | worktree path>]`
 in a Garden session. Use the branch or worktree path to identify the run when more than one is
 active. The orchestrator messages the workers the run recorded and replaces only the ones that don't
-answer. Workers can only be reached from the session that started them, so resuming in a different
-one replaces them all from disk; end the old session first. The watch belongs to its Garden session
-and is re-established on resume when needed. See the [ship-it skill](skills/ship-it/SKILL.md).
+answer. Workers can only be reached from the session that started them, so running it in a new
+session instead replaces them all from disk; end the old session first. The watch belongs to its
+Garden session and is re-established on resume when needed. See the [ship-it
+skill](skills/ship-it/SKILL.md).
 
 ## Plugin manifest and version
 
