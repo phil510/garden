@@ -6,10 +6,10 @@ description: >-
   original and two repeats — without an answer. Not for the first ask of a question, and not for the
   next question in a live conversation. Use on the first ask when the session has handed the human a
   manual step it can't do itself and can't continue without — a login, a test run as the human, a
-  consent prompt. Also use for the events a workflow skill names as major on their
-  own (ship-it's "ready to merge"), and whenever an alert is already up and what is open has
-  changed or nothing waits on the human any more. Covers raising, rewriting and clearing the
-  session's alert with `garden alert`.
+  consent prompt. Also use for the events a workflow skill names as major on their own (ship-it's
+  "ready to merge" and its question before a fourth post-ready fix round), and whenever an alert is
+  already up and what is open has changed or nothing waits on the human any more. Covers raising,
+  rewriting and clearing the session's alert with `garden alert`.
 ---
 
 # Alerting the human
@@ -33,8 +33,9 @@ miss something that is stuck on them, not to report that you are working.
   a lock) others wait too. Say what to do and where the steps are: "Sandbox test steps posted in
   this pane, ~10 min; I hold the sandbox slot until done." Clear it once the human picks the steps
   up.
-- **A few events are major on their own.** The workflow skills name them; today that is `ship-it`'s
-  "ready to merge". These alert immediately, without waiting for a repeat.
+- **A few events are major on their own.** The workflow skills name them; today those are
+  `ship-it`'s "ready to merge" and its question before a fourth post-ready fix round. These alert
+  immediately, without waiting for a repeat.
 
 ## Keeping it current
 
