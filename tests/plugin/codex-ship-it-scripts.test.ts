@@ -199,6 +199,75 @@ describe('Codex ship-it pipeline-status.sh JSON', () => {
   })
 })
 
+describe('Codex ship-it pipeline-status.sh fix rounds', () => {
+  afterEach(() => {
+    cleanupTempDirs()
+  })
+
+  function snapshot(repo: string): unknown {
+    const result = run(PIPELINE_STATUS_SH, ['--worktree', repo, '--branch', 'feat/x'])
+    expect(result.code, result.stderr).toBe(0)
+    return JSON.parse(result.stdout) as unknown
+  }
+
+  function writeRound(repo: string, n: number, body: string): void {
+    writeFileSync(join(stateDir(repo, 'feat/x'), `review-round-${n}.md`), body)
+  }
+
+  function writeEvent(repo: string, iso: string, body: string): void {
+    writeFileSync(join(stateDir(repo, 'feat/x'), 'events', `${iso}-activity.md`), body)
+  }
+
+  const fixFinding = '## Reviewer classification\n**Disposition:** fix\n'
+
+  it.each(['Fix', 'Developer'])('counts an event with a "%s round" heading as routed', (word) => {
+    const repo = tempRepo()
+    init(repo, 'feat/x')
+    writeEvent(repo, '2026-11-16T10:00:00Z', `${fixFinding}## ${word} round 1 — x\n`)
+
+    expect(snapshot(repo)).toMatchObject({ events: [{ has_fix_round: true }] })
+    const finished = run(PIPELINE_FINISH_SH, ['--worktree', repo, '--status', 'completed'])
+    expect(JSON.parse(finished.stdout)).toMatchObject({ unrouted_candidates: [] })
+  })
+
+  it('counts only fix rounds on events dated after the ready flip', () => {
+    const repo = tempRepo()
+    init(repo, 'feat/x')
+    const fixed = `${fixFinding}## Fix round 1 — x\n`
+    writeEvent(repo, '2026-11-16T10:00:00Z', fixed)
+    writeEvent(repo, '2026-11-16T12:00:00Z', fixed)
+    writeEvent(repo, '2026-11-16T13:00:00Z', fixFinding)
+
+    expect(snapshot(repo)).toMatchObject({ post_ready_fix_rounds: 0 })
+
+    const workflow = join(stateDir(repo, 'feat/x'), 'workflow.md')
+    writeFileSync(
+      workflow,
+      readFileSync(workflow, 'utf8') +
+        '> NOTE 2026-11-16T11:00:00Z — orchestrator: PR flipped to ready\n',
+    )
+
+    expect(snapshot(repo)).toMatchObject({ post_ready_fix_rounds: 1 })
+  })
+
+  it('reports whether the highest-numbered review round still needs a fix round', () => {
+    const repo = tempRepo()
+    init(repo, 'feat/x')
+    expect(snapshot(repo)).toMatchObject({ last_review_round: null })
+
+    const findings =
+      '## Findings\n**Disposition:** fix\n**Disposition:** advisory\n**Disposition:** fix\n'
+    writeRound(repo, 9, `${findings}## Fix round 9 — x\n`)
+    writeRound(repo, 10, findings)
+    expect(snapshot(repo)).toMatchObject({
+      last_review_round: { n: 10, fix_findings: 2, has_fix_round: false },
+    })
+
+    writeRound(repo, 10, `${findings}## Fix round 10 — x\n`)
+    expect(snapshot(repo)).toMatchObject({ last_review_round: { n: 10, has_fix_round: true } })
+  })
+})
+
 describe('Codex ship-it pipeline-finish.sh', () => {
   afterEach(() => {
     cleanupTempDirs()
@@ -211,7 +280,7 @@ describe('Codex ship-it pipeline-finish.sh', () => {
     writeFileSync(
       decisions,
       readFileSync(decisions, 'utf8') +
-        '2026-10-18T10:00:00Z — planner: chose A.\n2026-10-18T10:05:00Z — reviewer: accepted B.\n',
+        '2026-10-18T10:00:00Z — implementer: chose A.\n2026-10-18T10:05:00Z — reviewer: accepted B.\n',
     )
 
     const first = finish(repo, 'feat/x')
@@ -267,10 +336,7 @@ describe('Codex ship-it pipeline recovery', () => {
     expect(init(repo, 'feat/recovery').code).toBe(0)
     const dir = stateDir(repo, 'feat/recovery')
     const workflow = join(dir, 'workflow.md')
-    writeFileSync(
-      workflow,
-      readFileSync(workflow, 'utf8').replace('- [ ] 1. Plan', '- [x] 1. Plan'),
-    )
+    writeFileSync(workflow, readFileSync(workflow, 'utf8').replace('- [ ] 1.', '- [x] 1.'))
     const escalation = '2026-11-16T10:00:00Z-escalation.md'
     const activity = '2026-11-16T10:01:00Z-activity.md'
     writeFileSync(join(dir, 'events', escalation), '# Event: escalation\n**Reason:** ambiguity\n')
@@ -290,7 +356,7 @@ describe('Codex ship-it pipeline recovery', () => {
           file: activity,
           classified: true,
           fix_findings: 1,
-          has_developer_round: false,
+          has_fix_round: false,
         },
       ],
     })
@@ -300,11 +366,11 @@ describe('Codex ship-it pipeline recovery', () => {
     )
     writeFileSync(
       join(dir, 'events', activity),
-      '# Event: activity\n## Reviewer classification\n**Disposition:** fix\n## Developer round 1\nFixed.\n',
+      '# Event: activity\n## Reviewer classification\n**Disposition:** fix\n## Fix round 1\nFixed.\n',
     )
     expect(snapshot()).toMatchObject({
       open_escalations: [],
-      events: [{ file: escalation }, { file: activity, has_developer_round: true }],
+      events: [{ file: escalation }, { file: activity, has_fix_round: true }],
     })
     const completed: unknown = JSON.parse(
       run(PIPELINE_FINISH_SH, ['--worktree', repo, '--status', 'completed']).stdout,

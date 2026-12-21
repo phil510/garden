@@ -19,8 +19,15 @@ Branch defaults to whatever <worktree>/.ship-it/active names.
 --annotations sets how many trailing annotation lines to include (default 5).
 
 Prints JSON: branch, status, pr_url, started, shipitdir, workflow,
-stages[], current_stage, open_escalations[], review_rounds, artifacts{},
-review_loop{}, events[], annotations[].
+stages[], current_stage, open_escalations[], review_rounds,
+last_review_round{}, post_ready_fix_rounds, artifacts{}, review_loop{},
+events[], annotations[].
+
+last_review_round{} is the highest-numbered review-round file: n,
+fix_findings and has_fix_round, or null when there is none.
+
+post_ready_fix_rounds counts event files that hold a fix round and are dated
+after the `PR flipped to ready` note; 0 before the flip.
 
 review_loop{} reports the review-loop worker's phase, its outcome and the
 mtime of its state file. outcome is derived: `skipped` when the brief's
@@ -29,7 +36,7 @@ file exists, `running` while the state's phase is not `done`, else the state
 file's own outcome (`passed` or `blocked`). phase and state_mtime are null
 without a state file.
 
-Each events[] entry reports classified / fix_findings / has_developer_round /
+Each events[] entry reports classified / fix_findings / has_fix_round /
 resolved so the caller can tell routed events from unrouted ones without
 reading files. fix_findings counts `**Disposition:** fix` lines under the
 event's ## Reviewer classification.
@@ -83,11 +90,22 @@ shopt -s nullglob
 rounds=("$SHIPITDIR"/review-round-*.md)
 review_rounds=${#rounds[@]}
 
+last_n=0 last_round_json='null'
+for f in "${rounds[@]+"${rounds[@]}"}"; do
+  n=$(basename -- "$f" .md)
+  n=${n#review-round-}
+  case "$n" in '' | *[!0-9]*) continue ;; esac
+  [ "$n" -gt "$last_n" ] || continue
+  last_n="$n" fixround='false'
+  if has_fix_round "$f"; then fixround='true'; fi
+  last_round_json=$(printf '{"n":%s,"fix_findings":%s,"has_fix_round":%s}' \
+    "$n" "$(count_round_fix_findings "$f")" "$fixround")
+done
+
 artifact_bool() {
   if [ -f "$SHIPITDIR/$1" ]; then printf 'true'; else printf 'false'; fi
 }
-artifacts_json=$(printf '{"plan":%s,"decisions":%s,"review_loop_log":%s,"review_loop_state":%s}' \
-  "$(artifact_bool plan.md)" \
+artifacts_json=$(printf '{"decisions":%s,"review_loop_log":%s,"review_loop_state":%s}' \
   "$(artifact_bool decisions.md)" \
   "$(artifact_bool review-loop.log)" \
   "$(artifact_bool review-loop-state.json)")
@@ -127,17 +145,26 @@ review_loop_json=$(printf '{"phase":%s,"outcome":%s,"state_mtime":%s}' \
   "$rl_phase" "$rl_outcome" "$rl_mtime")
 
 # --- events ---
+flipped_at=$(sed -n '/^## Annotations/,$p' "$WORKFLOW" \
+  | sed -n 's/^> NOTE \([^ ]*\) — orchestrator: PR flipped to ready.*/\1/p' | head -n 1)
+post_ready_fix_rounds=0
 events_json='' esc_json='' esep='' ssep=''
 for f in "$SHIPITDIR"/events/*.md; do
   base=$(basename -- "$f")
   kind=$(event_kind "$base")
-  classified='false'; devround='false'; resolved='false'
+  classified='false'; fixround='false'; resolved='false'
   # if/fi rather than `&&`: under `set -e` a trailing failed `&&` list exits.
   if grep -q '^## Reviewer classification' "$f"; then classified='true'; fi
-  if grep -q '^## Developer round' "$f"; then devround='true'; fi
+  if has_fix_round "$f"; then
+    fixround='true'
+    # Both timestamps are UTC ISO-8601 in one fixed width, so string order is time order.
+    if [ -n "$flipped_at" ] && [[ "${base:0:20}" > "$flipped_at" ]]; then
+      post_ready_fix_rounds=$((post_ready_fix_rounds + 1))
+    fi
+  fi
   if grep -q '^## Resolution' "$f"; then resolved='true'; fi
   fixes=$(count_fix_findings "$f")
-  events_json="${events_json}${esep}{\"file\":\"$(jesc "$base")\",\"kind\":\"$(jesc "$kind")\",\"classified\":${classified},\"fix_findings\":${fixes},\"has_developer_round\":${devround},\"resolved\":${resolved}}"
+  events_json="${events_json}${esep}{\"file\":\"$(jesc "$base")\",\"kind\":\"$(jesc "$kind")\",\"classified\":${classified},\"fix_findings\":${fixes},\"has_fix_round\":${fixround},\"resolved\":${resolved}}"
   esep=','
   case "$kind" in
     *escalation*)
@@ -163,8 +190,8 @@ if [ "$ANNOT_N" -gt 0 ]; then
     | grep '^>' | tail -n "$ANNOT_N" || true)
 fi
 
-printf '{"branch":"%s","status":"%s","pr_url":"%s","started":"%s","shipitdir":"%s","workflow":"%s","current_stage":%s,"review_rounds":%s,"stages":[%s],"open_escalations":[%s],"artifacts":%s,"review_loop":%s,"events":[%s],"annotations":[%s]}\n' \
+printf '{"branch":"%s","status":"%s","pr_url":"%s","started":"%s","shipitdir":"%s","workflow":"%s","current_stage":%s,"review_rounds":%s,"last_review_round":%s,"post_ready_fix_rounds":%s,"stages":[%s],"open_escalations":[%s],"artifacts":%s,"review_loop":%s,"events":[%s],"annotations":[%s]}\n' \
   "$(jesc "$BRANCH")" "$(jesc "$STATUS")" "$(jesc "$PR_URL")" "$(jesc "$STARTED")" \
   "$(jesc "$SHIPITDIR")" "$(jesc "$WORKFLOW")" \
-  "$current_stage" "$review_rounds" \
+  "$current_stage" "$review_rounds" "$last_round_json" "$post_ready_fix_rounds" \
   "$stages_json" "$esc_json" "$artifacts_json" "$review_loop_json" "$events_json" "$annot_json"

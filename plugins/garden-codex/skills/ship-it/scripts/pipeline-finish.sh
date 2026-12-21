@@ -36,7 +36,7 @@ decisions_entries counts timestamped entries in decisions.md.
 unrouted_candidates is derived, not authoritative: PR-activity events
 whose work stopped short — `reason: unclassified` (no `## Reviewer
 classification` and no `## Resolution`), or `reason: fix-unrouted` (a
-classification with `fix` findings but no `## Developer round`). Verify
+classification with `fix` findings but no `## Fix round`). Verify
 before putting them in the user-facing summary.
 EOF
 }
@@ -125,7 +125,7 @@ for f in "$SHIPITDIR"/events/*.md; do
     *) continue ;;
   esac
   if grep -q '^## Reviewer classification' "$f"; then
-    if grep -q '^## Developer round' "$f"; then continue; fi
+    if has_fix_round "$f"; then continue; fi
     if [ "$(count_fix_findings "$f")" -eq 0 ]; then continue; fi
     reason='fix-unrouted'
   elif grep -q '^## Resolution' "$f"; then
