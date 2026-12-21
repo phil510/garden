@@ -237,6 +237,18 @@ describe('killSession', () => {
     })
     await expect(killSession(id)).resolves.toEqual({ ok: true })
   })
+
+  it('sends the caller in the body when there is one', async () => {
+    let body = ''
+    await startServer((request, response) => {
+      request.on('data', (chunk: Buffer) => (body += chunk.toString()))
+      request.on('end', () => {
+        sendJson(response, 200, { ok: true })
+      })
+    })
+    await killSession('8fb1bdb0-acd1-4195-9d52-88dea91f21db', 'caller-1')
+    expect(JSON.parse(body)).toEqual({ callerSessionId: 'caller-1' })
+  })
 })
 
 describe('watch verbs', () => {

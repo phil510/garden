@@ -18,15 +18,6 @@ export const EVENTS_MONITOR_SH = join(
   'events.sh',
 )
 export const RECOVER_SH = join(HOOKS_SCRIPTS_DIR, 'recover.sh')
-export const CONTEXT_TOKENS_SH = join(
-  REPO_ROOT,
-  'plugins',
-  'garden-claude',
-  'skills',
-  'orchestrate-sessions',
-  'scripts',
-  'context_tokens.sh',
-)
 
 const SHIP_IT_SCRIPTS_DIR = join(
   REPO_ROOT,

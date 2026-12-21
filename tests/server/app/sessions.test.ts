@@ -778,6 +778,56 @@ describe('resumeSession', () => {
       ),
     ).rejects.toThrow('no such session: nope')
   })
+
+  function killAs(callerSessionId: string | undefined, target: string) {
+    const killed: string[] = []
+    const { projection, dispatched } = fakeProjection([
+      aSession({ id: 'caller', tmuxName: 'caller' }),
+      aSession({ id: 'child', tmuxName: 'child', parent: 'caller' }),
+      aSession({ id: 'grandchild', tmuxName: 'grandchild', parent: 'child' }),
+      aSession({ id: 'other', tmuxName: 'other', sessionName: 'other-name' }),
+    ])
+    const tmux = fakeTmux({
+      killSession: (name) => {
+        killed.push(name)
+        return Promise.resolve()
+      },
+    })
+    const result = killSession(
+      { tmux, projection, serverPort: 4310, harness: fakeClaudeHarness('/x', () => ['claude']) },
+      { id: target, ...(callerSessionId === undefined ? {} : { callerSessionId }) },
+    )
+    return { result, killed, dispatched }
+  }
+
+  it("kills the caller's own child", async () => {
+    const { result, killed } = killAs('caller', 'child')
+
+    await result
+
+    expect(killed).toEqual(['child'])
+  })
+
+  it.each([
+    ['another session by id', 'other', 'other'],
+    ['another session by name', 'other-name', 'other'],
+    ['a grandchild', 'grandchild', 'grandchild'],
+    ['itself', 'caller', 'caller'],
+  ])('refuses a caller killing %s without touching it', async (_, target, resolved) => {
+    const { result, killed, dispatched } = killAs('caller', target)
+
+    await expect(result).rejects.toThrow(`session ${resolved} is not a child`)
+    expect(killed).toEqual([])
+    expect(dispatched).toEqual([])
+  })
+
+  it('kills any session when there is no caller', async () => {
+    const { result, killed } = killAs(undefined, 'other')
+
+    await result
+
+    expect(killed).toEqual(['other'])
+  })
 })
 
 describe('killSession', () => {

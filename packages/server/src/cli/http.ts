@@ -8,6 +8,7 @@ import type {
   DigestResponse,
   DismissReviewFailure,
   ErrorResponse,
+  KillSessionRequest,
   OkResponse,
   Placement,
   PlacementRequest,
@@ -166,8 +167,15 @@ export function resumeSession(
   })
 }
 
-export function killSession(id: string): Promise<OkResponse> {
-  return request(sessionActionPath(id, 'kill'), { method: 'POST' })
+export function killSession(id: string, callerSessionId?: string): Promise<OkResponse> {
+  const path = sessionActionPath(id, 'kill')
+  if (callerSessionId === undefined) return request(path, { method: 'POST' })
+  const body: KillSessionRequest = { callerSessionId }
+  return request(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
 }
 
 export function placeSession(id: string, placement: Placement): Promise<OkResponse> {

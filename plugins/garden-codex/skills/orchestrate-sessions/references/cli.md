@@ -113,10 +113,13 @@ Garden reports matching UUIDs when a name is ambiguous. Keep the UUID for peers 
 ## Kill a session
 
 ```
-garden kill <id-or-name> --json
+garden kill <id-or-name> [--force] --json
 ```
 
 Output: `{ "ok": true }`.
+
+From inside a garden session, killing a session that isn't the caller's child is refused.
+`--force` overrides the refusal; ask the user before using it.
 
 ## Resume a session
 

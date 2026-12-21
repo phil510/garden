@@ -79,8 +79,8 @@ function recordingClient(
       calls.push(`send:${id}:${JSON.stringify(request)}`)
       return Promise.resolve(ok)
     },
-    killSession: (id) => {
-      calls.push(`kill:${id}`)
+    killSession: (id, callerSessionId) => {
+      calls.push(`kill:${id}:${callerSessionId ?? ''}`)
       return Promise.resolve(ok)
     },
     placeSession: (id, placement) => {
@@ -337,8 +337,35 @@ describe('runCli', () => {
 
     expect(await runCli('kill', ['Scout / Review'], io, client)).toBe(0)
     expect(await runCli('resume', ['Scout / Review'], io, client)).toBe(0)
-    expect(calls).toEqual(['kill:Scout / Review', 'resume:Scout / Review'])
+    expect(calls).toEqual(['kill:Scout / Review:caller-1', 'resume:Scout / Review'])
   })
+
+  it.each([
+    ['forwards the caller', ['abc'], { GARDEN_SESSION_ID: 's1' }, 'kill:abc:s1'],
+    ['omits it under --force', ['abc', '--force'], { GARDEN_SESSION_ID: 's1' }, 'kill:abc:'],
+    ['omits it when unset', ['abc'], {}, 'kill:abc:'],
+    ['omits it when empty', ['abc'], { GARDEN_SESSION_ID: '' }, 'kill:abc:'],
+  ])('on "kill" %s', async (_, args, env, call) => {
+    const { io } = collectingIo()
+    const { client, calls } = recordingClient()
+
+    expect(await runCli('kill', args, io, client, undefined, env)).toBe(0)
+
+    expect(calls).toEqual([call])
+  })
+
+  it.each([{}, { GARDEN_SESSION_ID: '' }])(
+    'sends no caller on "new" and warns when the environment is %o',
+    async (env) => {
+      const { io, stderr } = collectingIo()
+      const { client, calls } = recordingClient()
+
+      expect(await runCli('new', ['/repo'], io, client, undefined, env)).toBe(0)
+
+      expect(calls).toEqual(['new:/repo:'])
+      expect(stderr).toEqual([expect.stringMatching(/^garden: warning: /)])
+    },
+  )
 
   it('dispatches "adopt <id-or-name>" with the positional as the target', async () => {
     const { io } = collectingIo()

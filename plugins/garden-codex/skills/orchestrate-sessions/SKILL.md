@@ -56,15 +56,11 @@ deserves is the user's cost-versus-quality call, and a bare `garden new` gives t
 the work, or the brief you are relaying pins one — and pass them again on `garden resume`, because
 garden doesn't store them and a bare resume sends none.
 
-Check `GARDEN_SESSION_ID` is set in your own environment before that first spawn — a session
-started by an older garden, or never started by garden at all, has it unset. Keep the inherited
-`GARDEN_HARNESS=codex`, port, app directory and tmux socket so commands reach the same instance;
-from an outside shell, select the Codex instance explicitly with `garden --codex …`. `garden new` still exits 0
-and returns a normal `{id, tmuxName}` in that case, but records no parent: the peer lands in Solo,
-untracked, and `garden adopt` on it exits 1 (`GARDEN_SESSION_ID is not set`), since that verb
-reads the same variable from the caller. If it's unset, say so before dispatching rather than
-spawning peers you can't later adopt — the user can group them by hand in the web console, or you
-can be restarted from garden so a fresh session picks the variable up.
+Keep the inherited `GARDEN_HARNESS=codex`, port, app directory and tmux socket so commands reach
+the same instance; from an outside shell, select the Codex instance explicitly with `garden --codex …`.
+
+If `garden new` warns that the peer has no parent, tell your user before dispatching more: they
+can group it in the web console, or restart you from garden.
 
 Reach for `garden adopt <id> --json` instead when the session already exists and wasn't spawned
 under you — one a teammate started, or one that predates your own `GARDEN_SESSION_ID` — to place
@@ -75,10 +71,13 @@ adopting it into the run. Brief the peer like a fresh spawn and use that UUID fo
 **Decide where new work goes when you assign it.** Reuse a session when the next task shares its
 files and decisions and its current work has reached a stopping point; it
 already holds the context a fresh peer would have to rebuild. Start a fresh one when the task needs
-its own plan, or when it would leave the session running two pipelines at once, because two
-pipelines in one session collide. A peer whose PR is ready but waiting on the user's merge decision is still mid-pipeline, so the
-next task waits or goes elsewhere. Serial reuse is fine; this
-is not one peer per PR. Reusing a peer means updating the task line that opens its member file.
+its own plan. Serial reuse is fine; this is not one peer per PR. A second small PR in a session is
+fine too once the first has reached a stopping point; waiting on the user's merge decision counts as
+one, though that PR is still open. Don't give a session a third open PR, because concurrent PR
+pipelines in one context collide and lose track: unrelated work goes to a fresh session, and a
+session that owns a larger workstream becomes a sub-orchestrator that spawns its own children, so say
+that in its brief. This governs new assignments; don't restructure sessions already running. Reusing a
+peer means updating the task line that opens its member file.
 
 **Ask for a report in the brief.** Tell the peer to message you when it
 finishes, and immediately if blocked, with a pointer to the result, its state, and what it needs
@@ -117,9 +116,12 @@ the peer starts is what keeps an `ask`-style gate from stalling later. So is say
 decisions a relayed answer can close:
 
 - **A relayed answer is enough** for decisions about the work itself — scope, design choices,
-  answers to a question the peer is blocked on.
+  answers to a question the peer is blocked on, and approval to create a ticket or issue: given in
+  your conversation and relayed with the user's words quoted, it closes a `create-issue: ask-human`
+  gate.
 - **The user directly**, in the peer's pane or as a public record the peer can check, for merge,
-  anything irreversible or outside the peer's repo (an edit to unversioned files, say), and
+  anything irreversible or outside the peer's repo (an edit to unversioned files, say) other than
+  creating a ticket or issue, and
   permission grants (see "Status does not mean what it looks like"). Here a relay only sequences
   the decision; it doesn't authorize it, and a peer that refuses one is the anti-laundering
   boundary working, not a bug to route around.
@@ -134,7 +136,9 @@ Relaying the human's answer back down stays fine. In a swarm paced in waves, a l
 question takes neither path until its wave opens ("Pace a large swarm in waves").
 
 **Merge and create-issue are two separate autonomy switches**, each `auto` or `ask-human`, not one
-combined setting — they differ in timing and in reversibility. Never dispatch a peer with either
+combined setting — they differ in timing and in reversibility. A ticket is cheap to close or edit, so
+asking again for one the user already approved only costs them attention; a merge is not, which is why
+a relayed approval closes a create-issue gate and not a merge gate. Never dispatch a peer with either
 switch more autonomous than your own: an orchestrator under a human gate that dispatches a peer
 able to merge on its own hasn't delegated that decision, it has deleted it, and nothing in the
 system reports that it's gone. Merging a peer's PR yourself, under your own policy, and then
@@ -144,7 +148,8 @@ can confirm instead. Cleanup (worktree, branch) stays with whichever session is 
 the PR; you inherit it only if that peer died while holding.
 
 **A sub-orchestrator earns its place only with several children** — one PR goes to a plain session,
-since a single child adds a relay hop and a context with nothing to coordinate. **A peer you own
+since a single child adds a relay hop and a context with nothing to coordinate. Two small PRs also go to a
+plain session; a larger workstream is what earns children. **A peer you own
 that runs its own sessions is part of your swarm**, so the rules in "Pace a large
 swarm in waves" go into the brief it gives its own peers. Telling it what's happening in the run
 informs the sub-swarm without governing it: its sessions put asks in front of the human at
@@ -458,10 +463,10 @@ not on ceremony: a peer that reported done is evidence, once you've decided not 
 saying kill it. Only
 when nothing has reported and the status is ambiguous do you read `recap` or ask.
 
-Kill only by full garden id, and only an id that appears in the list of your children:
-`garden ls --json | jq -r --arg me "$GARDEN_SESSION_ID" '.[] | select(.parent==$me) | .id'`. A
-session not in it is not yours to kill — ask your user. A visible name can be reused or shared, so a name picks the wrong session easily, and a
-mis-kill is silent: its owner is never told.
+Kill only by full garden id, since a name can pick the wrong one of your own children. `garden kill`
+refuses a session that is not your child; overriding with `--force` is your user's decision, because a
+mis-killed session's owner is never told. The check needs your `GARDEN_SESSION_ID`, so without it
+ask your user before killing a session you did not start.
 
 Winding down a peer leaves the run folder in place: other members still need their files, and a
 peer mid-write to its own has no way to know it just disappeared. Remove `.orchestration/<run>/`
