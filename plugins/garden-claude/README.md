@@ -5,9 +5,9 @@ through garden's CLI, `alert` tells an agent when to raise `garden alert` for th
 `message-session` resolves a session's messaging address, `review-queue` reads and acts on the
 review-request queue with `garden reviews`, `watch-pr` tells an agent when to start,
 react to and stop a PR watch, and `ship-it` runs a scoped change end-to-end as
-a background pipeline (plan, develop, draft PR, internal review, optional review-bot loop, ready
-flip, watch through merge), invoked as `/garden-claude:ship-it`. The four ship-it workers ship as agents,
-`garden-claude:ship-it-planner`, `garden-claude:ship-it-developer`, `garden-claude:ship-it-reviewer` and
+a background pipeline (implement, draft PR, internal review, optional review-bot loop, ready
+flip, watch through merge), invoked as `/garden-claude:ship-it`. The three ship-it workers ship as
+agents, `garden-claude:ship-it-implementer`, `garden-claude:ship-it-reviewer` and
 `garden-claude:ship-it-review-loop`, which only the `ship-it` orchestrator spawns. Installed from the
 Claude marketplace catalog at `.claude-plugin/marketplace.json`, which lists only `garden-claude`.
 Codex uses its separate catalog at `.agents/plugins/marketplace.json`.

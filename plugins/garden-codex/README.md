@@ -3,11 +3,11 @@
 The Codex plugin for garden ships six skills. `orchestrate-sessions` manages sessions through the
 Garden CLI, `alert` tells an agent when to raise `garden alert` for the human, `message-session`
 addresses another Garden session, `review-queue` reads and acts on review requests with
-`garden reviews`, and `watch-pr` starts, handles and stops PR watches. `ship-it` plans and develops
+`garden reviews`, and `watch-pr` starts, handles and stops PR watches. `ship-it` implements
 a scoped change, opens a draft PR, runs internal review and any configured bot loop, then marks the
 PR ready, watches it through merge and cleans up. In a Codex Garden session, ask Codex to run
-`garden-codex:ship-it <ref | free text>`. The planner, developer, reviewer and review-loop workers
-run as native Codex subagents, each reading its bundled role prompt in a fresh context. The parent
+`garden-codex:ship-it <ref | free text>`. The implementer, reviewer and review-loop workers
+run as native Codex subagents, each reading its bundled role prompt in its own context. The parent
 waits for their reports and advances each run through the authorized stages.
 
 The plugin also ships compaction hooks that require Node 22. The first tool completion, prompt
@@ -81,7 +81,7 @@ environment. See [Garden's Codex hook trust instructions](../../README.md#codex-
 
 `ship-it` uses the specialist reviewer prompts bundled in `agents/`. The reviewer sends the scope
 and prompt paths to fresh native subagents, then aggregates their findings.
-The simplifier reports findings for the developer to act on. See the
+The simplifier reports findings for the implementer to act on. See the
 [source, license and update procedure](third-party.md).
 
 The optional review loop defaults to `none`. An unavailable configured loop leaves the PR

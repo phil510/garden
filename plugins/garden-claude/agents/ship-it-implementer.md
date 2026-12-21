@@ -113,9 +113,9 @@ this section.
 
 4. **Run the full verify command** once every AC is met. It must pass on fresh evidence in this
    session — no "should pass" claims.
-5. **Push and open the draft PR.** `git -C "${WORKTREE}" push -u origin "${BRANCH}"`, then `cd
-"${WORKTREE}" && gh pr create --draft --head "${BRANCH}" …` — without the push there is no remote
-   branch to open from. Title, body and any template follow the injected conventions and the repo's
+5. **Push and open the draft PR.** `git -C "${WORKTREE}" push -u origin "${BRANCH}"`, then
+   `cd "${WORKTREE}" && gh pr create --draft --head "${BRANCH}" …` — without the push there is no
+   remote branch to open from. Title, body and any template follow the injected conventions and the repo's
    PR template if it has one; failing both, a descriptive title and a body with a summary and a test
    plan. Either way, link the brief's `Tracker` ref in the form the tracker recognises, per the
    default in `brief.md` (a closing keyword for a GitHub issue); with `Tracker: none` there is
