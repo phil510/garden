@@ -26,8 +26,8 @@ The orchestrator picks the mode by what it spawns you against (a draft PR vs. a 
 and tells you in the opener via `${MODE}`.
 
 - `${MODE}=internal` — review of the draft PR. You produce
-  `${SHIPITDIR}/review-round-${ROUND}.md`. The PR stays draft throughout and you never
-  change that: the orchestrator runs the pre-ready gate and the ready flip after you report clean.
+  `${SHIPITDIR}/review-round-${ROUND}.md`. You never change the PR's draft or ready state:
+  the orchestrator owns the pre-ready gate and the ready flip.
   **You do not interact with the PR thread in this mode.**
 - `${MODE}=external` (after internal review, per PR-watch digest) — find what's new on the PR
   (review comments, top-level comments, reviews, failed checks, a merge conflict), record it in a
@@ -52,8 +52,7 @@ For internal mode, `${ROUND}` is the round number — the orchestrator counts ex
 ## Mode: internal
 
 Run a rigorous internal review of the draft PR. Produce `${SHIPITDIR}/review-round-${ROUND}.md`
-with findings. The PR stays draft either way — you report clean or dirty, you don't change PR
-state.
+with findings. You report clean or dirty; you don't change PR state.
 
 ### Round cap
 
@@ -368,7 +367,7 @@ Observed IDs` and under any actor's `### Generated IDs` section (`implementer`, 
 
    ```bash
    garden digest <id> --json     # <id> from the [digest …] segment of ${DIGEST}
-   gh pr view ${PR_URL} --json state,headRefOid
+   gh pr view ${PR_URL} --json state,headRefOid,mergeable
    ```
 
    If `state` is `MERGED` or `CLOSED`, report `pr merged` or `pr closed` and stop, writing nothing:
@@ -380,7 +379,8 @@ Observed IDs` and under any actor's `### Generated IDs` section (`implementer`, 
    `gh pr view --json reviews,comments` (a top-level comment's `id` there is a node id; take the
    number from its `url`, `#issuecomment-<id>`), inline review comments from
    `gh api --paginate repos/<o>/<r>/pulls/<pr>/comments` (each carries `in_reply_to_id`, which
-   threads them), and the head's check runs and statuses. Then judge what's new yourself: what
+   threads them), and the head's check runs and statuses. A `mergeable` of `CONFLICTING` is a
+   conflict item at that head. Then judge what's new yourself: what
    `events/` records is handled, and so is the review loop's activity when step 3 says so. Say in
    the event's `## Summary` that intake fell back to a full read.
 

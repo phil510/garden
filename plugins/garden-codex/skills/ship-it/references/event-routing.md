@@ -212,10 +212,12 @@ nobody unless §5 already waives the cap:
    - **Continue** → run that fix round. The next one asks again, unless the user waives the cap: a
      one-line §5 edit, `external fix rounds uncapped (user, <iso>)`.
    - **Rework** → edit the brief if its scope changed, wake the implementer with the activity file
-     and the Resolution, then run an internal review of the result.
+     and the Resolution, then run an internal review of the result: a changed design hasn't been
+     reviewed yet.
    - **Stop** → SKILL.md's abort path, which leaves the branch and PR in place.
    - **Anything else**, such as declining the findings → a fresh external reviewer with the activity
-     file as `${EVENT_FILE}` and the decision in its opener, to re-classify it.
+     file as `${EVENT_FILE}` and the decision in its opener, to re-classify it. Run whatever `fix`
+     findings it leaves without asking again; the user has already decided this batch.
 
 Fix rounds the user asked for (`brief.md` § Mid-pipeline user concerns) live in round files and
 don't count.

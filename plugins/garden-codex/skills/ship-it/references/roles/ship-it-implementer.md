@@ -76,8 +76,9 @@ without a working environment.
 
 Read `${WORKFLOW}` and resolve your input shape per the protocol file. If the pipeline is already
 under way, a previous implementer is gone and you are taking over: read its annotations,
-`decisions.md`, any decided escalation's `## Resolution` block, and the branch's commits since the
-base, then continue from there instead of redoing settled work.
+`decisions.md`, any decided escalation's `## Resolution` block, `${SHIPITDIR}/plan.md` if an older
+plugin copy left one, and the branch's commits since the base, then continue from there instead of
+redoing settled work.
 
 A message that wakes you — a decision or a fix round — finds this context already in place, so skip
 this section.

@@ -54,11 +54,12 @@ The escalator is **gone** in exactly two cases: the session is a fresh runtime
 once prior writers and their commands have been reconciled per `spawn-details.md`), or its native
 status confirms it terminated without a result. Compaction alone is not that condition: the live
 ledger still holds the handle, so wake it with the native follow-up operation. Then spawn the role
-under the next-numbered name (`spawn-details.md` § Naming) with the decision block in the opener
-and a pointer to the event file. It rebuilds from `workflow.md` and the stage artifacts — which is
-why a waiting worker saves its state before escalating — reads the same Resolution block, and
-completes the stage. This is the same code path as post-crash recovery; the decision block is the
-only difference.
+under the next-numbered name (`spawn-details.md` § Naming; the implementer, when an older plugin
+copy's escalation names a role that no longer exists) with the decision block in the opener and a
+pointer to the event file. It rebuilds from `workflow.md` and the stage artifacts — which is why a
+waiting worker saves its state before escalating — reads the same Resolution block, and completes
+the stage. This is the same code path as post-crash recovery; the decision block is the only
+difference.
 
 An external reviewer needs one more thing to land on the right work: `${EVENT_FILE}` set to the
 activity file it escalated from (the escalation's `**Artifact:**`). Without it the reviewer runs a
