@@ -3,8 +3,6 @@
 # context use. Usage recorded before the most recent compact boundary is discarded: the
 # boundary empties the context, and until the model replies there is no figure to report.
 # Emits one number, or nothing. Reads the whole stream, so run it as `jq -n -f`.
-# Shared by warn.sh and orchestrate-sessions/scripts/context_tokens.sh; edit here, not in a
-# per-script copy.
 reduce inputs as $line (null;
   if $line.type == "system" and $line.subtype == "compact_boundary" then null
   elif $line.type == "assistant" and $line.message.usage != null then

@@ -73,8 +73,8 @@ adopting it into the run. Brief the peer like a fresh spawn and use that UUID fo
 files and decisions and its current work has reached a stopping point; it
 already holds the context a fresh peer would have to rebuild. Start a fresh one when the task needs
 its own plan. Serial reuse is fine; this is not one peer per PR. A second small PR in a session is
-fine too, even while the first waits on the user's merge decision: that wait counts as a stopping
-point, though the PR still counts as open. Don't give a session a third open PR, because concurrent PR
+fine too once the first has reached a stopping point; waiting on the user's merge decision counts as
+one, though that PR is still open. Don't give a session a third open PR, because concurrent PR
 pipelines in one context collide and lose track: unrelated work goes to a fresh session, and a
 session that owns a larger workstream becomes a sub-orchestrator that spawns its own children, so say
 that in its brief. This governs new assignments; don't restructure sessions already running. Reusing a
@@ -139,7 +139,7 @@ question takes neither path until its wave opens ("Pace a large swarm in waves")
 **Merge and create-issue are two separate autonomy switches**, each `auto` or `ask-human`, not one
 combined setting — they differ in timing and in reversibility. A ticket is cheap to close or edit, so
 asking again for one the user already approved only costs them attention; a merge is not, which is why
-a relayed approval closes the first gate and not the second. Never dispatch a peer with either
+a relayed approval closes a create-issue gate and not a merge gate. Never dispatch a peer with either
 switch more autonomous than your own: an orchestrator under a human gate that dispatches a peer
 able to merge on its own hasn't delegated that decision, it has deleted it, and nothing in the
 system reports that it's gone. Merging a peer's PR yourself, under your own policy, and then
@@ -149,8 +149,8 @@ can confirm instead. Cleanup (worktree, branch) stays with whichever session is 
 the PR; you inherit it only if that peer died while holding.
 
 **A sub-orchestrator earns its place only with several children** — one PR goes to a plain session,
-since a single child adds a relay hop and a context with nothing to coordinate. So do two small ones;
-a larger workstream is what earns children. **A peer you own
+since a single child adds a relay hop and a context with nothing to coordinate. Two small PRs also go to a
+plain session; a larger workstream is what earns children. **A peer you own
 that runs its own sessions is part of your swarm**, so the rules in "Pace a large
 swarm in waves" go into the brief it gives its own peers. Telling it what's happening in the run
 informs the sub-swarm without governing it: its sessions put asks in front of the human at
