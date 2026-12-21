@@ -478,7 +478,7 @@ when nothing has reported and the status is ambiguous do you read `recap` or ask
 Kill only by full garden id, since a name can pick the wrong one of your own children. `garden kill`
 refuses a session that is not your child; overriding with `--force` is your user's decision, because a
 mis-killed session's owner is never told. The check needs your `GARDEN_SESSION_ID`, so without it
-nothing protects other sessions.
+ask your user before killing a session you did not start.
 
 Winding down a peer leaves the run folder in place: other members still need their files, and a
 peer mid-write to its own has no way to know it just disappeared. Remove `.orchestration/<run>/`
