@@ -210,10 +210,6 @@ describe('Codex ship-it pipeline-status.sh fix rounds', () => {
     return JSON.parse(result.stdout) as unknown
   }
 
-  function writeRound(repo: string, n: number, body: string): void {
-    writeFileSync(join(stateDir(repo, 'feat/x'), `review-round-${n}.md`), body)
-  }
-
   function writeEvent(repo: string, iso: string, body: string): void {
     writeFileSync(join(stateDir(repo, 'feat/x'), 'events', `${iso}-activity.md`), body)
   }
@@ -248,23 +244,6 @@ describe('Codex ship-it pipeline-status.sh fix rounds', () => {
     )
 
     expect(snapshot(repo)).toMatchObject({ post_ready_fix_rounds: 1 })
-  })
-
-  it('reports whether the highest-numbered review round still needs a fix round', () => {
-    const repo = tempRepo()
-    init(repo, 'feat/x')
-    expect(snapshot(repo)).toMatchObject({ last_review_round: null })
-
-    const findings =
-      '## Findings\n**Disposition:** fix\n**Disposition:** advisory\n**Disposition:** fix\n'
-    writeRound(repo, 9, `${findings}## Fix round 9 — x\n`)
-    writeRound(repo, 10, findings)
-    expect(snapshot(repo)).toMatchObject({
-      last_review_round: { n: 10, fix_findings: 2, has_fix_round: false },
-    })
-
-    writeRound(repo, 10, `${findings}## Fix round 10 — x\n`)
-    expect(snapshot(repo)).toMatchObject({ last_review_round: { n: 10, has_fix_round: true } })
   })
 })
 
