@@ -95,10 +95,10 @@ spawn on your own reading of the task (`spawn-details.md` § Spawn shape).
 
 ## Dispatch
 
-Spawn every worker with `Agent`: `name` from the ledger, `subagent_type: garden-claude:ship-it-<role>`, and
-a thin opener (~5 lines) carrying the Contract's opener variables for that role as literal values —
-absolute paths in full, no shell expansion. The role lives in the agent type; the opener names the
-mode, round and inputs:
+Spawn every worker with `Agent`: `name` per the Contract (§ Names),
+`subagent_type: garden-claude:ship-it-<role>`, and a thin opener (~5 lines) carrying the Contract's
+opener variables for that role as literal values — absolute paths in full, no shell expansion. The
+role lives in the agent type; the opener names the mode, round and inputs:
 
 ```
 You are the <role> for ${BRANCH}<, in ${MODE} mode, round ${ROUND}>.
@@ -154,9 +154,9 @@ print the brief to the user. Don't wait for approval beyond the triage gate.
 
 ### 1–3. Implement, internal review, fix rounds
 
-1. **Spawn `implementer1`** in `initial` mode. Its report carries the draft PR URL (that's
+1. **Spawn the implementer** in `initial` mode. Its report carries the draft PR URL (that's
    `${PR_URL}` from here on) and a mergeability line. It then stays idle in the ledger.
-2. **Implementation done** → `reviewer<n>` in `internal` mode.
+2. **Implementation done** → a fresh reviewer in `internal` mode.
 3. **Route the round:**
    - **Dirty** → read the round file's `## Summary` first; it says whether a fix round is the right
      response. Usually it is: wake the implementer in `fix-round` mode on that file, then spawn a
@@ -188,10 +188,10 @@ then branch on the brief's `Review loop`:
 - **`none`** → the outcome is `skipped`. Append `> NOTE <iso> — orchestrator: review loop skipped`
   and go to step 5. Nothing is spawned; `pipeline-status.sh` derives `skipped` from the brief, so a
   resume never mistakes it for a loop that hasn't started.
-- **A skill name** → spawn `review-loop` with `REVIEW_LOOP` set to it. The worker owns the bot's
-  threads until it reports `done`; digests go to it (`event-routing.md` § During the review loop).
-  A loop skill that isn't available in the session, or a repo with no bot that skill can drive,
-  comes back as `done: blocked` with the reason — the worker decides that, not you.
+- **A skill name** → spawn the review-loop worker with `REVIEW_LOOP` set to it. The worker owns the
+  bot's threads until it reports `done`; digests go to it (`event-routing.md` § During the review
+  loop). A loop skill that isn't available in the session, or a repo with no bot that skill can
+  drive, comes back as `done: blocked` with the reason — the worker decides that, not you.
 
 Review-loop messages are answered in place, never by a fresh spawn:
 
@@ -327,8 +327,8 @@ report is a prompt to check, not the confirmation: **confirm `gh pr view <url> -
 
 1. **Stop dispatch.** Nothing further is routed (`event-routing.md` § Stop is a barrier); a late
    report from a round in flight goes in the summary as unrouted, not to another worker.
-2. **Stop every worker** still in the ledger with `TaskStop` and record each as confirmed or
-   uncertain (`spawn-details.md` § Stopping a worker).
+2. **Stop every worker** still in this pipeline's ledger with `TaskStop` and record each as
+   confirmed or uncertain (`spawn-details.md` § Stopping a worker).
 3. **Publish what would otherwise be lost.** Every decision a reviewer would question should be on the PR — body,
    commit or thread, curated as in step 5; add what's missing now, the last point the PR is the natural place for it.
    Collect **Unrouted at stop** items: the final digest's unhandled segments, any late report's
@@ -389,8 +389,8 @@ state error — also a bad `--worktree` path, or a lock naming a branch with no 
 report the script's own error text rather than concluding there's nothing to resume. Never run `pipeline-init.sh` on a resume; its exit 3 or 2 is the sign you should
 have resumed.
 
-Nothing from the old session is live: the ledger starts empty and every counter restarts at 1.
-Before advancing, close each `open_escalations[]` entry as in § Escalations — the escalator is
+Nothing from the old session is live: this pipeline's ledger starts empty and every counter restarts
+at 1. Before advancing, close each `open_escalations[]` entry as in § Escalations — the escalator is
 gone, so this is the fresh-spawn fallback (for an external reviewer, `${EVENT_FILE}` is the
 escalation's `**Artifact:**`). Every round below that goes to the implementer goes to a fresh one
 with the full opener, which then stays idle like the first.
@@ -401,12 +401,12 @@ not its number, since a pipeline an older plugin copy started numbers its stages
 | State                                      | Re-entry                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `status` `completed` or `aborted`          | Nothing to resume; say so.                                                                                                                                                                                                                                                                                                                                                             |
-| any stage before `Internal review`         | `implementer1` in `initial` mode; it continues from the branch and the annotations.                                                                                                                                                                                                                                                                                                    |
+| any stage before `Internal review`         | A fresh implementer in `initial` mode; it continues from the branch and the annotations.                                                                                                                                                                                                                                                                                               |
 | `Internal review`                          | A reviewer. If the highest-numbered `review-round-N.md` has `fix` findings and no `## Fix round` section (`## Developer round` from an older plugin copy), the implementer goes first on that file: reviewing unfixed code wastes a round. If a `review_cap` resolution accepted that round, carry out the accept instead.                                                             |
 | `Finish`, PR `MERGED` / `CLOSED`           | § Finish / § Abort — both safe to repeat.                                                                                                                                                                                                                                                                                                                                              |
 | `Finish`, otherwise — first                | Re-run `garden watch` as in step 4 unless the `opted out` note exists (it's idempotent; a new session has no watch), adding `--ignore-check <name>` for each `PR watch ignores check` note in `workflow.md` not followed by a matching `unignores` note. Record any limitation in the last clean round's `## Summary` that `decisions.md` lacks — the old session may have died first. |
-| then `review_loop.outcome` `pending`       | Spawn `review-loop` as in step 4.                                                                                                                                                                                                                                                                                                                                                      |
-| `running`                                  | Re-spawn `review-loop`; it rebuilds from its state file and the loop skill's own files. If `phase` is `awaiting-rereview`, also start a backstop for the saved `bot` and `trigger_ts`.                                                                                                                                                                                                 |
+| then `review_loop.outcome` `pending`       | Spawn the review-loop worker as in step 4.                                                                                                                                                                                                                                                                                                                                             |
+| `running`                                  | Re-spawn the review-loop worker; it rebuilds from its state file and the loop skill's own files. If `phase` is `awaiting-rereview`, also start a backstop for the saved `bot` and `trigger_ts`.                                                                                                                                                                                        |
 | `skipped`, `passed` or `blocked`, PR draft | Append the outcome NOTE if missing (the external reviewer reads it as the loop's boundary), then step 5 — or, on `blocked`, the user page.                                                                                                                                                                                                                                             |
 | any outcome, PR ready                      | Finish the event work left behind: an `events[]` entry of kind `activity` with `classified: false` → external reviewer with it as `${EVENT_FILE}`; `fix_findings > 0` with no fix round → the implementer, subject to the round cap. Then, in a new session, one external reviewer with `${DIGEST}` `none` — activity while nobody watched reached no digest — and a checks wait.      |
 
@@ -435,10 +435,12 @@ changing every reader.
   `garden-claude:ship-it-implementer`, `garden-claude:ship-it-reviewer`,
   `garden-claude:ship-it-review-loop`. A plugin's agents are namespaced by the plugin, so the bare
   `ship-it-<role>` names either fail to resolve or resolve to someone's personal copy.
-- **Worker names** (the `name` on each spawn, used for `SendMessage` and `TaskStop`): `<role><n>`
-  with a per-role counter that increments on every spawn and is never reused — `implementer1`,
-  `reviewer3`. The review loop is a singleton named `review-loop` (`review-loop2`
-  only to replace one that was stopped).
+- **Worker names** (the `name` on each spawn, used for `SendMessage` and `TaskStop`):
+  `<role><n>-<key>`, such as `reviewer3-feat-42-dark-mode`. `<n>` counts the role's spawns in this
+  pipeline and is never reused. `<key>` is the branch with everything but letters and digits turned
+  into `-`, cut to 40 characters, because a name can't hold a `/` or pass 64; add a digit if another
+  pipeline in this session already has that key. One session can run several pipelines, and without
+  the key a message or a stop could reach another pipeline's worker.
 
 ### Paths
 
@@ -590,7 +592,7 @@ orchestrator routes off the first line.
 
 - **Workers never merge and never flip ready.** The orchestrator alone runs `gh pr ready` (after the
   pre-ready gate) and `gh pr merge` (after its own eligibility check, per `Merge policy`).
-- **Live-worker ledger.** The orchestrator tracks, per role, the live worker's name, its state
-  (working, idle, waiting on an escalation, reported) and the next counter — in its own context, for
-  the current session only. Teammates do not survive the orchestrator's session, so on resume
-  nothing is live and every counter restarts at 1.
+- **Live-worker ledger, one per pipeline.** The orchestrator tracks, per role, the live worker's
+  name, its state (working, idle, waiting on an escalation, reported) and the next counter — in its
+  own context, for the current session only. Teammates do not survive the orchestrator's session, so
+  on resume nothing is live and every counter restarts at 1.

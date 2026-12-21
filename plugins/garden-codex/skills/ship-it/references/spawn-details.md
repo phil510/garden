@@ -7,11 +7,9 @@ full contents into its routing context.
 
 ## Spawn shape
 
-Use the native operation map below with a self-contained brief and fresh context. Keep a unique
-role name in the local ledger; send a task-name argument only when the exposed schema supports it.
-Validate its value too: for V2, map the local `review-loop` label to `review_loop` (then
-`review_loop2`), because task names accept lowercase letters, digits and underscores. Store that
-tool name beside the local label and returned handle. Use a generic available agent type;
+Use the native operation map below with a self-contained brief and fresh context. Keep the
+worker's name (Contract § Names) in the ledger beside the returned handle; send it as the task-name
+argument only when the exposed schema supports one. Use a generic available agent type;
 bundled Markdown prompts do not register native roles. Supply absolute paths, role/mode/round,
 and a read-first pointer to the role prompt.
 
@@ -23,8 +21,8 @@ and a read-first pointer to the role prompt.
   schema, not Claude frontmatter.
 
 Store the worker's returned native handle in the ledger. If your own callable native address is
-available, include it in the opener so the worker can report back. A local role label is only a
-ledger key.
+available, include it in the opener so the worker can report back. The worker's name is only a
+ledger key where the schema takes no task name.
 
 ## Native operations
 
@@ -35,7 +33,7 @@ operation mappings, not wrappers to implement or reasons to change feature flags
 
 | Operation                      | V1 interface (`send_input`, `close_agent`)                                                                     | V2 interface (`followup_task`, `interrupt_agent`)                                                    |
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Fresh worker                   | `spawn_agent` with `message` and `fork_context: false`; keep the role name locally                             | `spawn_agent` with `message`, unique `task_name`, and `fork_turns: "none"`                           |
+| Fresh worker                   | `spawn_agent` with `message` and `fork_context: false`; keep the worker's name locally                         | `spawn_agent` with `message`, unique `task_name`, and `fork_turns: "none"`                           |
 | Worker report                  | Return the typed report as the turn’s final result; parent collects it through native completion/wait          | Use a verified parent address with `send_message`, or the native turn-final result (§ Report return) |
 | Decision, digest or fix round  | `send_input` to its returned handle starts the next turn                                                       | `followup_task` to its returned handle wakes it                                                      |
 | Information during active work | No passive-message equivalent: `send_input` submits input; use it only when the work should receive that input | `send_message` delivers information without starting an idle turn                                    |
@@ -76,27 +74,25 @@ and its wait state. For checks and backstops that return a process handle, conti
 
 ## Naming and the live-worker ledger
 
-The orchestrator keeps a **live-worker ledger** in its own context (Contract § Ownership): per
-role, the live worker's name, its state — working, idle (the implementer between rounds), waiting on
-an escalation, or reported — and the next counter. It lasts for the current runtime. Compaction does
-not retire handles: inspect native status and recover the ledger before dispatching. In a fresh
-runtime, reconcile prior writers and owned commands first; only then start an empty ledger and
-counters at 1.
+The orchestrator keeps a **live-worker ledger** for each pipeline in its own context (Contract
+§ Ownership): per role, the live worker's name, its state — working, idle (the implementer between
+rounds), waiting on an escalation, or reported — and the next counter. It lasts for the current
+runtime. Compaction does not retire handles: inspect native status and recover the ledger before
+dispatching. In a fresh runtime, reconcile prior writers and owned commands first; only then start
+an empty ledger and counters at 1.
 
-- **Counter per role, incremented on every spawn, decoupled from the round tag.** `reviewer1`,
-  `reviewer2`, … one per spawn — per internal round and per digest, interleaved, always the next
-  integer; the round number lives in the opener. Waking a worker keeps its name, so there is an
-  `implementer2` only when `implementer1` is gone.
+- **Counter per role, incremented on every spawn, decoupled from the round tag.** Reviewers get one
+  per spawn — per internal round and per digest, interleaved, always the next integer; the round
+  number lives in the opener. Waking a worker keeps its name, so there is a second implementer or
+  review loop only when the first is gone.
 - **Never reuse a name.** A fresh spawn always takes the next counter value, so a name always means
   one worker.
-- **The review loop is a singleton**, named `review-loop`, woken with the native follow-up operation. Spawn
-  `review-loop2` only to replace one you have stopped.
 - **A reviewer that reported done is finished.** The orchestrator never messages it again — its
   successor may already hold the pen — and stops it (§ Stopping a worker).
 - **An implementer that reported done is idle.** It gave up the pen but keeps its context, and is
   woken for every later fix round (§ Waking the implementer).
 - **A worker waiting on an escalation is not finished.** It still holds the pen and is the
-  decision's target: message it under its own name, and never stop it while the decision is
+  decision's target: message it on its own handle, and never stop it while the decision is
   pending.
 
 ### Wake, don't duplicate
@@ -164,7 +160,7 @@ ${WORKFLOW} and the escalation event file."_
 Workers up to the pre-ready gate run strictly one at a time. For each:
 
 1. Spawn through the exposed native operation, label the ledger entry with the next-numbered
-   role name, and retain the returned handle — or wake the idle implementer.
+   name, and retain the returned handle — or wake the idle implementer.
 2. The worker does its work, finishes its disk writes, then delivers its report (`communication.md`
    § #2).
 3. The orchestrator collects and routes the report (§ Active progress), confirms the reporter's
@@ -190,9 +186,9 @@ state is the loop skill's own files under `${WORKTREE}`, `review-loop-state.json
 
 ## Stopping a worker
 
-Retirement means this pipeline will never dispatch to the handle again. Stop a reviewer when
-it has reported done, the review loop when it reports `done`, any worker you are replacing, and at
-finish every worker still in the ledger. Never stop a worker that is waiting on an escalation
+Retirement means this pipeline will never dispatch to the handle again. Stop a reviewer when it has
+reported done, the review loop when it reports `done`, any worker you are replacing, and at finish
+every worker still in this pipeline's ledger. Never stop a worker that is waiting on an escalation
 decision you still intend to send.
 
 A worker is **confirmed stopped** when the stop operation succeeded and its status shows it ended,

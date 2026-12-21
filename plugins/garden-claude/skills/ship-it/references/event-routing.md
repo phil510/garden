@@ -18,7 +18,7 @@ hand it to, and doing it yourself spends your context on text that worker is abo
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | ends in `merged`                        | SKILL.md's finish step, at once, even with a round in flight. Barrier — no further routing.                                       |
 | ends in `closed`                        | SKILL.md's abort path (`--status aborted`), at once; leave branch, worktree, commits and PR intact. Barrier — no further routing. |
-| anything else, while a review loop runs | `SendMessage` the line verbatim to the `review-loop` worker, and defer what it doesn't own (§ During the review loop).            |
+| anything else, while a review loop runs | `SendMessage` the line verbatim to that pipeline's review-loop worker, and defer what it doesn't own (§ During the review loop).  |
 | anything else, otherwise                | Fresh reviewer in external mode with `${PR_URL}` and the line as `${DIGEST}`.                                                     |
 
 "While a review loop runs" means the brief names a loop and `pipeline-status.sh` reports

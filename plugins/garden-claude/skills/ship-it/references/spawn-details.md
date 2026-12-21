@@ -18,7 +18,7 @@ worker:
 
 ```
 Agent(
-  name:          <role><n>,                 # e.g. reviewer2; review-loop for the singleton
+  name:          <role><n>-<key>,           # Contract § Names, e.g. reviewer2-feat-42-dark-mode
   subagent_type: garden-claude:ship-it-<role>,     # e.g. garden-claude:ship-it-reviewer
   model:         <omit, or override>,       # omit to use the agent's frontmatter default
   prompt:        <thin opener>,
@@ -42,26 +42,24 @@ a personal agent of the same name instead.
 
 ## Naming and the live-worker ledger
 
-The orchestrator keeps a **live-worker ledger** in its own context (Contract § Ownership): per role,
-the live worker's name, its state — working, idle (the implementer between rounds), waiting on an
-escalation, or reported — and the next counter. It lasts for the current session only, because
-teammates don't outlive the orchestrator's session; on `/garden-claude:ship-it resume` in a new
-session nothing is live and every counter restarts at 1.
+The orchestrator keeps a **live-worker ledger** for each pipeline in its own context (Contract
+§ Ownership): per role, the live worker's name, its state — working, idle (the implementer between
+rounds), waiting on an escalation, or reported — and the next counter. It lasts for the current
+session only, because teammates don't outlive the orchestrator's session; on
+`/garden-claude:ship-it resume` in a new session nothing is live and every counter restarts at 1.
 
-- **Counter per role, incremented on every spawn, decoupled from the round tag.** `reviewer1`,
-  `reviewer2`, … one per spawn — per internal round and per digest, interleaved, always the next
-  integer; the round number lives in the opener. Waking a worker keeps its name, so there is an
-  `implementer2` only when `implementer1` is gone.
+- **Counter per role, incremented on every spawn, decoupled from the round tag.** Reviewers get one
+  per spawn — per internal round and per digest, interleaved, always the next integer; the round
+  number lives in the opener. Waking a worker keeps its name, so there is a second implementer or
+  review loop only when the first is gone.
 - **Never reuse a name.** A fresh spawn always takes the next counter value, so a name always means
   one worker.
-- **The review loop is a singleton**, named `review-loop`, woken with `SendMessage`. Spawn
-  `review-loop2` only to replace one you have stopped.
 - **A reviewer that reported done is finished.** The orchestrator never messages it again — its
   successor may already hold the pen — and stops it (§ Stopping a worker).
 - **An implementer that reported done is idle.** It gave up the pen but keeps its context, and is
   woken for every later fix round (§ Waking the implementer).
 - **A worker waiting on an escalation is not finished.** It still holds the pen and is the
-  decision's target: message it under its own name, and never stop it while the decision is
+  decision's target: message it under its full name, and never stop it while the decision is
   pending.
 
 ### Wake, don't duplicate
@@ -156,8 +154,8 @@ state is the loop skill's own files under `${WORKTREE}`, `review-loop-state.json
 complete, so it never counts as having stopped anything.
 
 Stop a reviewer when it has reported done, the review loop when it reports `done`, any worker you
-are replacing, and at finish for every worker still in the ledger. Never stop a worker that is
-waiting on an escalation decision you still intend to send.
+are replacing, and at finish for every worker still in this pipeline's ledger. Never stop a worker
+that is waiting on an escalation decision you still intend to send.
 
 A worker is **confirmed stopped** when `TaskStop` succeeded, or when it reported that the agent is
 not running. Any other result — an error, a timeout, an unrecognised name for a worker the ledger
