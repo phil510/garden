@@ -2,14 +2,8 @@
 
 Each worker role is an agent definition shipped in this plugin, spawned as
 `garden-claude:ship-it-<role>` (Contract § Names). Its body opens by reading
-`${SKILLDIR}/references/worker-protocol.md`, then its own role content. The orchestrator does
-**not** copy either into `.ship-it/<branch>/` and does **not** rewrite them per pipeline.
-
-Every worker is spawned via the `Agent` tool as a teammate of the pipeline team, and **reads its
-own agent definition and `worker-protocol.md` in its own context.** The orchestrator hands it a
-thin opener; that content never enters orchestrator context. **You never read worker agent
-definitions or `worker-protocol.md` yourself** — peeking at one is several thousand tokens of leak
-for information the worker already has.
+`${SKILLDIR}/references/worker-protocol.md`, then its own role content. You hand it only a thin
+opener.
 
 ## Spawn shape
 
@@ -65,8 +59,7 @@ status, so the file doesn't record it.
 - **An implementer that reported done is idle.** It gave up the pen but keeps its context, and is
   woken for every later fix round (§ Waking the implementer).
 - **A worker waiting on an escalation is not finished.** It still holds the pen and is the
-  decision's target: message it under its full name, and never stop it while the decision is
-  pending.
+  decision's target: message it, and never stop it while the decision is pending.
 
 ### Wake, don't duplicate
 
@@ -162,14 +155,17 @@ Stop a reviewer when it has reported done, the review loop when it reports `done
 are replacing, and at finish for every worker still in this pipeline's ledger. Never stop a worker
 that is waiting on an escalation decision you still intend to send.
 
-A worker is **confirmed stopped** when `TaskStop` succeeded, or when it reported that the agent is
-not running. For a worker that hasn't answered since a restart, not recognising it also counts,
-because the process that ran it has ended. A command the worker started can outlive it, so before a
-replacement starts or the worktree is removed, also check that no process is still working there.
-Any other result — an error, a timeout, not recognising any other worker — means termination is
-**uncertain**. Record it in the ledger as uncertain; at finish, an uncertain worker keeps the
-worktree and branch in place, since a worker that may still be running would be writing into a
-directory that no longer exists.
+A worker is **confirmed stopped** when `TaskStop` succeeded or said the agent is not running. For a
+worker that hasn't answered since a restart, not recognising it also counts, because the process
+that ran it has ended. Any other result — an error, a timeout, not recognising any other worker —
+means termination is **uncertain**. Record it in the ledger as uncertain; at finish, an uncertain
+worker keeps the worktree and branch in place, since a worker that may still be running would be
+writing into a directory that no longer exists.
+
+A command the worker started can outlive it. So before a replacement starts or the worktree is
+removed, run `lsof -d cwd | grep -F <worktree>` from outside the worktree: each line is a process
+still working there. Stop the ones the worker started; if you can't tell whose one is, treat the
+worker as uncertain.
 
 ## Permission mode
 
@@ -204,6 +200,3 @@ doesn't hold.
 - **Idempotent-instructions parity.** Because the agent definition is stable and a worker
   reconstructs all state from `workflow.md` and the stage artifacts, a fresh spawn mid-pipeline —
   after a death, or as the escalation fallback — behaves the same as the original would have.
-
-The only files in `.ship-it/<branch>/` are the brief and stage artifacts; the orchestrator never
-writes per-role instruction files there.

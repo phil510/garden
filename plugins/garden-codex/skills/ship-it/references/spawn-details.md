@@ -1,9 +1,8 @@
 # Spawn details
 
 Each worker reads `${SKILLDIR}/references/roles/ship-it-<role>.md` and
-`${SKILLDIR}/references/worker-protocol.md` in its own fresh context. The orchestrator passes
-paths, literal inputs and ownership, never copies role prompts into `.ship-it` or loads their
-full contents into its routing context.
+`${SKILLDIR}/references/worker-protocol.md` in its own fresh context. You pass it only paths,
+literal inputs and ownership.
 
 ## Spawn shape
 
@@ -97,8 +96,7 @@ status, so the file doesn't record it.
 - **An implementer that reported done is idle.** It gave up the pen but keeps its context, and is
   woken for every later fix round (§ Waking the implementer).
 - **A worker waiting on an escalation is not finished.** It still holds the pen and is the
-  decision's target: message it on its own handle, and never stop it while the decision is
-  pending.
+  decision's target: message it, and never stop it while the decision is pending.
 
 ### Wake, don't duplicate
 
@@ -195,7 +193,7 @@ every worker still in this pipeline's ledger. Never stop a worker that is waitin
 decision you still intend to send.
 
 A worker is **confirmed stopped** when the stop operation succeeded and its status shows it ended,
-or when it reported that the agent is not running. For a worker that hasn't answered since a
+or when that operation said the agent is not running. For a worker that hasn't answered since a
 restart, not recognising its handle also counts, because the process that ran it has ended. Any
 other result — an error, a timeout, not recognising any other handle — means termination is
 **uncertain**. Record it in the ledger as uncertain; at finish, an uncertain worker keeps the
@@ -207,11 +205,12 @@ Mechanics: close the handle when the native interface provides close; otherwise 
 handle retired. For an active worker use the map's stop operation and inspect the result/status
 before marking it retired. V1 close and V2 interruption differ, and neither proves its commands
 stopped. Codex workers' shell commands can outlive them, so before another writer starts or the
-worktree is removed, confirm every owned shell process is stopped, including descendants or
-detached services. Track process/session handles as commands start, collect completion through the
-shell continuation tool, and stop still-running owned work through that tool or its recorded
-process identity. If identity or termination is uncertain, keep the worktree and branch and do not
-dispatch a replacement writer.
+worktree is removed, confirm every owned shell process is stopped, including descendants or detached
+services. Track process/session handles as commands start, collect completion through the shell
+continuation tool, and stop still-running owned work through that tool or its recorded process
+identity. After a restart those handles are gone: run `lsof -d cwd | grep -F <worktree>` from
+outside the worktree instead, where each line is a process still working there. If identity or
+termination is uncertain, keep the worktree and branch and do not dispatch a replacement writer.
 
 ## Permission mode
 
@@ -252,6 +251,3 @@ status and report because a notification is not necessarily task completion.
 - **Idempotent-instructions parity.** Because the role prompt is stable and a worker
   reconstructs all state from `workflow.md` and the stage artifacts, a fresh spawn mid-pipeline —
   after a death, or as the escalation fallback — behaves the same as the original would have.
-
-The only files in `.ship-it/<branch>/` are the brief and stage artifacts; the orchestrator never
-writes per-role instruction files there.
