@@ -15,13 +15,12 @@ tool name beside the local label and returned handle. Use a generic available ag
 bundled Markdown prompts do not register native roles. Supply absolute paths, role/mode/round,
 and a read-first pointer to the role prompt.
 
-- **Model.** Every worker runs on **Sol** by default — planning, implementation and review alike —
-  so pass Sol explicitly on every spawn when the spawn schema takes a model; a subagent otherwise
-  inherits the parent's model, and an orchestrator running on Astra would put every worker there.
-  Use **Astra** only when the user or the brief explicitly asks for it. If the schema can't take a
-  model, the worker inherits the parent's model. Ship-it targets small and medium PRs, which is
-  why the expensive tier is not the default for any role. Model identifiers and context options
-  come from the current tool schema, not Claude frontmatter.
+- **Model.** Every worker runs on **Sol** by default, so pass Sol explicitly on every spawn when the
+  spawn schema takes a model; a subagent otherwise inherits the parent's model, and an orchestrator
+  running on Astra would put every worker there. Use **Astra** only when the user or the brief
+  explicitly asks for it. Ship-it targets small and medium PRs, which is why the expensive tier is
+  not the default for any role. Model identifiers and context options come from the current tool
+  schema, not Claude frontmatter.
 
 Store the worker's returned native handle in the ledger. If your own callable native address is
 available, include it in the opener so the worker can report back. A local role label is only a
@@ -38,16 +37,17 @@ operation mappings, not wrappers to implement or reasons to change feature flags
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | Fresh worker                   | `spawn_agent` with `message` and `fork_context: false`; keep the role name locally                             | `spawn_agent` with `message`, unique `task_name`, and `fork_turns: "none"`                           |
 | Worker report                  | Return the typed report as the turn’s final result; parent collects it through native completion/wait          | Use a verified parent address with `send_message`, or the native turn-final result (§ Report return) |
-| Decision/digest to idle owner  | `send_input` to its returned handle starts the next turn                                                       | `followup_task` to its returned handle wakes it                                                      |
+| Decision, digest or fix round  | `send_input` to its returned handle starts the next turn                                                       | `followup_task` to its returned handle wakes it                                                      |
 | Information during active work | No passive-message equivalent: `send_input` submits input; use it only when the work should receive that input | `send_message` delivers information without starting an idle turn                                    |
 | Wait/inspect                   | `wait_agent` with the handles required by its schema                                                           | `wait_agent` for updates; `list_agents` for status when exposed                                      |
 | Stop/retire                    | `close_agent` on the owned handle; inspect the result                                                          | `interrupt_agent` if active, inspect status, then retire the handle in the ledger                    |
 
 A completed **turn** is not a completed **stage**. `ESCALATING`, `triggered` and loop waiting
 reports leave that same worker owning the stage; keep it idle and wake it with the follow-up
-operation. Only a done report or explicit replacement retires it. V1 `resume_agent` can reopen a
-closed agent, but this pipeline never reopens a retired writer; recovery uses live owners or a
-fresh replacement after the stop barrier.
+operation. A done report retires a reviewer or the review loop. The implementer's done report ends
+its round, not its handle: leave the handle open, since the next fix round wakes it. V1
+`resume_agent` can reopen a closed agent, but this pipeline never reopens a retired writer;
+recovery uses live owners or a fresh replacement after the stop barrier.
 
 ### Report return
 
@@ -77,53 +77,73 @@ and its wait state. For checks and backstops that return a process handle, conti
 ## Naming and the live-worker ledger
 
 The orchestrator keeps a **live-worker ledger** in its own context (Contract § Ownership): per
-role, the live worker's name, its state — working, waiting on an escalation, or reported — and the
-next counter. It lasts for the current runtime. Compaction does not retire handles: inspect native status and
-recover the ledger before dispatching. In a fresh runtime, reconcile prior writers and owned
-commands first; only then start an empty ledger and counters at 1.
+role, the live worker's name, its state — working, idle (the implementer between rounds), waiting on
+an escalation, or reported — and the next counter. It lasts for the current runtime. Compaction does
+not retire handles: inspect native status and recover the ledger before dispatching. In a fresh
+runtime, reconcile prior writers and owned commands first; only then start an empty ledger and
+counters at 1.
 
-- **Counter per role, incremented on every spawn, decoupled from the round tag.** `developer1` is
-  the stage-2 initial developer, `developer2` the first fix round whatever review it addresses,
-  and so on; the round number lives in the opener. `reviewer1`, `reviewer2`, … one per spawn — per
-  internal round and per digest, interleaved, always the next integer. An escalation answered in
-  place keeps the worker's name; only the fresh-spawn fallback takes a new one.
+- **Counter per role, incremented on every spawn, decoupled from the round tag.** `reviewer1`,
+  `reviewer2`, … one per spawn — per internal round and per digest, interleaved, always the next
+  integer; the round number lives in the opener. Waking a worker keeps its name, so there is an
+  `implementer2` only when `implementer1` is gone.
 - **Never reuse a name.** A fresh spawn always takes the next counter value, so a name always means
   one worker.
 - **The review loop is a singleton**, named `review-loop`, woken with the native follow-up operation. Spawn
   `review-loop2` only to replace one you have stopped.
-- **A worker that reported done is finished.** The orchestrator never messages it again — its
+- **A reviewer that reported done is finished.** The orchestrator never messages it again — its
   successor may already hold the pen — and stops it (§ Stopping a worker).
+- **An implementer that reported done is idle.** It gave up the pen but keeps its context, and is
+  woken for every later fix round (§ Waking the implementer).
 - **A worker waiting on an escalation is not finished.** It still holds the pen and is the
   decision's target: message it under its own name, and never stop it while the decision is
   pending.
 
 ### Wake, don't duplicate
 
-Before any fresh spawn of a role, consult the ledger. If a worker of that role is live — waiting on
-an escalation, or the review loop between rounds — **wake it with the native follow-up operation; don't spawn a
-second one beside it.** Waking a live worker is the intended way to hand it a decision or a digest.
-The defect to avoid is two workers of one role alive at once, both believing they hold the pen.
+Before any fresh spawn of a role, consult the ledger. If a worker of that role is live — the idle
+implementer, one waiting on an escalation, or the review loop between rounds — **wake it with the
+native follow-up operation; don't spawn a second one beside it.** The defect to avoid is two workers
+of one role alive at once, both believing they hold the pen.
 
 For an idle notification with no report, check the completion result and reconcile artifacts
 first (§ Active progress). If that leaves ownership or the result unresolved, page the user. A
 fresh spawn requires the absence of a live owner in the ledger and confirmation that any prior
 writer and its commands stopped, even after a terminal status or a new runtime.
 
+### Waking the implementer
+
+A fix round is a follow-up to the retained handle (`followup_task` on V2, `send_input` on V1)
+carrying the same variables a fresh fix-round opener would, minus the paths it already has, plus any
+diagnosis you want to steer it with:
+
+```
+Fix round 2. You are in fix-round mode — follow that section.
+${REVIEW_FILE} = /abs/path/to/worktree/.ship-it/feat/foo/review-round-2.md
+${PR_URL}      = https://github.com/org/repo/pull/123
+<diagnosis, if any>
+```
+
+Send it only when no other worker holds the pen. A handle survives compaction but may not survive a
+restart, so in a fresh runtime don't rely on the old one: once prior writers are confirmed
+quiescent, spawn the next-numbered implementer in `fix-round` mode with the full opener below. Do
+the same when the handle is gone.
+
 ### Thin opener
 
 About five lines, carrying only what the role prompt can't know:
 
-- the stage, round, or mode tag (`stage 2 initial`, `fix-round 2`, `external classification`);
+- the stage, round, or mode tag (`initial`, `fix-round 2`, `external classification`);
 - your verified native return address when exposed, for V2 messaging;
 - the values for the variables the Contract's opener table lists for the role — absolute paths
   spelled out in full, since there is no `envsubst`, no shell export, and no expansion at spawn;
 - for dual-mode roles, the mode: _"You are in `fix-round` mode — follow that section."_ Mode
   sections are the only branching primitive in the role prompts.
 
-Example (developer fix-round on an internal review file):
+Example (a replacement implementer, on an internal review file):
 
 ```
-You are the developer for feat/foo, in fix-round mode, round 2.
+You are the implementer for feat/foo, in fix-round mode, round 2.
 ${SKILLDIR}    = /abs/path/to/plugin/skills/ship-it
 ${WORKTREE}    = /abs/path/to/worktree
 ${SHIPITDIR}   = /abs/path/to/worktree/.ship-it/feat/foo
@@ -141,38 +161,38 @@ ${WORKFLOW} and the escalation event file."_
 
 ## Worker lifecycle
 
-Stages 1–3 run strictly sequentially. For each:
+Workers up to the pre-ready gate run strictly one at a time. For each:
 
 1. Spawn through the exposed native operation, label the ledger entry with the next-numbered
-   role name, and retain the returned handle.
-2. The worker does its stage, finishes its disk writes, then delivers its report (`communication.md`
+   role name, and retain the returned handle — or wake the idle implementer.
+2. The worker does its work, finishes its disk writes, then delivers its report (`communication.md`
    § #2).
-3. The orchestrator collects and routes the report (§ Active progress), then retires a done
-   reporter (§ Stopping a worker).
-4. The orchestrator spawns the next worker. An escalation pauses the stage at step 2 instead: the
-   decision goes back to the same worker, which then finishes and reports.
+3. The orchestrator collects and routes the report (§ Active progress), confirms the reporter's
+   commands have ended, then retires it if it is a reviewer (§ Stopping a worker).
+4. The orchestrator dispatches the next worker. An escalation pauses at step 2 instead: the decision
+   goes back to the same worker, which then finishes and reports.
 
-**Single-writer-per-moment comes from sequential dispatch**, backed by stopping each worker once it
-reports. Only one worker holds a write pen at a time; an escalating worker keeps its pen through
-the pause because nothing else runs until it reports.
+**Single-writer-per-moment comes from sequential dispatch.** Only one worker holds a write pen at a
+time. The implementer gives it up when it reports and takes it back only when you wake it; an
+escalating worker keeps it through the pause because nothing else runs until it reports.
 
-**Fresh-spawn-per-round is the default**, not an optimization — a fresh native subagent reading the diff
-and `plan.md` cold has clean context, which is the point. The one exception is an escalation, where
-the decision goes back to the waiting worker; when that worker is gone, idempotent instructions (§
-Why this shape) make a fresh spawn behave the same — except for `review_cap`, which the
-orchestrator carries out itself.
+**Reviewers are fresh per round** — one that reads the brief and the diff cold isn't anchored on the
+last round's reading. **The implementer is not**: it knows why the code is as it is, and a cold
+worker would rebuild that on every round. When it is gone, a fresh one rebuilds from disk (§ Why
+this shape) and takes over.
 
-The review-loop worker is the long-lived exception. It **does** write — through the loop skill it
-pushes commits and posts PR replies — but single-writer still holds: it starts only after stages
-1–3 have reported, and until it reports `done` the orchestrator hands digests to it rather than
-spawning a reviewer. It never writes `workflow.md` or stage artifacts; its durable state is the
-loop skill's own files under `${WORKTREE}`, `review-loop-state.json`, and `review-loop.log`.
+The review-loop worker is long-lived too. It **does** write — through the loop skill it pushes
+commits and posts PR replies — but single-writer still holds: it starts only once internal review is
+clean, and until it reports `done` the orchestrator hands digests to it rather than spawning a
+reviewer or waking the implementer. It never writes `workflow.md` or stage artifacts; its durable
+state is the loop skill's own files under `${WORKTREE}`, `review-loop-state.json`, and
+`review-loop.log`.
 
 ## Stopping a worker
 
-Retirement means this pipeline will never dispatch to the handle again. Stop a worker when it has
-reported done, when the review loop reports `done`, when replacing a misbehaving worker, and at
-finish for every worker still in the ledger. Never stop a worker that is waiting on an escalation
+Retirement means this pipeline will never dispatch to the handle again. Stop a reviewer when
+it has reported done, the review loop when it reports `done`, any worker you are replacing, and at
+finish every worker still in the ledger. Never stop a worker that is waiting on an escalation
 decision you still intend to send.
 
 A worker is **confirmed stopped** when the stop operation succeeded and its status shows it ended,

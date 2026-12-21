@@ -129,7 +129,7 @@ The ledger stays where the skill puts it, under `${WORKTREE}`. Don't relocate it
   user says so after `blocked`). A loop skill that flips ready on convergence is wrong here: skip
   that step.
 - **Stay inside the loop.** Your job is external bot-review convergence. Internal review already
-  ran and is done; you don't re-plan or take on work the reviewer and developer stages own. If the
+  ran and is done; you don't take on work the implementer and reviewer own. If the
   loop surfaces something outside bot-comment convergence, report to the orchestrator and ask.
 
 ## Report payload shapes

@@ -1,7 +1,7 @@
 ---
 name: ship-it
 description: >
-  Run a scoped change end-to-end as a background pipeline — plan, develop, draft PR, internal
+  Run a scoped change end-to-end as a background pipeline — implement, draft PR, internal
   review, an optional review-bot loop, ready flip, then watch it through merge. Invoked as
   `garden-codex:ship-it` with a ref or free text, or `garden-codex:ship-it resume` to re-hydrate an interrupted
   pipeline. Requires a garden session.
@@ -15,10 +15,10 @@ merge-eligible, and page the user when a decision is theirs. You are the only ac
 the user. Workers own PR voice — replies and thread resolves; you write to the PR only for the ready
 flip, the curated decisions in its body, and the merge.
 
-Four workers — planner, developer, reviewer, review-loop — run as native Codex subagents.
-Each reads its bundled role prompt in a fresh context and reports back with one native report. The Contract at the end
-of this file fixes every name, path, opener variable and report shape they share; when a reference
-or a worker definition seems to disagree with it, the Contract wins.
+Three workers — implementer, reviewer, review-loop — run as native Codex subagents. Each reads its
+bundled role prompt in a fresh context and reports back with one native report. The Contract at the
+end of this file fixes every name, path, opener variable and report shape they share; when a
+reference or a worker definition seems to disagree with it, the Contract wins.
 
 Set `SKILLDIR` to the directory containing this skill's declared `SKILL.md`, before anything else —
 every script and reference path below is built from it.
@@ -27,11 +27,12 @@ every script and reference path below is built from it.
 
 Each of these is load-bearing, and each fails silently when broken.
 
-- **You never do stage work yourself.** Every plan, commit and review runs in a worker. Your context
-  is the routing table for a pipeline that may run for days; spending it on a diff is how a long
+- **You never do stage work yourself.** Every commit and review runs in a worker. Your context is
+  the routing table for a pipeline that may run for days; spending it on a diff is how a long
   pipeline degrades into a confused one. The same line bars _commissioning_: don't dispatch work no
-  finding, plan task or user decision asked for — it skips review and the audit trail. Something
-  worth changing goes in front of the next review round, or the user, so it becomes a finding first.
+  finding, acceptance criterion or user decision asked for — it skips review and the audit trail.
+  Something worth changing goes in front of the next review round, or the user, so it becomes a
+  finding first.
 - **You never read worker role prompts or `worker-protocol.md`.** Each worker reads its own in
   its own context; peeking costs thousands of tokens for information the worker already has.
 - **Route off the worker's message; read disk on demand.** A worker finishes its disk writes, then
@@ -57,11 +58,12 @@ Each of these is load-bearing, and each fails silently when broken.
   loop in your context is the cost the watch exists to remove (`watch-pr` § When digests cannot
   reach you).
 
-Two consequences: **briefs are idempotent** — a fresh worker rebuilds all state from `workflow.md`
-and the stage artifacts, which is what makes fresh-spawn-per-round, the escalation fallback and
-resume work. A fresh runtime reconstructs from disk; compaction can leave workers live, so inspect
-the native ledger first (§ Resume). The PR watch belongs to its Garden session: inspect it on
-resume and register it for the current session when absent.
+Two consequences: **any worker can be replaced** — a fresh one rebuilds its state from
+`workflow.md`, the stage artifacts and the branch, which is what makes the escalation fallback and
+resume work — and **the native ledger comes first after an interruption**, because compaction can
+leave workers live while a fresh runtime has to reconstruct from disk (§ Resume). The PR watch
+belongs to its Garden session: inspect it on resume and register it for the current session when
+absent.
 
 There is **no auto-rollback** — bad commits stay, and the user decides cleanup.
 
@@ -81,18 +83,18 @@ All under `${SKILLDIR}`. `worker-protocol.md` is the workers', not yours.
 
 ## Personas
 
-| Persona                                   | Lifetime        | Key responsibility                                                                                                                                                                                                                         |
-| ----------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Orchestrator** (you)                    | the session     | Derive the brief, spawn and stop workers, route signals, run the pre-ready gate, flip ready, check merge eligibility, merge per §7, finish. Never does stage work.                                                                         |
-| **Planner** (stage 1)                     | fresh per spawn | Brief → `plan.md` with a Tasks↔AC coverage table. Skipped on `Size: small`.                                                                                                                                                                |
-| **Developer** (stage 2 + every fix round) | fresh per round | Bootstraps the worktree per injected instructions. Initial: implements the plan, opens the draft PR. Fix-round: one commit per `fix` finding, push, reply and resolve where the finding came from a PR thread. Reports mergeability.       |
-| **Reviewer** (stage 3 + every digest)     | fresh per round | Internal: review rounds → `review-round-<k>.md`, clean flips stage 3, cap 3 rounds (1 on `Size: small`) then `review_cap`. External: records new PR activity in `events/`, classifies it, reports `clean <head-sha>` when nothing is open. |
-| **Review-loop** (pre-ready gate)          | long-lived      | Runs the skill the brief's `Review loop` names to drive review-bot feedback to zero on the draft PR. Spawned only when that field isn't `none`. Ends `passed` or `blocked`.                                                                |
+| Persona                                       | Lifetime        | Key responsibility                                                                                                                                                                                                                                         |
+| --------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Orchestrator** (you)                        | the session     | Derive the brief, spawn and stop workers, route signals, run the pre-ready gate, flip ready, check merge eligibility, merge per §7, finish. Never does stage work.                                                                                         |
+| **Implementer**                               | long-lived      | Owns the change. Initial: implements the brief, opens the draft PR, then idles. Fix-round, woken by your message: one commit per `fix` finding, push, reply and resolve where the finding came from a PR thread. Reports mergeability.                     |
+| **Reviewer** (internal review + every digest) | fresh per round | Internal: review rounds → `review-round-<k>.md`, a clean one ticks `Internal review`, cap 3 rounds (1 on `Size: small`) then `review_cap`. External: records new PR activity in `events/`, classifies it, reports `clean <head-sha>` when nothing is open. |
+| **Review-loop** (pre-ready gate)              | long-lived      | Runs the skill the brief's `Review loop` names to drive review-bot feedback to zero on the draft PR. Spawned only when that field isn't `none`. Ends `passed` or `blocked`.                                                                                |
 
-Every worker defaults to **Sol**, planning, implementation and review alike: pass Sol explicitly
-on every spawn when the schema takes a model (otherwise the worker inherits the parent's model);
-use **Astra** only when the user or brief explicitly asks for it. Ship-it targets small and medium PRs, so the
-expensive tier is never the default (`spawn-details.md` § Spawn shape).
+The lifetimes differ on purpose: a fix is cheaper and better from the worker that wrote the code,
+while a review is worth more from one that didn't. Every worker defaults to **Sol**: pass Sol
+explicitly on every spawn when the schema takes a model (otherwise the worker inherits the parent's
+model); use **Astra** only when the user or brief explicitly asks for it. Ship-it targets small and
+medium PRs, so the expensive tier is never the default (`spawn-details.md` § Spawn shape).
 
 ## Dispatch
 
@@ -113,13 +115,14 @@ Substitute the values above wherever your instructions reference ${VAR}.
 ```
 
 Keep the **live-worker ledger** (Contract § Ownership) in your head as you go. Before any fresh
-spawn, check it: a live worker of that role — waiting on an escalation, or the review loop between
-rounds — is woken through the native follow-up operation, never duplicated (a message-only
-operation is not a wake-up). After routing a done report, retire the reporter's handle and record
-whether the stop was confirmed, and confirm its owned commands have ended before the next writer;
-never stop a worker waiting on a decision you still intend to send. Mechanics: `spawn-details.md`
-§ Naming and the live-worker ledger, § Stopping a worker. After each spawn or wake, stay active and
-collect its report (§ Active progress); route it and take the next step.
+spawn, check it: a live worker of that role — the idle implementer, a worker waiting on an
+escalation, the review loop between rounds — is woken through the native follow-up operation, never
+duplicated (a message-only operation is not a wake-up). After routing a done report, confirm the
+reporter's owned commands have ended before the next writer. Then retire a reviewer's handle and
+record whether the stop was confirmed; the implementer's stays open until finish. Never stop a
+worker waiting on a decision you still intend to send. Mechanics: `spawn-details.md` § Naming and
+the live-worker ledger, § Waking the implementer, § Stopping a worker. After each spawn or wake,
+stay active and collect its report (§ Active progress); route it and take the next step.
 
 ## Scripts
 
@@ -137,8 +140,8 @@ ${SKILLDIR}/scripts/pipeline-finish.sh --worktree <abs> [--branch <name>] --stat
   body and a `decisions.md` scaffold. Prefer `--brief-file`. Exit 3: another pipeline holds the
   lock; exit 2: this branch already has a `workflow.md` — you meant resume.
 - **status** is the snapshot for resume, a mid-stage death or a user's status ask: stages,
-  `current_stage`, open escalations, review rounds, `artifacts{}`, `review_loop{phase,outcome}`,
-  per-event routing state, recent annotations.
+  `current_stage`, open escalations, review rounds, post-ready fix rounds, `artifacts{}`,
+  `review_loop{phase,outcome}`, per-event routing state, recent annotations.
 - **finish** flips `Status`, annotates, releases the lock, and returns the summary numbers,
   including `decisions_entries` and the derived `unrouted_candidates`.
 
@@ -157,25 +160,22 @@ Create the branch and worktree per injected instructions, else the default line 
 (§ Conventions come from injected instructions). Then pipe the brief body to `pipeline-init.sh` and
 print the brief to the user. Don't wait for approval beyond the triage gate.
 
-### 1–3. Plan, develop, internal review
+### 1–3. Implement, internal review, fix rounds
 
-1. **Spawn `planner1`.** For `Size: small`, skip it: tick `- [ ] 1. Plan` yourself in the same
-   atomic write as the annotation
-   `> NOTE <iso> — orchestrator: stage 1 skipped (Size: small); developer works from brief ACs`,
-   then spawn the developer. The box must be ticked because `current_stage` is the first
-   unticked box, and an unticked stage 1 would make a resume re-enter at the planner.
-2. **Stage 1 done** → `developer1` in `initial` mode. Its report carries the draft PR URL (that's
-   `${PR_URL}` from here on) and a mergeability line.
-3. **Stage 2 done** → `reviewer<n>` in `internal` mode.
+1. **Spawn `implementer1`** in `initial` mode. Its report carries the draft PR URL (that's
+   `${PR_URL}` from here on) and a mergeability line. It then stays idle in the ledger.
+2. **Implementation done** → `reviewer<n>` in `internal` mode.
+3. **Route the round:**
    - **Dirty** → read the round file's `## Summary` first; it says whether a fix round is the right
-     response. Usually it is: a fresh developer in `fix-round` mode on that file, then a fresh
-     internal reviewer. If the summary diagnoses churn, use `escalate-resume.md` § Churn in internal
-     rounds instead. Findings the reviewer marked `advisory` are its to close, not yours to
-     re-adjudicate. Carry any diagnosis into the next opener — what stays in the round file steers
+     response. Usually it is: wake the implementer in `fix-round` mode on that file, then spawn a
+     fresh internal reviewer. If the summary diagnoses churn, use `escalate-resume.md` § Churn in
+     internal rounds instead. Findings the reviewer marked `advisory` are its to close, not yours to
+     re-adjudicate. Carry any diagnosis into the wake message — what stays in the round file steers
      nobody. On `Size: small` the cap is one round, so a dirty round arrives as `review_cap`.
-   - **Clean** → the reviewer has ticked stage 3. Write each limitation its report names to
-     `decisions.md` as its own entry (a bare ISO timestamp at column 0, then
-     ` — orchestrator: <decision>`); never record nits. The log stays complete; step 5 curates what reaches the PR.
+   - **Clean** → the reviewer has ticked `Internal review`. Write each limitation its report names
+     to `decisions.md` as its own entry (a bare ISO timestamp at column 0, then
+     ` — orchestrator: <decision>`); never record nits. The log stays complete; step 5 curates what
+     reaches the PR.
 
 Internal rounds and every decide-and-log call within them run under `autonomy.md`.
 
@@ -229,7 +229,7 @@ the moment humans and full CI start reading the PR.
    Keep only entries a reviewer would question: a call a reasonable author could have made
    differently, or a limitation someone could hit. Show a superseded entry only in its final form.
    Rewrite each in product and code terms: the choice, why, and what it beat. Leave out actor and
-   stage names, timestamps, and references to the brief, plan, review rounds, findings or the
+   stage names, timestamps, and references to the brief, review rounds, findings or the
    pipeline; a reader of the PR has none of that context. Build the new body as the current body
    plus a `## Decisions` section holding that set (merged into any decisions section the body
    already has, so the author's own entries survive), with the generated-by trailer still the last
@@ -252,13 +252,14 @@ Route each external reviewer report:
 
 - `nothing-new` → nothing to dispatch.
 - `event <file> classified — …` → any `escalate`: resolve it first (§ Escalations), no partial
-  dispatch. Otherwise every `fix` finding goes to one fresh developer in `fix-round` mode with
-  `${EVENT_FILE}`.
+  dispatch. Otherwise the event's `fix` findings go to the implementer as one fix round with
+  `${EVENT_FILE}` — unless three have already run since the ready flip, when the user decides first
+  (`event-routing.md` § Dispositions, Round cap).
 - `pr merged` / `pr closed` → § Finish / § Abort.
 - `; clean <head-sha>` on either of the first two → step 7.
 
 After every fix round's push, start a checks wait; a new push supersedes a running one. The
-developer's mergeability line never reports `CONFLICTING` — it merges the base first — but an
+implementer's mergeability line never reports `CONFLICTING` — it merges the base first — but an
 `UNKNOWN` it couldn't settle is for the checks wait's own mergeability check to retry.
 
 ### 7. Merge eligibility
@@ -280,7 +281,7 @@ Eligible when all of these hold at `headRefOid`:
   condition. On an unprotected repo `CLEAN` proves nothing about review or CI, which is why the
   next two conditions exist.
 - **Nothing open for the pipeline.** No open escalation, no unclassified `activity` event (escalation
-  files are never classified) and no `fix` finding without a developer round (`pipeline-status.sh`), no worker mid-round (the ledger), and no
+  files are never classified) and no `fix` finding without a fix round (`pipeline-status.sh`), no worker mid-round (the ledger), and no
   unanswered review thread — unresolved, with someone else's comment last:
   `gh api graphql -F o=<owner> -F r=<repo> -F n=<pr> -f query='query($o:String!,$r:String!,$n:Int!){viewer{login} repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved comments(last:1){nodes{author{login}}}}}}}}' --jq '.data.viewer.login as $me|[.data.repository.pullRequest.reviewThreads.nodes[]|select((.isResolved|not) and .comments.nodes[0].author.login != $me)]|length'`.
   A declined thread stays open so the decline is visible on the PR, not to hold the merge: the
@@ -312,8 +313,9 @@ still waiting on — nothing in this step waits without a wake-up. Eligible → 
   the pipeline's own review stands behind the change. A go-ahead at an unchanged head merges.
 
 Whenever you page the merge, also raise `garden alert` right away (`alert` skill): "ready to merge"
-is the only case that alerts immediately. A new head sha is a new page, so rewrite the alert then.
-Clear it once the user answers, the PR merges or closes, or the pipeline stops.
+and the external round cap are the two cases that alert immediately. A new head sha is a new page,
+so rewrite the alert then. Clear it once the user answers, the PR merges or closes, or the pipeline
+stops.
 
 To merge: if `decisions.md` has entries the PR's decisions don't reflect, re-curate them as in step 5. Pick the
 method from injected instructions; else the one method the repo allows
@@ -373,19 +375,21 @@ abort** — worktree, branch, commits and PR stay for the user, per the no-auto-
 
 A stage worker's `ESCALATING` → `references/escalate-resume.md`. Auto-resolve within `autonomy.md`'s
 ladder and §5 if you can, logging a `decisions.md` line; otherwise page the user. Either way, disk
-first: append the event's `## Resolution` block and the `> RESOLVED` annotation, then wake
-the escalator using the native follow-up operation by its live handle. Fresh-spawn only after the prior writer and its commands are
-confirmed quiescent (§ Resume and `spawn-details.md`). `review_cap` gets no replacement reviewer: a fix round
-spawns a developer on the round file, an accept ticks stage 3 yourself and writes the accepted
-findings to `decisions.md`. A worker silent after the decision is not gone — page the user rather
+first: append the event's `## Resolution` block and the `> RESOLVED` annotation, then wake the
+escalator using the native follow-up operation by its live handle. Fresh-spawn only after the prior
+writer and its commands are confirmed quiescent (§ Resume and `spawn-details.md`). `review_cap` gets
+no replacement reviewer: a fix round sends the round file to the implementer, an accept means you
+tick `Internal review` and write the accepted findings to `decisions.md`. `external_round_cap` is
+yours from start to finish: page the user, then carry out the answer (`event-routing.md`
+§ Dispositions, Round cap). A worker silent after the decision is not gone — page the user rather
 than spawn a second writer beside it.
 
 **Mid-pipeline scope changes and user concerns** — edit the brief in place and annotate, only
-between worker invocations: `brief.md` § Brief editing mid-pipeline, § Mid-pipeline user concerns.
-A small edit after stage 3 is ticked ends at the developer's report; after the ready flip that
-report starts a checks wait like any other push.
+between worker invocations: `brief.md` § Brief editing mid-pipeline, § Mid-pipeline user concerns. A
+small edit after `Internal review` is ticked ends at the implementer's report; after the ready flip
+that report starts a checks wait like any other push.
 
-Nothing ever ticks stage 4's box, so `Status: completed | aborted` is the completion signal, not a
+Nothing ever ticks `Finish`, so `Status: completed | aborted` is the completion signal, not a
 fully-ticked checklist.
 
 ## Resume
@@ -407,24 +411,31 @@ First distinguish compaction from a fresh runtime. After compaction, inspect nat
 and recover the existing ledger; live or idle workers still own their work. Wake those workers
 instead of replacing them. General compaction notes are independent of `.ship-it` state.
 
-In a fresh runtime, old handles cannot be resumed. Reconcile any still-owned shell processes
-before replacing a writer; uncertainty keeps the worktree and pauses replacement. Once prior
-writers are quiescent, the ledger starts empty and counters restart at 1. The table below is for
-that fresh-runtime recovery; it does not authorize duplicate workers after compaction.
+In a fresh runtime, don't rely on an old handle still working: every worker is replaced from disk.
+Reconcile any still-owned shell processes before replacing a writer; uncertainty keeps the worktree
+and pauses replacement. Once prior writers are quiescent, the ledger starts empty and counters
+restart at 1. The rest of this section is for that fresh-runtime recovery; it does not authorize
+duplicate workers after compaction.
+
 Before advancing, close each `open_escalations[]` entry as in § Escalations — the escalator is
 gone, so this is the fresh-spawn fallback (for an external reviewer, `${EVENT_FILE}` is the
-escalation's `**Artifact:**`). Then re-enter from the status JSON:
+escalation's `**Artifact:**`). Every round below that goes to the implementer goes to a fresh one
+with the full opener, which then stays idle like the first.
+
+Then re-enter from the status JSON. Route on the _title_ of the first undone entry in `stages[]`,
+not its number, since a pipeline an older plugin copy started numbers its stages differently:
 
 | State                                      | Re-entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `status` `completed` or `aborted`          | No stage work to resume; finish any interrupted owned-transport cleanup, then say so.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `current_stage` 1–3                        | Fresh-spawn that stage's worker. After a `review_cap` fix round, the developer comes first and the reviewer follows.                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `current_stage` 4, PR `MERGED` / `CLOSED`  | § Finish / § Abort — both safe to repeat.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `current_stage` 4, otherwise — first       | Reconcile the forwarder and re-confirm transport connection per `event-routing.md` § Codex transport ownership, then re-run `garden watch` as in step 4 unless the `opted out` note exists (it's idempotent; inspect the current Garden session's watches), adding `--ignore-check <name>` for each `PR watch ignores check` note in `workflow.md` not followed by a matching `unignores` note. Record any limitation in the last clean round's `## Summary` that `decisions.md` lacks — the old session may have died first. |
+| any stage before `Internal review`         | `implementer1` in `initial` mode; it continues from the branch and the annotations.                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `Internal review`                          | `last_review_round` with `fix_findings > 0` and no fix round → the implementer on that file first, then a reviewer: reviewing unfixed code wastes a round. The exception is a `review_cap` whose resolution accepted that round, which you carry out. Otherwise → a reviewer.                                                                                                                                                                                                                                                 |
+| `Finish`, PR `MERGED` / `CLOSED`           | § Finish / § Abort — both safe to repeat.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `Finish`, otherwise — first                | Reconcile the forwarder and re-confirm transport connection per `event-routing.md` § Codex transport ownership, then re-run `garden watch` as in step 4 unless the `opted out` note exists (it's idempotent; inspect the current Garden session's watches), adding `--ignore-check <name>` for each `PR watch ignores check` note in `workflow.md` not followed by a matching `unignores` note. Record any limitation in the last clean round's `## Summary` that `decisions.md` lacks — the old session may have died first. |
 | then `review_loop.outcome` `pending`       | Spawn `review-loop` as in step 4.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `running`                                  | Re-spawn `review-loop`; it rebuilds from its state file and the loop skill's own files. If `phase` is `awaiting-rereview`, also start a backstop for the saved `bot` and `trigger_ts`.                                                                                                                                                                                                                                                                                                                                        |
 | `skipped`, `passed` or `blocked`, PR draft | Append the outcome NOTE if missing (the external reviewer reads it as the loop's boundary), then step 5 — or, on `blocked`, the user page.                                                                                                                                                                                                                                                                                                                                                                                    |
-| any outcome, PR ready                      | Finish the event work left behind: an `events[]` entry of kind `activity` with `classified: false` → external reviewer with it as `${EVENT_FILE}`; `fix_findings > 0` with no developer round → a developer fix round. Then, in a new session, one external reviewer with `${DIGEST}` `none` — activity while nobody watched reached no digest — and a checks wait.                                                                                                                                                           |
+| any outcome, PR ready                      | Finish the event work left behind: an `events[]` entry of kind `activity` with `classified: false` → external reviewer with it as `${EVENT_FILE}`; `fix_findings > 0` with no fix round → the implementer, or the round cap — but if a resolved `external_round_cap` escalation already names that file, carry out that decision instead of asking again. Then, in a new session, one external reviewer with `${DIGEST}` `none` — activity while nobody watched reached no digest — and a checks wait.                        |
 
 Route each report as usual before starting the next item.
 
@@ -441,14 +452,14 @@ Route each report as usual before starting the next item.
 
 ## Contract
 
-These are the names, shapes and values that the orchestrator, the four workers, the references and
+These are the names, shapes and values that the orchestrator, the three workers, the references and
 the scripts all depend on. Each one is read by more than one actor, so changing one here means
 changing every reader.
 
 ### Names
 
 - **Skill:** `garden-codex:ship-it`. **Worker prompts:**
-  `${SKILLDIR}/references/roles/ship-it-{planner,developer,reviewer,review-loop}.md`.
+  `${SKILLDIR}/references/roles/ship-it-{implementer,reviewer,review-loop}.md`.
   These are bundled Markdown instructions, not registered native agent types.
 - **Worker task names:** `<role><n>`, with a per-role counter incremented on every spawn,
   never reused in a runtime. Store the returned native handle beside the name. The review loop
@@ -473,7 +484,6 @@ changing every reader.
     <branch>/
       workflow.md             header + brief + stage checklist + annotations
       decisions.md            append-only log of auto-resolved gates and accepted limitations
-      plan.md                 planner output (absent for Size: small)
       review-round-N.md       internal review output, one per round
       review-loop-state.json  review-loop position and outcome (absent until the loop starts)
       review-loop.log         review-loop worker's log; human-only
@@ -486,14 +496,13 @@ Each spawn's prompt is a thin opener carrying literal values (absolute paths for
 the worker substitutes them mentally wherever its instructions say `${VAR}`.
 `references/placeholders-and-annotations.md` defines each one.
 
-| Role                  | Vars in the opener                                                                                               |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| planner               | `SKILLDIR`, `BRANCH`, `WORKTREE`, `SHIPITDIR`, `WORKFLOW`                                                        |
-| developer (initial)   | + `MODE`                                                                                                         |
-| developer (fix-round) | + `PR_URL`, `MODE`, `ROUND`, and `REVIEW_FILE` or `EVENT_FILE`                                                   |
-| reviewer (internal)   | + `PR_URL`, `MODE`, `ROUND`                                                                                      |
-| reviewer (external)   | + `PR_URL`, `MODE`, and `DIGEST` (`none` when no digest prompted the spawn) — or `EVENT_FILE` to finish an event |
-| review-loop           | + `PR_URL`, `REVIEW_LOOP`                                                                                        |
+| Role                    | Vars in the opener                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| implementer (initial)   | `SKILLDIR`, `BRANCH`, `WORKTREE`, `SHIPITDIR`, `WORKFLOW`, `MODE`                                                            |
+| implementer (fix-round) | + `PR_URL`, `ROUND`, and `REVIEW_FILE` or `EVENT_FILE`; the wake message to a live implementer carries only these and `MODE` |
+| reviewer (internal)     | as initial, + `PR_URL`, `ROUND`                                                                                              |
+| reviewer (external)     | as initial, + `PR_URL`, and `DIGEST` (`none` when no digest prompted the spawn) — or `EVENT_FILE` to finish an event         |
+| review-loop             | as initial without `MODE`, + `PR_URL`, `REVIEW_LOOP`                                                                         |
 
 `REVIEW_LOOP` is the skill name from the brief's `Review loop` field; the review-loop worker is
 spawned only when that field is not `none`.
@@ -584,20 +593,20 @@ The PR flips to ready on `passed` or `skipped`. On `blocked` it stays draft and 
 Each worker finishes its disk writes, then delivers exactly one of these through its native
 report operation (`spawn-details.md` § Report return). The orchestrator routes off the first line.
 
-| Worker               | Report                                                                                                                                      |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| planner              | `stage 1 done — plan.md written, <N> tasks, coverage table complete`                                                                        |
-| developer, initial   | `stage 2 done — draft PR <url>, commits <shas>` + mergeability line                                                                         |
-| developer, fix-round | `fix-round <K> done — <N> findings fixed, commits <shas>, pushed` + mergeability line                                                       |
-| reviewer, internal   | `round <K> clean — PR remains draft` (then one line per accepted limitation) or `round <K> dirty — <M> fix findings in review-round-<K>.md` |
-| reviewer, external   | `nothing-new`, `event <file> classified — <P> fix, <Q> decline, <R> escalate`, `pr merged`, or `pr closed`                                  |
-| review-loop          | `triggered`, `escalating`, or `done: <passed\|blocked>` — shapes in `references/communication.md` § #2b                                     |
-| any stage worker     | `ESCALATING — see events/<iso>-escalation.md, decision needed on <X>`                                                                       |
+| Worker                 | Report                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| implementer, initial   | `implementation done — draft PR <url>, commits <shas>` + mergeability line                                                                  |
+| implementer, fix-round | `fix-round <K> done — <N> findings fixed, commits <shas>, pushed` + mergeability line                                                       |
+| reviewer, internal     | `round <K> clean — PR remains draft` (then one line per accepted limitation) or `round <K> dirty — <M> fix findings in review-round-<K>.md` |
+| reviewer, external     | `nothing-new`, `event <file> classified — <P> fix, <Q> decline, <R> escalate`, `pr merged`, or `pr closed`                                  |
+| review-loop            | `triggered`, `escalating`, or `done: <passed\|blocked>` — shapes in `references/communication.md` § #2b                                     |
+| any stage worker       | `ESCALATING — see events/<iso>-escalation.md, decision needed on <X>`                                                                       |
 
-- **Mergeability line** (developer, both modes): `mergeability: <mergeable> / <mergeStateStatus> at
-<head-sha>`, from `gh pr view --json mergeable,mergeStateStatus,headRefOid` after the last push.
-  The developer never reports `CONFLICTING`: it merges the base, re-runs verify, pushes, and checks
-  again. `UNKNOWN` is retried under a bound and reported as-is if it never settles.
+- **Mergeability line** (implementer, both modes):
+  `mergeability: <mergeable> / <mergeStateStatus> at <head-sha>`, from
+  `gh pr view --json mergeable,mergeStateStatus,headRefOid` after the last push. The implementer
+  never reports `CONFLICTING`: it merges the base, re-runs verify, pushes, and checks again.
+  `UNKNOWN` is retried under a bound and reported as-is if it never settles.
 - **`clean <head-sha>`** (reviewer, external): `nothing-new`, or a classification with zero `fix`
   and zero `escalate`, gains `; clean <head-sha>` — the pipeline has nothing open at that head. It
   is a prompt for the orchestrator's merge-eligibility check, not a verdict on merge readiness; the
@@ -608,6 +617,6 @@ report operation (`spawn-details.md` § Report return). The orchestrator routes 
 - **Workers never merge and never flip ready.** The orchestrator alone runs `gh pr ready` (after the
   pre-ready gate) and `gh pr merge` (after its own eligibility check, per `Merge policy`).
 - **Live-worker ledger.** The orchestrator tracks, per role, the live worker's name, its state
-  (working, waiting on an escalation, reported) and the next counter — in its own context, for the
-  current runtime only. Compaction preserves live handles; a fresh runtime reconstructs stage
+  (working, idle, waiting on an escalation, reported) and the next counter — in its own context, for
+  the current runtime only. Compaction preserves live handles; a fresh runtime reconstructs stage
   state from disk after reconciling prior writers and their processes (§ Resume).

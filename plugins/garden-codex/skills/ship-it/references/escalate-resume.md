@@ -50,7 +50,7 @@ just as well when that worker is gone.
 ### Fallback: fresh-spawn
 
 The escalator is **gone** in exactly two cases: the session is a fresh runtime
-(`garden-codex:ship-it resume` — old handles cannot be resumed, so nothing from before is live,
+(`garden-codex:ship-it resume` — don't rely on an old handle; treat nothing from before as live,
 once prior writers and their commands have been reconciled per `spawn-details.md`), or its native
 status confirms it terminated without a result. Compaction alone is not that condition: the live
 ledger still holds the handle, so wake it with the native follow-up operation. Then spawn the role
@@ -64,10 +64,10 @@ An external reviewer needs one more thing to land on the right work: `${EVENT_FI
 activity file it escalated from (the escalation's `**Artifact:**`). Without it the reviewer runs a
 fresh intake, finds every id already recorded, and reports `nothing-new` — dropping the decision.
 
-`review_cap` needs no replacement reviewer. Its decision is another fix round or accepting the
-round as is, and both are moves the orchestrator makes anyway: a fix round is SKILL.md's dirty path
-on the escalated round file; accepting ticks stage 3 itself (one atomic write with
-`> NOTE <iso> — orchestrator: stage 3 accepted with limitations per events/<iso>-escalation.md`)
+`review_cap` needs no replacement reviewer. Its decision is another fix round or accepting the round
+as is, and both are moves the orchestrator makes anyway: a fix round is SKILL.md's dirty path on the
+escalated round file; accepting ticks `Internal review` itself (one atomic write with
+`> NOTE <iso> — orchestrator: internal review accepted with limitations per events/<iso>-escalation.md`)
 and writes each accepted finding to `decisions.md`, since no reviewer is left to name them.
 
 A worker that is merely **silent** after the decision message — an idle notification with no
@@ -85,8 +85,8 @@ escalation.
 ```markdown
 # Event: escalation — <iso>
 
-**Reason:** autonomy_exceeded | error | stall | ambiguity | review_cap | <short free text>
-**Stage:** plan | dev | review
+**Reason:** autonomy_exceeded | error | stall | ambiguity | review_cap | external_round_cap | <short free text>
+**Stage:** implement | review
 **Artifact:** <path to the stage artifact with full detail>
 **One-liner:** <≤120 char summary>
 
@@ -117,7 +117,7 @@ The orchestrator appends the Resolution block once decided — by auto-resolve o
 **Resolved at:** <iso>
 **Decision:** <option / free text>
 **Rationale:** <optional note; on an orchestrator-accepted review_cap, the accepted findings>
-**Applied via:** auto-resolve, logged to decisions.md | message to <worker name> | fresh-spawn as <worker name> | orchestrator (a review_cap carried out directly) — each `at <iso>`
+**Applied via:** auto-resolve, logged to decisions.md | message to <worker name> | fresh-spawn as <worker name> | orchestrator (a cap carried out directly) — each `at <iso>`
 ```
 
 The reason codes name the common cases, not the legal ones. When none fits — above all when the
@@ -128,12 +128,12 @@ the user.
 
 ## Who escalates
 
-| Persona     | Escalation path                                                                                                                                                                                                             | Typical reasons                                    |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| Planner     | Event + `ESCALATING` → auto-resolve or user → decision messaged back                                                                                                                                                        | `ambiguity`, `error`                               |
-| Developer   | Event + `ESCALATING` → auto-resolve or user → decision messaged back                                                                                                                                                        | `autonomy_exceeded`, `error`, `stall`, `ambiguity` |
-| Reviewer    | Event + `ESCALATING` → auto-resolve or user → decision messaged back                                                                                                                                                        | `ambiguity`, `review_cap`                          |
-| Review-loop | No event — an inline `escalating` message (`communication.md` § #2b); the orchestrator pages the user and replies, and the worker resumes in place. Its state lives in its own state file, so there is no Resolution block. | the item kinds in its `why:` line                  |
+| Persona      | Escalation path                                                                                                                                                                                                             | Typical reasons                                    |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Implementer  | Event + `ESCALATING` → auto-resolve or user → decision messaged back                                                                                                                                                        | `autonomy_exceeded`, `error`, `stall`, `ambiguity` |
+| Reviewer     | Event + `ESCALATING` → auto-resolve or user → decision messaged back                                                                                                                                                        | `ambiguity`, `review_cap`                          |
+| Review-loop  | No event — an inline `escalating` message (`communication.md` § #2b); the orchestrator pages the user and replies, and the worker resumes in place. Its state lives in its own state file, so there is no Resolution block. | the item kinds in its `why:` line                  |
+| Orchestrator | Writes the event itself, pages the user, and carries out the decision (`event-routing.md` § Dispositions, Round cap)                                                                                                        | `external_round_cap`                               |
 
 For `Size: small`, `review_cap` fires on the first dirty internal round — the cap is 1, not 3.
 
@@ -144,11 +144,11 @@ fixes wrote — severity (how bad the finding is if hit, a separate axis from wh
 holding or rising across rounds. Findings the reviewer marked `advisory` as unreachable are its
 clean-with-limitations outcome and don't arrive here. Another per-finding patch round reliably
 yields a narrower instance of the same defect: each fix is locally correct against one finding, and
-nobody holds the whole region. Instead, give one author the whole affected region — a fresh
-developer whose opener names the region, hands it the prior round files as the test suite its
+nobody holds the whole region. Instead, give the implementer the whole affected region: a
+wake message that names the region, hands it the prior round files as the test suite its
 rewrite must pass, and tells it to re-verify ground truth from source rather than from the previous
-fixes. If the churn smells premise-level — the fixes contradict each other because the brief or
-plan is ambiguous about what the region is for — page the user instead.
+fixes. If the churn smells premise-level — the fixes contradict each other because the brief
+is ambiguous about what the region is for — page the user instead.
 
 ## Edge cases
 

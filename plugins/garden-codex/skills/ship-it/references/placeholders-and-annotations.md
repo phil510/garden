@@ -6,26 +6,26 @@ Canonical placeholder names. The orchestrator substitutes; workers consume alrea
 values. Which role's opener carries which variable is fixed in SKILL.md's Contract § Opener
 variables; this table says what each one means.
 
-| Placeholder      | Meaning                                                                                                                                                                                                                                                         |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `${SKILLDIR}`    | absolute directory containing the ship-it skill's declared `SKILL.md`. Every path into the skill — `references/`, `scripts/` — is built from it.                                                                                                                |
-| `${WORKTREE}`    | absolute path to the git worktree — where every git, `gh` and project command runs, since a worker's working directory may be the main checkout                                                                                                                 |
-| `${BRANCH}`      | git branch name                                                                                                                                                                                                                                                 |
-| `${SHIPITDIR}`   | absolute path to `${WORKTREE}/.ship-it/${BRANCH}/`                                                                                                                                                                                                              |
-| `${WORKFLOW}`    | absolute path to `workflow.md`                                                                                                                                                                                                                                  |
-| `${MODE}`        | selects the mode section in a dual-mode role: developer `initial` or `fix-round`, reviewer `internal` or `external`                                                                                                                                             |
-| `${ROUND}`       | internal: the review round (at most 3, or 1 on `Size: small`); external fix round: one more than the `## Developer round` sections already in `events/`                                                                                                         |
-| `${PR_URL}`      | PR URL once the developer has opened it                                                                                                                                                                                                                         |
-| `${DIGEST}`      | the PR-watch digest line that triggered the spawn, verbatim; its `[digest <id>]` is what the reviewer reads the items from. `none` when a resume or the post-loop triage spawned the reviewer with no digest behind it                                          |
-| `${EVENT_FILE}`  | absolute path to an `events/<iso>-activity.md`: for the developer, the one the reviewer reported classifying; for the reviewer, an unclassified one a dead reviewer left behind, or the one an escalated reviewer classified (the escalation's `**Artifact:**`) |
-| `${REVIEW_FILE}` | absolute path to the current `review-round-N.md`                                                                                                                                                                                                                |
-| `${REVIEW_LOOP}` | the skill name from the brief's `Review loop` field — the skill the review-loop worker runs                                                                                                                                                                     |
+| Placeholder      | Meaning                                                                                                                                                                                                                                                           |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `${SKILLDIR}`    | absolute directory containing the ship-it skill's declared `SKILL.md`. Every path into the skill — `references/`, `scripts/` — is built from it.                                                                                                                  |
+| `${WORKTREE}`    | absolute path to the git worktree — where every git, `gh` and project command runs, since a worker's working directory may be the main checkout                                                                                                                   |
+| `${BRANCH}`      | git branch name                                                                                                                                                                                                                                                   |
+| `${SHIPITDIR}`   | absolute path to `${WORKTREE}/.ship-it/${BRANCH}/`                                                                                                                                                                                                                |
+| `${WORKFLOW}`    | absolute path to `workflow.md`                                                                                                                                                                                                                                    |
+| `${MODE}`        | selects the mode section in a dual-mode role: implementer `initial` or `fix-round`, reviewer `internal` or `external`                                                                                                                                             |
+| `${ROUND}`       | internal: the review round (at most 3, or 1 on `Size: small`); external fix round: one more than the fix-round sections (`## Fix round`, or `## Developer round` from an older plugin copy) already in `events/`                                                  |
+| `${PR_URL}`      | PR URL once the implementer has opened it                                                                                                                                                                                                                         |
+| `${DIGEST}`      | the PR-watch digest line that triggered the spawn, verbatim; its `[digest <id>]` is what the reviewer reads the items from. `none` when a resume or the post-loop triage spawned the reviewer with no digest behind it                                            |
+| `${EVENT_FILE}`  | absolute path to an `events/<iso>-activity.md`: for the implementer, the one the reviewer reported classifying; for the reviewer, an unclassified one a dead reviewer left behind, or the one an escalated reviewer classified (the escalation's `**Artifact:**`) |
+| `${REVIEW_FILE}` | absolute path to the current `review-round-N.md`                                                                                                                                                                                                                  |
+| `${REVIEW_LOOP}` | the skill name from the brief's `Review loop` field — the skill the review-loop worker runs                                                                                                                                                                       |
 
 An opener may carry a spare, which costs one line and nothing else, so don't prune an opener to
 match the Contract's table exactly.
 
 Derived paths the role prompts use literally (no separate placeholder):
-`${SHIPITDIR}/events/`, `${SHIPITDIR}/plan.md`, `${SHIPITDIR}/decisions.md`,
+`${SHIPITDIR}/events/`, `${SHIPITDIR}/decisions.md`,
 `${SHIPITDIR}/review-loop.log`, `${SHIPITDIR}/review-loop-state.json`,
 `${SHIPITDIR}/review-round-${ROUND}.md`. The review-loop worker derives `<owner>/<repo>` from
 `${PR_URL}`.
@@ -35,12 +35,12 @@ colons included, not sanitized. The scripts split kind from timestamp on that sh
 variant falls back to treating the whole basename as the kind, which silently breaks
 open-escalation and unrouted-event detection.
 
-**Every worker substitutes mentally.** All four roles are native subagents: the opener carries the literal
-values, and the worker replaces `${VAR}` references as it reads its role prompt. The agent
+**Every worker substitutes mentally.** All three roles are native subagents: the opener carries the
+literal values, and the worker replaces `${VAR}` references as it reads its role prompt. The agent
 definition is never preprocessed, so its `${VAR}` syntax is read verbatim.
 
 Adding a placeholder is a Contract change — extend the Contract's opener table and this one first,
-then thread the new name through the role prompts. Agent definitions must not reference a
+then thread the new name through the role prompts. A role prompt must not reference a
 placeholder absent from this table.
 
 ## Annotation grammar
@@ -50,7 +50,7 @@ never under a stage's checkbox line. Each line already carries its actor and tim
 by stage would add nothing. The harder constraint is that the scripts anchor annotations at
 **column 0** — `pipeline-status.sh` reads `^>` lines and `pipeline-finish.sh` counts
 `^> ESCALATED` — so an indented or nested annotation is silently invisible to status reporting and
-escalation counting. `<actor>` is `planner | developer | reviewer | review-loop | orchestrator`;
+escalation counting. `<actor>` is `implementer | reviewer | review-loop | orchestrator`;
 the review-loop worker never writes `workflow.md` in practice, but it is a valid actor value.
 
 - `> NOTE <iso> — <actor>: <line>` — informational breadcrumb for **state changes** only: stage
@@ -78,14 +78,14 @@ wanting one is a signal the design needs to change, not the grammar.
 | Worker milestone (e.g. "draft PR opened")         | A decision or accepted limitation — that's a `decisions.md` line, not a `NOTE`         |
 
 **Worker self-annotations are the durable record.** The orchestrator does not echo them: if a
-worker annotates "stage 2 complete", the orchestrator doesn't also write "spawned developer". The
+worker annotates "draft PR opened", the orchestrator doesn't also write "implementer finished". The
 exceptions are state changes no worker can record — escalation lifecycle, the review-loop outcome,
 the ready flip, the merge.
 
 When scanning a stage's status, the latest annotation wins. A stage is complete when its checkbox
 is `- [x]` — workers flip it right before sending their done report.
 
-**Stage 4's checkbox is never flipped.** Neither script touches the checklist, so nothing ever
-ticks `- [ ] 4. Finish`. `Status: completed | aborted` is the completion signal for stage 4. This
-matters on resume, which reads `current_stage`: a pipeline that reached the pre-ready gate, the
-watch, or the merge still reports stage 4 unticked, even after `pipeline-finish.sh` has run.
+**`Finish` is never ticked.** Neither script touches the checklist, so `Status: completed | aborted`
+is the completion signal. This matters on resume, which reads `current_stage`: a pipeline that
+reached the pre-ready gate, the watch, or the merge still reports `Finish` as current, even after
+`pipeline-finish.sh` has run.
