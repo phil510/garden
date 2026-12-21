@@ -49,14 +49,13 @@ just as well when that worker is gone.
 
 ### Fallback: fresh-spawn
 
-The escalator is **gone** in exactly two cases: its native status shows it ended without a result,
-or it didn't answer after a restart and was ruled out as a writer (SKILL.md § Resume). Then, once
-its commands are confirmed stopped, spawn the role under the next-numbered name (`spawn-details.md`
-§ Naming; the implementer, when an older plugin copy's escalation names a role that no longer
-exists) with the decision block in the opener and a pointer to the event file. It rebuilds from
-`workflow.md` and the stage artifacts — which is why a waiting worker saves its state before
-escalating — reads the same Resolution block, and completes the stage. This is the same code path as
-post-crash recovery; the decision block is the only difference.
+The escalator is **gone** in exactly two cases: its native status shows it ended without a result
+and its commands are confirmed stopped, or it can't be reached on resume (SKILL.md § Resume). Then
+spawn the role under the next-numbered name (`spawn-details.md` § Naming) with the decision block in
+the opener and a pointer to the event file. It rebuilds from `workflow.md` and the stage artifacts —
+which is why a waiting worker saves its state before escalating — reads the same Resolution block,
+and completes the stage. This is the same code path as post-crash recovery; the decision block is
+the only difference.
 
 An external reviewer needs one more thing to land on the right work: `${EVENT_FILE}` set to the
 activity file it escalated from (the escalation's `**Artifact:**`). Without it the reviewer runs a
@@ -70,8 +69,7 @@ and writes each accepted finding to `decisions.md`, since no reviewer is left to
 
 A worker that is merely **silent** after the decision message — an idle notification with no report
 — is not gone. It may still write, and a replacement beside it would be a second writer, so page the
-user instead of spawning. `garden-codex:ship-it resume` is the way past it: it messages the worker
-once more, and stops it before replacing it.
+user instead of spawning. `garden-codex:ship-it resume` is the way past it.
 
 ## Escalation event shape
 

@@ -39,10 +39,9 @@ just as well when that worker is gone.
    reports an escalation event without it as still open, so skipping it leaves the pipeline
    permanently escalated.
 
-6. `SendMessage` the escalating worker by its existing name, or its resume key after a restart: the
-   decision, a pointer to the event file, and "re-read the brief" if the resolution edited it.
-   Messaging it is safe because nothing else was dispatched during the pause, so the escalator is
-   still the only writer.
+6. `SendMessage` the escalating worker by its existing name: the decision, a pointer to the event
+   file, and "re-read the brief" if the resolution edited it. Messaging it is safe because nothing
+   else was dispatched during the pause, so the escalator is still the only writer.
 7. The worker reads the `## Resolution` block (disk is authoritative; the message is the wake-up),
    applies the decision, completes the stage, and sends its normal report.
 8. The orchestrator routes off that report and advances.
@@ -50,13 +49,11 @@ just as well when that worker is gone.
 ### Fallback: fresh-spawn
 
 The escalator is **gone** in exactly two cases: it `teammate-terminated` without a result, or it
-didn't answer after a restart and was ruled out as a writer (SKILL.md § Resume). Then spawn the role
-under the next-numbered name (`spawn-details.md` § Naming; the implementer, when an older plugin
-copy's escalation names a role that no longer exists) with the decision block in the opener and a
-pointer to the event file. It rebuilds from `workflow.md` and the stage artifacts — which is why a
-waiting worker saves its state before escalating — reads the same Resolution block, and completes
-the stage. This is the same code path as post-crash recovery; the decision block is the only
-difference.
+can't be reached on resume (SKILL.md § Resume). Then spawn the role under the next-numbered name
+(`spawn-details.md` § Naming) with the decision block in the opener and a pointer to the event file.
+It rebuilds from `workflow.md` and the stage artifacts — which is why a waiting worker saves its
+state before escalating — reads the same Resolution block, and completes the stage. This is the same
+code path as post-crash recovery; the decision block is the only difference.
 
 An external reviewer needs one more thing to land on the right work: `${EVENT_FILE}` set to the
 activity file it escalated from (the escalation's `**Artifact:**`). Without it the reviewer runs a
@@ -70,8 +67,7 @@ and writes each accepted finding to `decisions.md`, since no reviewer is left to
 
 A worker that is merely **silent** after the decision message — an idle notification with no report
 — is not gone. It may still write, and a replacement beside it would be a second writer, so page the
-user instead of spawning. `/garden-claude:ship-it resume` is the way past it: it messages the worker
-once more, and stops it before replacing it.
+user instead of spawning. `/garden-claude:ship-it resume` is the way past it.
 
 ## Escalation event shape
 

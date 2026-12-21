@@ -64,10 +64,9 @@ or in a running one after `/reload-plugins` (monitors need a restart).
 A `ship-it` pipeline is long-lived, so expect to upgrade mid-flight. Its state lives in the pipeline
 worktree's `.ship-it/` directory, not in the plugin or the session. After updating, end the session,
 bring the same one back with `garden resume`, and run `/garden-claude:ship-it resume`: it picks up
-the new copy of the skill and agents against the existing state. The orchestrator messages the
-workers the run recorded and replaces only the ones that don't answer. Workers can only be reached
-from the session that started them, so running it in a new session instead replaces them all from
-disk; end the old session first.
+the new copy of the skill and agents against the existing state. The orchestrator tries to reach the
+run's workers and replaces the ones it can't. A new session can't reach the old one's workers, so it
+replaces them all; end the old session first.
 
 ## There is no `version` field, on purpose
 

@@ -30,23 +30,14 @@ a personal agent of the same name instead.
   security-relevant paths, or for an implementer whose brief leaves real design to do. The
   implementer keeps the model it was spawned with for every fix round, so decide at the start. The
   `model` param takes precedence over the frontmatter.
-- **`name`** addresses the worker for `SendMessage` and `TaskStop`. After a restart use its resume
-  key instead, since the name may no longer resolve. This is the orchestrator naming _its_
-  teammates; workers fan out to anonymous `Explore` and review subagents, which need no name.
+- **`name`** addresses the worker for `SendMessage` and `TaskStop`. This is the orchestrator naming
+  _its_ teammates; workers fan out to anonymous `Explore` and review subagents, which need no name.
 
 ## Naming and the live-worker ledger
 
-The orchestrator keeps a **live-worker ledger** for each pipeline in `${SHIPITDIR}/workers.log`
-(Contract § Ownership). Append right after the spawn returns, before anything else: a worker the
-file doesn't name can't be reached after a restart.
-
-```bash
-printf '%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ) open <worker name> <resume key> $GARDEN_SESSION_ID" >> "${SHIPITDIR}/workers.log"
-```
-
-Append the same line with `closed` or `uncertain` when the worker is stopped or ends. Whether an
-open worker is working, idle, or waiting on an escalation comes from its last report and its native
-status, so the file doesn't record it.
+The orchestrator keeps a **live-worker ledger** for each pipeline in its own context (Contract
+§ Ownership). After a compaction or a restart, rebuild it from the workers you can reach (SKILL.md
+§ Resume).
 
 - **Counter per role, incremented on every spawn, decoupled from the round tag.** Reviewers get one
   per spawn — per internal round and per digest, interleaved, always the next integer; the round
@@ -71,7 +62,7 @@ alive at once, both believing they hold the pen.
 A woken worker that doesn't answer — an idle notification with no report — is silent, not gone. It
 may still write, so page the user rather than spawning a replacement beside it. A fresh spawn is
 right only when no live worker of that role is left: the previous one was stopped, it
-`teammate-terminated`, or it didn't answer after a restart and was ruled out (SKILL.md § Resume).
+`teammate-terminated`, or it can't be reached on resume.
 
 ### Waking the implementer
 
@@ -147,25 +138,19 @@ state is the loop skill's own files under `${WORKTREE}`, `review-loop-state.json
 
 ## Stopping a worker
 
-**`TaskStop <name>` is the stop.** It ends a named background agent or teammate; after a restart,
-pass the resume key instead of the name. A `shutdown_request` message is at most a courtesy before
-it — its handshake doesn't reliably complete, so it never counts as having stopped anything.
+**`TaskStop <name>` is the stop.** It ends a named background agent or teammate by name. A
+`shutdown_request` message is at most a courtesy before it — its handshake doesn't reliably
+complete, so it never counts as having stopped anything.
 
 Stop a reviewer when it has reported done, the review loop when it reports `done`, any worker you
 are replacing, and at finish for every worker still in this pipeline's ledger. Never stop a worker
 that is waiting on an escalation decision you still intend to send.
 
-A worker is **confirmed stopped** when `TaskStop` succeeded or said the agent is not running. For a
-worker that hasn't answered since a restart, not recognising it also counts, because the process
-that ran it has ended. Any other result — an error, a timeout, not recognising any other worker —
+A worker is **confirmed stopped** when `TaskStop` succeeded or said the agent is not running. Any
+other result — an error, a timeout, an unrecognised name for a worker the ledger says is live —
 means termination is **uncertain**. Record it in the ledger as uncertain; at finish, an uncertain
 worker keeps the worktree and branch in place, since a worker that may still be running would be
 writing into a directory that no longer exists.
-
-A command the worker started can outlive it. So before a replacement starts or the worktree is
-removed, run `lsof -d cwd | grep -F <worktree>` from outside the worktree: each line is a process
-still working there. Stop the ones the worker started; if you can't tell whose one is, treat the
-worker as uncertain.
 
 ## Permission mode
 

@@ -40,11 +40,6 @@ whatever your role names. That is true whether you are the first in your role or
 that is gone; both must produce the same outcome. A worker woken by a message is the exception: it
 never left, so it continues from its own context, re-reading from disk what the message points at.
 
-**When the message says the session restarted**, first check what your last assignment left on disk
-and in the branch, since a command may have been cut off. If the assignment is unfinished, finish it
-and report as usual. Otherwise change nothing and send your last report again: the session may have
-ended before the orchestrator acted on it.
-
 Trust the prior artifacts as written. The one thing that overrides them is a recorded decision: if
 you see an `> ESCALATED` annotation followed by `> RESOLVED`, read the named event file in
 `${SHIPITDIR}/events/` and its `## Resolution` block. Treat the Decision and Rationale as binding

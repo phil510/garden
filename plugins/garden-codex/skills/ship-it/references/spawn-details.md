@@ -42,9 +42,8 @@ operation mappings, not wrappers to implement or reasons to change feature flags
 A completed **turn** is not a completed **stage**. `ESCALATING`, `triggered` and loop waiting
 reports leave that same worker owning the stage; keep it idle and wake it with the follow-up
 operation. A done report retires a reviewer or the review loop. The implementer's done report ends
-its round, not its handle: leave the handle open, since the next fix round wakes it. After a
-restart, reach a worker the ledger shows as `open` by its recorded handle: V2 `followup_task`
-reloads it, and V1 needs `resume_agent` before `send_input`. Never reopen a retired one.
+its round, not its handle: leave the handle open, since the next fix round wakes it. Never reopen a
+retired one.
 
 ### Report return
 
@@ -73,17 +72,9 @@ and its wait state. For checks and backstops that return a process handle, conti
 
 ## Naming and the live-worker ledger
 
-The orchestrator keeps a **live-worker ledger** for each pipeline in `${SHIPITDIR}/workers.log`
-(Contract § Ownership). Append right after the spawn returns, before anything else: a worker the
-file doesn't name can't be reached after a restart.
-
-```bash
-printf '%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ) open <worker name> <resume key> $GARDEN_SESSION_ID" >> "${SHIPITDIR}/workers.log"
-```
-
-Append the same line with `closed` or `uncertain` when the worker is stopped or ends. Whether an
-open worker is working, idle, or waiting on an escalation comes from its last report and its native
-status, so the file doesn't record it.
+The orchestrator keeps a **live-worker ledger** for each pipeline in its own context (Contract
+§ Ownership). After a compaction or a restart, rebuild it from the workers you can reach (SKILL.md
+§ Resume).
 
 - **Counter per role, incremented on every spawn, decoupled from the round tag.** Reviewers get one
   per spawn — per internal round and per digest, interleaved, always the next integer; the round
@@ -107,8 +98,8 @@ of one role alive at once, both believing they hold the pen.
 
 For an idle notification with no report, check the completion result and reconcile artifacts first
 (§ Active progress). If that leaves ownership or the result unresolved, page the user. A fresh spawn
-is right only when no live worker of that role is left — the previous one was stopped, ended, or
-didn't answer after a restart (SKILL.md § Resume) — and its commands are confirmed stopped.
+is right only when no live worker of that role is left — the previous one was stopped or ended
+and its commands are confirmed stopped, or it can't be reached on resume.
 
 ### Waking the implementer
 
@@ -193,13 +184,12 @@ every worker still in this pipeline's ledger. Never stop a worker that is waitin
 decision you still intend to send.
 
 A worker is **confirmed stopped** when the stop operation succeeded and its status shows it ended,
-or when that operation said the agent is not running. For a worker that hasn't answered since a
-restart, not recognising its handle also counts, because the process that ran it has ended. Any
-other result — an error, a timeout, not recognising any other handle — means termination is
-**uncertain**. Record it in the ledger as uncertain; at finish, an uncertain worker keeps the
-worktree and branch in place, since a worker that may still be running would be writing into a
-directory that no longer exists. A stop message alone is not confirmation, and do not resume or wake
-a retired handle after a successor owns the work.
+or when that operation said the agent is not running. Any other result — an error, a timeout, a
+handle the ledger says is live but the harness does not know — means termination is **uncertain**.
+Record it in the ledger as uncertain; at finish, an uncertain worker keeps the worktree and branch
+in place, since a worker that may still be running would be writing into a directory that no longer
+exists. A stop message alone is not confirmation, and do not resume or wake a retired handle after a
+successor owns the work.
 
 Mechanics: close the handle when the native interface provides close; otherwise mark the completed
 handle retired. For an active worker use the map's stop operation and inspect the result/status
@@ -208,9 +198,8 @@ stopped. Codex workers' shell commands can outlive them, so before another write
 worktree is removed, confirm every owned shell process is stopped, including descendants or detached
 services. Track process/session handles as commands start, collect completion through the shell
 continuation tool, and stop still-running owned work through that tool or its recorded process
-identity. After a restart those handles are gone: run `lsof -d cwd | grep -F <worktree>` from
-outside the worktree instead, where each line is a process still working there. If identity or
-termination is uncertain, keep the worktree and branch and do not dispatch a replacement writer.
+identity. If identity or termination is uncertain, keep the worktree and branch and do not dispatch
+a replacement writer, except on resume.
 
 ## Permission mode
 

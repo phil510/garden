@@ -38,8 +38,8 @@ on demand, instead of reading `workflow.md` and `events/` on every hop.
    pipeline completion, or a contradictory signal.
 4. **Detail goes to the consumer, not through the orchestrator.** Per-finding dispositions live in
    the review or event file, which the _next worker_ reads. The orchestrator needs only the counts.
-5. **Disk remains the resume source.** Messages are ephemeral. A fresh worker rebuilds entirely from
-   disk, and a restarted orchestrator finds its workers there.
+5. **Disk remains the resume source.** Messages are ephemeral. A fresh orchestrator after session
+   death, or a fresh worker, rebuilds entirely from disk.
 
 **Why this doesn't violate "verify before trust."** Trusting a worker's report of _its own
 just-completed actions_ is a low-risk class — the worker knows what it did, and consequences surface
@@ -60,7 +60,7 @@ always-correct fallback. Replace the worker only once its commands have ended (`
 The review-loop worker is long-lived and **messaged back in place**, never fresh-spawned while it is
 live. It sends three kinds; SKILL.md says how the orchestrator handles each.
 
-**triggered** — it posted a re-review trigger, or is still waiting on one after a restart:
+**triggered** — it posted a re-review trigger:
 
 ```
 triggered: round <n>
