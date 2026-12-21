@@ -93,21 +93,7 @@ function throwingClient(error: Error): CliClient {
 }
 
 describe('runNew', () => {
-  let originalSessionId: string | undefined
-
-  beforeEach(() => {
-    originalSessionId = process.env.GARDEN_SESSION_ID
-  })
-
-  afterEach(() => {
-    if (originalSessionId === undefined) delete process.env.GARDEN_SESSION_ID
-    else process.env.GARDEN_SESSION_ID = originalSessionId
-  })
-
-  it('forwards GARDEN_SESSION_ID from its own pane environment as the caller', async () => {
-    process.env.GARDEN_SESSION_ID = 'caller-1'
-    const { io } = collectingIo()
-    const response: CreateSessionResponse = { id: 'abc', tmuxName: 'repo' }
+  function creating(response: CreateSessionResponse) {
     const calls: Array<[string, string | undefined]> = []
     const client: CliClient = {
       ...throwingClient(new Error('unused')),
@@ -116,30 +102,45 @@ describe('runNew', () => {
         return Promise.resolve(response)
       },
     }
+    return { client, calls }
+  }
 
-    const exitCode = await runNew(io, '/repo', false, client)
+  it('forwards the caller and warns about nothing', async () => {
+    const { io, stderr } = collectingIo()
+    const { client, calls } = creating({ id: 'abc', tmuxName: 'repo' })
+
+    const exitCode = await runNew(io, '/repo', false, client, {}, 'caller-1')
 
     expect(exitCode).toBe(0)
     expect(calls).toEqual([['/repo', 'caller-1']])
+    expect(stderr).toEqual([])
   })
 
-  it('forwards no caller when GARDEN_SESSION_ID is unset', async () => {
-    delete process.env.GARDEN_SESSION_ID
-    const { io } = collectingIo()
+  it('warns on stderr that there is no parent when there is no caller', async () => {
+    const { io, stdout, stderr } = collectingIo()
     const response: CreateSessionResponse = { id: 'abc', tmuxName: 'repo' }
-    const calls: Array<[string, string | undefined]> = []
-    const client: CliClient = {
-      ...throwingClient(new Error('unused')),
-      createSession: (cwd, callerSessionId) => {
-        calls.push([cwd, callerSessionId])
-        return Promise.resolve(response)
-      },
-    }
+    const { client, calls } = creating(response)
 
-    const exitCode = await runNew(io, '/repo', false, client)
+    const exitCode = await runNew(io, '/repo', true, client)
 
     expect(exitCode).toBe(0)
     expect(calls).toEqual([['/repo', undefined]])
+    expect(stdout).toEqual([`${JSON.stringify(response)}\n`])
+    expect(stderr).toEqual([
+      expect.stringMatching(/^garden: warning: GARDEN_SESSION_ID is not set.*abc has no parent/),
+    ])
+  })
+
+  it('warns when the server does not know the caller', async () => {
+    const { io, stdout, stderr } = collectingIo()
+    const response: CreateSessionResponse = { id: 'abc', tmuxName: 'repo', unknownCaller: true }
+    const { client } = creating(response)
+
+    const exitCode = await runNew(io, '/repo', true, client, {}, 'ghost')
+
+    expect(exitCode).toBe(0)
+    expect(stdout).toEqual([`${JSON.stringify(response)}\n`])
+    expect(stderr).toEqual([expect.stringMatching(/does not know the calling session.*abc/)])
   })
 
   it('resolves a relative dir against the CLI cwd before sending it', async () => {
@@ -172,7 +173,7 @@ describe('runNew', () => {
       createSession: () => Promise.resolve(response),
     }
 
-    const exitCode = await runNew(io, '/repo', false, client)
+    const exitCode = await runNew(io, '/repo', false, client, {}, 'caller-1')
 
     expect(exitCode).toBe(0)
     expect(stdout).toEqual(['abc\trepo\trepo-abc123\n'])
@@ -187,7 +188,7 @@ describe('runNew', () => {
       createSession: () => Promise.resolve(response),
     }
 
-    const exitCode = await runNew(io, '/repo', true, client)
+    const exitCode = await runNew(io, '/repo', true, client, {}, 'caller-1')
 
     expect(exitCode).toBe(0)
     expect(stdout).toEqual([`${JSON.stringify(response)}\n`])
@@ -388,6 +389,17 @@ describe('runKill', () => {
 
     expect(exitCode).toBe(0)
     expect(stdout).toEqual([`${JSON.stringify(response)}\n`])
+  })
+
+  it('reports a refusal on stderr with exit 1', async () => {
+    const { io, stdout, stderr } = collectingIo()
+    const client = throwingClient(new CliHttpError('not a child', { status: 403 }))
+
+    const exitCode = await runKill(io, 'abc', false, client, 'caller-1')
+
+    expect(exitCode).toBe(1)
+    expect(stdout).toEqual([])
+    expect(stderr).toEqual(['garden: not a child\n'])
   })
 })
 

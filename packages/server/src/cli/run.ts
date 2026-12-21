@@ -61,7 +61,7 @@ export function isCliCommand(command: string | undefined): command is CliCommand
 
 export function usageLines(): string {
   return (
-    'usage: garden [--claude | --codex] [new <dir> | ls | kill <id-or-name> | resume <id-or-name> | send <id-or-name> <message> | adopt <id-or-name> | ' +
+    'usage: garden [--claude | --codex] [new <dir> | ls | kill <id-or-name> [--force] | resume <id-or-name> | send <id-or-name> <message> | adopt <id-or-name> | ' +
     'watch <pr> | unwatch <pr> | unwatch --all | watches | alert <text> | alert clear | digest <id> | ' +
     'reviews list | reviews start <owner/name#N> | reviews claim <owner/name#N> | reviews dismiss <owner/name#N> | events --follow [--forward-to-session] | ' +
     'stop [--all] | uninstall]\n' +
@@ -259,6 +259,7 @@ export async function runCli(
       json: { type: 'boolean', default: false },
       yes: { type: 'boolean', default: false },
       all: { type: 'boolean', default: false },
+      force: { type: 'boolean', default: false },
       'since-days': { type: 'string' },
       'max-recap-chars': { type: 'string' },
       live: { type: 'boolean', default: false },
@@ -279,13 +280,15 @@ export async function runCli(
   if (!parsedArgs.ok) return usage(io, parsedArgs.message)
   const { values, positionals } = parsedArgs.result
   const json = values.json === true
+  // Empty counts as unset.
+  const caller = env.GARDEN_SESSION_ID || undefined
 
   switch (command) {
     case 'new': {
       if (positionals[0] === undefined) return usage(io, 'garden new <dir>')
       const spawn = parseSpawnOptions(values)
       return spawn.ok
-        ? runNew(io, positionals[0], json, client, spawn.options)
+        ? runNew(io, positionals[0], json, client, spawn.options, caller)
         : usage(io, `garden new <dir> ${SPAWN_FLAGS_USAGE}`)
     }
     case 'ls': {
@@ -316,8 +319,8 @@ export async function runCli(
     }
     case 'kill':
       return positionals[0] === undefined
-        ? usage(io, 'garden kill <id-or-name>')
-        : runKill(io, positionals[0], json, client)
+        ? usage(io, 'garden kill <id-or-name> [--force]')
+        : runKill(io, positionals[0], json, client, values.force ? undefined : caller)
     case 'resume': {
       if (positionals[0] === undefined) return usage(io, 'garden resume <id-or-name>')
       const spawn = parseSpawnOptions(values)

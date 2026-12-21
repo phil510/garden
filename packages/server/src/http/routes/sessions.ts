@@ -2,6 +2,7 @@ import type {
   CreateSessionRequest,
   CreateSessionResponse,
   ErrorResponse,
+  KillSessionRequest,
   OkResponse,
   ResumeSessionRequest,
   SessionsFilter,
@@ -39,6 +40,14 @@ function isResumeSessionRequest(body: unknown): body is ResumeSessionRequest | u
   if (body === undefined || body === null) return true
   if (typeof body !== 'object' || Array.isArray(body)) return false
   return hasValidSpawnOptions(body as Record<string, unknown>)
+}
+
+/** A missing body is valid: the web client kills without one. */
+function isKillSessionRequest(body: unknown): body is KillSessionRequest | undefined {
+  if (body === undefined || body === null) return true
+  if (typeof body !== 'object' || Array.isArray(body)) return false
+  const { callerSessionId } = body as Record<string, unknown>
+  return callerSessionId === undefined || typeof callerSessionId === 'string'
 }
 
 function isSessionMessageBody(body: unknown): body is { message: string; source?: unknown } {
@@ -151,6 +160,7 @@ export function sessionRoutes(app: FastifyInstance, deps: SessionsDeps) {
       id: result.id,
       tmuxName: result.tmuxName,
       ...(result.sessionName === undefined ? {} : { sessionName: result.sessionName }),
+      ...(result.unknownCaller === true ? { unknownCaller: true } : {}),
     } satisfies CreateSessionResponse)
   })
 
@@ -183,7 +193,10 @@ export function sessionRoutes(app: FastifyInstance, deps: SessionsDeps) {
   })
 
   app.post<SessionTargetRoute>('/sessions/:id/kill', async (request, reply) => {
-    await killSession(deps, { id: sessionTarget(request) })
+    const body: unknown = request.body
+    if (!isKillSessionRequest(body))
+      return reply.code(400).send({ error: 'invalid kill-session request' } satisfies ErrorResponse)
+    await killSession(deps, { ...body, id: sessionTarget(request) })
     return reply.send({ ok: true } satisfies OkResponse)
   })
 }
