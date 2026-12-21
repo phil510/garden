@@ -72,10 +72,13 @@ adopting it into the run. Brief the peer like a fresh spawn and use that UUID fo
 **Decide where new work goes when you assign it.** Reuse a session when the next task shares its
 files and decisions and its current work has reached a stopping point; it
 already holds the context a fresh peer would have to rebuild. Start a fresh one when the task needs
-its own plan, or when it would leave the session running two pipelines at once, because two
-pipelines in one session collide. A peer whose PR is ready but waiting on the user's merge decision is still mid-pipeline, so the
-next task waits or goes elsewhere. Serial reuse is fine; this
-is not one peer per PR. Reusing a peer means updating the task line that opens its member file.
+its own plan. Serial reuse is fine; this is not one peer per PR. A second small PR in a session is
+fine too, even while the first waits on the user's merge decision: that wait counts as a stopping
+point, though the PR still counts as open. Don't give a session a third open PR, because concurrent PR
+pipelines in one context collide and lose track: unrelated work goes to a fresh session, and a
+session that owns a larger workstream becomes a sub-orchestrator that spawns its own children, so say
+that in its brief. This governs new assignments; don't restructure sessions already running. Reusing a
+peer means updating the task line that opens its member file.
 
 **Ask for a report in the brief.** Tell the peer to message `<your session name>` when it
 finishes, and immediately if blocked, with a pointer to the result, its state, and what it needs
@@ -114,9 +117,12 @@ the peer starts is what keeps an `ask`-style gate from stalling later. So is say
 decisions a relayed answer can close:
 
 - **A relayed answer is enough** for decisions about the work itself — scope, design choices,
-  answers to a question the peer is blocked on.
+  answers to a question the peer is blocked on, and approval to create a ticket or issue: given in
+  your conversation and relayed with the user's words quoted, it closes a `create-issue: ask-human`
+  gate.
 - **The user directly**, in the peer's pane or as a public record the peer can check, for merge,
-  anything irreversible or outside the peer's repo (an edit to unversioned files, say), and
+  anything irreversible or outside the peer's repo (an edit to unversioned files, say) other than
+  creating a ticket or issue, and
   permission grants (see "Status does not mean what it looks like"). Here a relay only sequences
   the decision; it doesn't authorize it, and a peer that refuses one is the anti-laundering
   boundary working, not a bug to route around.
@@ -131,7 +137,9 @@ Relaying the human's answer back down stays fine. In a swarm paced in waves, a l
 question takes neither path until its wave opens ("Pace a large swarm in waves").
 
 **Merge and create-issue are two separate autonomy switches**, each `auto` or `ask-human`, not one
-combined setting — they differ in timing and in reversibility. Never dispatch a peer with either
+combined setting — they differ in timing and in reversibility. A ticket is cheap to close or edit, so
+asking again for one the user already approved only costs them attention; a merge is not, which is why
+a relayed approval closes the first gate and not the second. Never dispatch a peer with either
 switch more autonomous than your own: an orchestrator under a human gate that dispatches a peer
 able to merge on its own hasn't delegated that decision, it has deleted it, and nothing in the
 system reports that it's gone. Merging a peer's PR yourself, under your own policy, and then
@@ -141,7 +149,8 @@ can confirm instead. Cleanup (worktree, branch) stays with whichever session is 
 the PR; you inherit it only if that peer died while holding.
 
 **A sub-orchestrator earns its place only with several children** — one PR goes to a plain session,
-since a single child adds a relay hop and a context with nothing to coordinate. **A peer you own
+since a single child adds a relay hop and a context with nothing to coordinate. So do two small ones;
+a larger workstream is what earns children. **A peer you own
 that runs its own sessions is part of your swarm**, so the rules in "Pace a large
 swarm in waves" go into the brief it gives its own peers. Telling it what's happening in the run
 informs the sub-swarm without governing it: its sessions put asks in front of the human at
@@ -217,11 +226,10 @@ UUID for run members because a Claude name can change or be reused.
 For native messaging, resolve the peer's current address through `message-session` every time.
 A remembered address can belong to a different process after resume or rename.
 
-`GARDEN_SESSION_ID` is garden's own identifier, not Claude Code's: the registry session id
-`message-session`'s `resolve_session.sh` reads from `~/.claude/sessions/<pid>.json` is a separate
-value. An in-pane `/clear` is believed (but unverified) to mint Claude Code a new registry session
-id without changing garden's `GARDEN_SESSION_ID` — identify a session by the garden id, which
-survives that.
+`GARDEN_SESSION_ID` is garden's own identifier; the registry session id `message-session`'s
+`resolve_session.sh` reads from `~/.claude/sessions/<pid>.json` is Claude Code's. garden creates both
+from one UUID, so they start equal, but an in-pane `/clear` gives Claude Code a new registry session
+id while `GARDEN_SESSION_ID` stays — identify a session by the garden id, which survives that.
 
 When you report to your user, use the Claude Code name — that's what renders in the web console's
 pane header, not the garden/tmux name. The web console never shows the id itself; for that, use
