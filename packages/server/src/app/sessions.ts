@@ -3,7 +3,7 @@ import type { EffortLevel, SendSessionMessageRequest, SessionState } from '@gard
 import type { PermissionMode } from '../config.js'
 import { withoutAlert } from '../domain/alerts.js'
 import { deriveTmuxName } from '../domain/tmuxName.js'
-import { SessionNotFoundError, SessionMessagingError } from './errors.js'
+import { NotCallersChildError, SessionNotFoundError, SessionMessagingError } from './errors.js'
 import type { HarnessPort, TmuxPaneFact, TmuxPort } from './ports.js'
 import type { Projection } from './projection.js'
 import { resolveSessionTarget } from './sessionTargets.js'
@@ -25,8 +25,7 @@ export interface CreateSessionResult {
   readonly tmuxName: string
   readonly sessionName?: string
   /** Set when `callerSessionId` was forwarded but doesn't name a session garden knows
-   *  about. Never sent on the wire — `http/routes/sessions.ts` turns it into a stderr
-   *  warning instead. */
+   *  about. */
   readonly unknownCaller?: boolean
 }
 
@@ -43,6 +42,8 @@ export interface ResumeSessionResult {
 
 export interface KillSessionRequest {
   readonly id: string
+  /** The session asking. Absent for a person at a shell or the web console, who may kill anything. */
+  readonly callerSessionId?: string
 }
 
 export interface SessionsDeps {
@@ -227,6 +228,10 @@ export async function killSession(deps: SessionsDeps, request: KillSessionReques
   const { tmux, projection } = deps
   const session = resolveSessionTarget(projection.sessions(), request.id)
   const { id } = session
+  if (request.callerSessionId !== undefined && session.parent !== request.callerSessionId)
+    throw new NotCallersChildError(
+      `session ${id} is not a child of the calling session; ask the user before repeating with --force`,
+    )
   if (session.tmuxName !== null) await tmux.killSession(session.tmuxName)
   projection.dispatch({ type: 'session-unregistered', id })
   // Re-read: the dying agent may have raised an alert while the tmux kill was in flight.

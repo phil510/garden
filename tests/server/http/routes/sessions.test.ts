@@ -490,7 +490,7 @@ describe('POST /sessions', () => {
     expect(body.id).not.toBe('')
   })
 
-  it('warns and strips unknownCaller from the wire response when callerSessionId does not resolve', async () => {
+  it('warns and reports unknownCaller when callerSessionId does not resolve', async () => {
     const { logger, warnings } = spyLogger()
     const app = buildApp(
       {
@@ -512,7 +512,7 @@ describe('POST /sessions', () => {
     })
 
     expect(response.statusCode).toBe(200)
-    expect(Object.keys(response.json<object>())).toEqual(['id', 'tmuxName'])
+    expect(response.json()).toMatchObject({ unknownCaller: true })
     expect(warnings).toHaveLength(1)
     expect(warnings[0]).toMatch(/unknown caller/)
   })
@@ -751,6 +751,23 @@ describe('POST /sessions/:id/kill', () => {
 
     expect(response.statusCode).toBe(200)
     expect(response.json()).toEqual({ ok: true })
+  })
+
+  it.each([
+    ['a caller that is not the parent', { callerSessionId: 'other' }, 403],
+    ['a non-string caller', { callerSessionId: 1 }, 400],
+    ['an array body', [], 400],
+  ])('answers %s with an error and kills nothing', async (_, payload, status) => {
+    const app = buildApp({
+      tmux: fakeTmux(),
+      projection: fakeProjection([aSession({ id: 'sid-1', tmuxName: 'garden' })]),
+      serverPort: 4310,
+      harness: fakeClaudeHarness(settingsPath, () => ['claude']),
+    })
+
+    const response = await app.inject({ method: 'POST', url: '/sessions/sid-1/kill', payload })
+
+    expect(response.statusCode).toBe(status)
   })
 
   it('logs a failed kill through the given logger', async () => {
