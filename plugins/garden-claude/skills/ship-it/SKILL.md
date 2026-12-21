@@ -366,13 +366,13 @@ abort** — worktree, branch, commits and PR stay for the user, per the no-auto-
 A stage worker's `ESCALATING` → `references/escalate-resume.md`. Auto-resolve within `autonomy.md`'s
 ladder and §5 if you can, logging a `decisions.md` line; otherwise page the user. Either way, disk
 first: append the event's `## Resolution` block and the `> RESOLVED` annotation, then `SendMessage`
-the escalator by its live name. Fresh-spawn under the next name only when it is gone — it
-`teammate-terminated` with no result, or didn't answer after a restart (§ Resume). `review_cap` gets
-no replacement reviewer: a fix round sends the round file to the implementer, an accept means you
-tick `Internal review` and write the accepted findings to `decisions.md`. `external_round_cap` is
-yours from start to finish: page the user, then carry out the answer (`event-routing.md`
-§ Dispositions, Round cap). A worker silent after the decision is not gone — page the user rather than
-spawn a second writer beside it.
+the escalator by its name, or its resume key after a restart. Fresh-spawn under the next name only
+when it is gone — it `teammate-terminated` with no result, or didn't answer after a restart
+(§ Resume). `review_cap` gets no replacement reviewer: a fix round sends the round file to the
+implementer, an accept means you tick `Internal review` and write the accepted findings to
+`decisions.md`. `external_round_cap` is yours from start to finish: page the user, then carry out
+the answer (`event-routing.md` § Dispositions, Round cap). A worker silent after the decision is not
+gone — page the user rather than spawn a second writer beside it.
 
 **Mid-pipeline scope changes and user concerns** — edit the brief in place and annotate, only
 between worker invocations: `brief.md` § Brief editing mid-pipeline, § Mid-pipeline user concerns. A
@@ -400,14 +400,17 @@ replacement would have to rebuild. Unless `status` is already `completed` or `ab
 1. **Rule out another owner.** If the last line names a session other than yours and
    `garden ls --json` shows it `live`, its orchestrator may still be running this pipeline. Tell the
    user and stop.
-2. **Message each `open` worker** by its resume key: `SendMessage` to the agent ID; a name given
-   before a compaction may no longer resolve after a restart. Start a five-minute background timer,
-   so that silence wakes you too; `ListAgents` gives the native status. Say that the session
-   restarted, and that it should re-read `${WORKFLOW}`, then finish and report its last assignment
-   if that is unfinished, repeat its last report if it is waiting on an answer, and otherwise change
-   nothing and reply `nothing outstanding`. Never message a `closed` or `uncertain` one: a message
-   can restart it beside its successor.
-3. **Replace only a worker that doesn't answer**: the message is refused, its turn ends without a
+2. **Check that the PR, if there is one, is still open**: `gh pr view <url> --json state`. `MERGED` →
+   § Finish and `CLOSED` → § Abort, messaging nobody: a woken implementer would push to a finished
+   branch.
+3. **Message each `open` worker** by its resume key: `SendMessage` to the agent ID, now and for the
+   rest of the run; a name given before a compaction may no longer resolve after a restart. Start a
+   five-minute background timer, so that silence wakes you too; `ListAgents` gives the native
+   status. Say that the session restarted, and that it should re-read `${WORKFLOW}`, then finish and
+   report its last assignment if that is unfinished, repeat its last report if it is waiting on an
+   answer or a re-review, and otherwise change nothing and reply `nothing outstanding`. Never
+   message a `closed` or `uncertain` one: a message can restart it beside its successor.
+4. **Replace only a worker that doesn't answer**: the message is refused, its turn ends without a
    report, or its native status shows it isn't running five minutes later. One that is running is
    answering, however long it takes. Before the replacement starts, rule the old worker out as a
    writer: stop it, and confirm that no process it started is still working in the worktree
@@ -415,8 +418,8 @@ replacement would have to rebuild. Unless `status` is already `completed` or `ab
    nothing and page the user. Rule out an `uncertain` worker the same way.
 
 With no `workers.log` (an older plugin copy started the run) there is nobody to message and no
-session to check. Unless this is the session that ran it, have the user confirm that one has ended;
-check for processes still working in the worktree, then replace from disk.
+session to check. Unless this is the session that ran it, have the user confirm that one has ended.
+Then take step 2, check for processes still working in the worktree, and replace from disk.
 
 Once each worker has reported or been ruled out, route the reports, then close each remaining
 `open_escalations[]` entry as in § Escalations. If the escalator is gone, that is the fresh-spawn
@@ -435,8 +438,8 @@ its stages differently:
 | `Internal review`                          | A reviewer. If the highest-numbered `review-round-N.md` has `fix` findings and no `## Fix round` section (`## Developer round` from an older plugin copy), the implementer goes first on that file: reviewing unfixed code wastes a round. If a `review_cap` resolution accepted that round, carry out the accept instead.                                                             |
 | `Finish`, PR `MERGED` / `CLOSED`           | § Finish / § Abort — both safe to repeat.                                                                                                                                                                                                                                                                                                                                              |
 | `Finish`, otherwise — first                | Re-run `garden watch` as in step 4 unless the `opted out` note exists (it's idempotent; a new session has no watch), adding `--ignore-check <name>` for each `PR watch ignores check` note in `workflow.md` not followed by a matching `unignores` note. Record any limitation in the last clean round's `## Summary` that `decisions.md` lacks — the old session may have died first. |
-| then `review_loop.outcome` `pending`       | Spawn the review-loop worker as in step 4.                                                                                                                                                                                                                                                                                                                                             |
-| `running`                                  | The review-loop worker carries on; a replacement rebuilds from its state file and the loop skill's own files. For a replacement with `phase` `awaiting-rereview`, also start a backstop for the saved `bot` and `trigger_ts`.                                                                                                                                                          |
+| then `review_loop.outcome` `pending`       | Start the review loop as in step 4, unless its worker answered.                                                                                                                                                                                                                                                                                                                        |
+| `running`                                  | The review-loop worker carries on; a replacement rebuilds from its state file and the loop skill's own files. Either one, if still waiting on a re-review, sends `triggered` again, which starts a new backstop as in step 4.                                                                                                                                                          |
 | `skipped`, `passed` or `blocked`, PR draft | Append the outcome NOTE if missing (the external reviewer reads it as the loop's boundary), then step 5 — or, on `blocked`, the user page.                                                                                                                                                                                                                                             |
 | any outcome, PR ready                      | Finish the event work left behind: an `events[]` entry of kind `activity` with `classified: false` → external reviewer with it as `${EVENT_FILE}`; `fix_findings > 0` with no fix round → the implementer, subject to the round cap. Then one external reviewer with `${DIGEST}` `none` — activity while nobody watched reached no digest — and a checks wait.                         |
 

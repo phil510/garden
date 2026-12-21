@@ -39,9 +39,10 @@ just as well when that worker is gone.
    reports an escalation event without it as still open, so skipping it leaves the pipeline
    permanently escalated.
 
-6. `SendMessage` the escalating worker by its existing name: the decision, a pointer to the event
-   file, and "re-read the brief" if the resolution edited it. Reusing the name is safe because
-   nothing else was dispatched during the pause, so the escalator is still the only writer.
+6. `SendMessage` the escalating worker by its existing name, or its resume key after a restart: the
+   decision, a pointer to the event file, and "re-read the brief" if the resolution edited it.
+   Messaging it is safe because nothing else was dispatched during the pause, so the escalator is
+   still the only writer.
 7. The worker reads the `## Resolution` block (disk is authoritative; the message is the wake-up),
    applies the decision, completes the stage, and sends its normal report.
 8. The orchestrator routes off that report and advances.

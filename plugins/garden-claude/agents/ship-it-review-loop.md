@@ -116,10 +116,12 @@ Contract section of `${SKILLDIR}/SKILL.md` § Review-loop outcome — `bot`, `tr
 
 Read this file on your first turn and on every wake, and resume from `phase`. In
 `awaiting-rereview`, run the skill's status check once with the saved `trigger_ts` — the review may
-have landed while nobody was listening — and go idle if it hasn't; the orchestrator restarts the
-backstop from this file. A missing file means the loop never started — load the skill, run its
-setup, pick the bot, post the first trigger. Worst case a restart redoes one round; the ledger
-keeps it from re-litigating declines.
+have landed while nobody was listening — and go idle if it hasn't. After a restart (you are a fresh
+spawn, or the message says the session restarted), first send `triggered` again for that same
+trigger: the old backstop may have ended with the session, and your report is what starts a new one.
+A missing file means the loop never started — load the skill, run its setup, pick the bot, post the
+first trigger. Worst case a restart redoes one round; the ledger keeps it from re-litigating
+declines.
 
 The ledger stays where the skill puts it, under `${WORKTREE}`. Don't relocate it.
 

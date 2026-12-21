@@ -60,7 +60,7 @@ always-correct fallback. Replace the worker only once its commands have ended (`
 The review-loop worker is long-lived and **messaged back in place**, never fresh-spawned while it is
 live. It sends three kinds; SKILL.md says how the orchestrator handles each.
 
-**triggered** — it posted a re-review trigger:
+**triggered** — it posted a re-review trigger, or is still waiting on one after a restart:
 
 ```
 triggered: round <n>

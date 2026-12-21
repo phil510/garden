@@ -36,9 +36,9 @@ a personal agent of the same name instead.
   security-relevant paths, or for an implementer whose brief leaves real design to do. The
   implementer keeps the model it was spawned with for every fix round, so decide at the start. The
   `model` param takes precedence over the frontmatter.
-- **`name`** addresses the worker for `SendMessage` and `TaskStop`. This is the orchestrator
-  naming _its_ teammates; workers fan out to anonymous `Explore` and review subagents, which need
-  no name.
+- **`name`** addresses the worker for `SendMessage` and `TaskStop`. After a restart use its resume
+  key instead, since the name may no longer resolve. This is the orchestrator naming _its_
+  teammates; workers fan out to anonymous `Explore` and review subagents, which need no name.
 
 ## Naming and the live-worker ledger
 
@@ -154,22 +154,22 @@ state is the loop skill's own files under `${WORKTREE}`, `review-loop-state.json
 
 ## Stopping a worker
 
-**`TaskStop <name>` is the stop.** It ends a named background agent or teammate by name. A
-`shutdown_request` message is at most a courtesy before it — its handshake doesn't reliably
-complete, so it never counts as having stopped anything.
+**`TaskStop <name>` is the stop.** It ends a named background agent or teammate; after a restart,
+pass the resume key instead of the name. A `shutdown_request` message is at most a courtesy before
+it — its handshake doesn't reliably complete, so it never counts as having stopped anything.
 
 Stop a reviewer when it has reported done, the review loop when it reports `done`, any worker you
 are replacing, and at finish for every worker still in this pipeline's ledger. Never stop a worker
 that is waiting on an escalation decision you still intend to send.
 
 A worker is **confirmed stopped** when `TaskStop` succeeded, or when it reported that the agent is
-not running. After a restart, an ID it doesn't recognise also counts, because the process that ran
-the worker has ended. A command the worker started can outlive it, so before a replacement starts
-also check that no process is still working in the worktree. Any other result — an error, a timeout,
-an unrecognised name for a worker the ledger says is live — means termination is **uncertain**.
-Record it in the ledger as uncertain; at finish, an uncertain worker keeps the worktree and branch
-in place, since a worker that may still be running would be writing into a directory that no longer
-exists.
+not running. For a worker that hasn't answered since a restart, not recognising it also counts,
+because the process that ran it has ended. A command the worker started can outlive it, so before a
+replacement starts or the worktree is removed, also check that no process is still working there.
+Any other result — an error, a timeout, not recognising any other worker — means termination is
+**uncertain**. Record it in the ledger as uncertain; at finish, an uncertain worker keeps the
+worktree and branch in place, since a worker that may still be running would be writing into a
+directory that no longer exists.
 
 ## Permission mode
 

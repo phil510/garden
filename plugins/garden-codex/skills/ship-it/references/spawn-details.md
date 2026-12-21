@@ -195,9 +195,9 @@ every worker still in this pipeline's ledger. Never stop a worker that is waitin
 decision you still intend to send.
 
 A worker is **confirmed stopped** when the stop operation succeeded and its status shows it ended,
-or when it reported that the agent is not running. After a restart, a handle the harness doesn't
-know also counts, because the process that ran the worker has ended. Any other result — an error, a
-timeout, a handle the ledger says is live but the harness does not know — means termination is
+or when it reported that the agent is not running. For a worker that hasn't answered since a
+restart, not recognising its handle also counts, because the process that ran it has ended. Any
+other result — an error, a timeout, not recognising any other handle — means termination is
 **uncertain**. Record it in the ledger as uncertain; at finish, an uncertain worker keeps the
 worktree and branch in place, since a worker that may still be running would be writing into a
 directory that no longer exists. A stop message alone is not confirmation, and do not resume or wake
