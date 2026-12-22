@@ -21,6 +21,7 @@ export interface PrFact {
   /** null while GitHub is still computing it. */
   readonly mergeable: boolean | null
   readonly headSha: string
+  readonly draft: boolean
 }
 
 export interface ReviewFact {
@@ -85,6 +86,7 @@ export function parsePr(body: unknown): PrFact | null {
     merged: body['merged'] === true || time(body['merged_at']) !== null,
     mergeable: typeof mergeable === 'boolean' ? mergeable : null,
     headSha,
+    draft: body['draft'] === true,
   }
 }
 

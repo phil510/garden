@@ -211,6 +211,24 @@ describe('readCursor', () => {
     expect(readCursor(JSON.parse(JSON.stringify(cursor)))).toEqual(cursor)
   })
 
+  it('keeps a cursor persisted before check rounds, and reads its PR afresh to learn the draft state', () => {
+    const cursor = emptyCursor()
+    const persisted = JSON.parse(
+      JSON.stringify({
+        ...cursor,
+        pr: { ...cursor.pr, etag: 'W/"1"', headSha: 'a', draft: undefined },
+        checkRound: undefined,
+        written: { ...cursor.written, comments: 2, checksOutcome: undefined },
+      }),
+    ) as unknown
+
+    expect(readCursor(persisted)).toEqual({
+      ...cursor,
+      pr: { ...cursor.pr, headSha: 'a' },
+      written: { ...cursor.written, comments: 2 },
+    })
+  })
+
   describe('a cursor persisted before items were recorded', () => {
     const legacy = (written: Record<string, unknown>) => {
       const empty: Record<string, unknown> = { ...emptyCursor().written }

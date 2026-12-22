@@ -157,6 +157,7 @@ packages/server/src/
     watches.ts     watch rules: kind normalisation, upsert/remove, 7-day digest pruning, summaries
     pipes.ts       ack a digest, end watches with no pipe for 7 days, prune stale pipe times
     github.ts      REST JSON -> PR facts, and the gh port's read and write result types
+    checksFinished.ts  when a head's checks count as finished or overdue, and whether that was reported
     pollCursor.ts  the poller's cursor (ids, ETags, counts; no PR content) and the diffs over it
     digest.ts      fold observed activity into a watch: kinds, quiet window, digest line and detail
     paths.ts       filesystem scoping
@@ -481,6 +482,13 @@ Each minted digest also leaves a `DigestDetail` in the overlay's `digests` archi
 items behind the line, built from the same tally that counts them, so the two cannot diverge. Only
 `updateWatches` writes it (retention is 7 days from mint, newest 20 per watch), and
 `GET /digests/:id` reads it, which is what `garden digest <id>` calls. It survives the ack.
+
+The opt-in `checks:finished` kind reports a state, not a change: every check on the head is done, or
+they are overdue. `domain/checksFinished.ts` owns when. What a report depends on (when the wait
+began, what was last reported, whether the PR was a draft) is in the watch's persisted cursor, so a
+restart neither repeats one nor loses a timeout. It skips the quiet window, since nothing more is
+coming. Its check reads send no ETag: a 304 has no body, and keeping every check in the store to
+work around that would cost more than the two extra calls per poll.
 
 ## 5. Client
 

@@ -18,7 +18,13 @@ describe('fact parsers', () => {
       head: { sha: 'abc' },
     })
 
-    expect(pr).toEqual({ open: true, merged: false, mergeable: null, headSha: 'abc' })
+    expect(pr).toEqual({
+      open: true,
+      merged: false,
+      mergeable: null,
+      headSha: 'abc',
+      draft: false,
+    })
   })
 
   it('treats a closed PR with merged_at as merged', () => {

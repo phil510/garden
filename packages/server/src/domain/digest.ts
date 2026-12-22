@@ -1,5 +1,6 @@
 import type { DigestDetail, DigestItems, WatchKind, WatchStatus } from '@garden/shared'
 import { emptyCursor, emptyItems, emptyTally, isEmptyTally, readCursor } from './pollCursor.js'
+import { advanceCheckRound, formatChecksOutcome } from './checksFinished.js'
 import type { Activity, Cursor, Observation, Tally, Tracking } from './pollCursor.js'
 import type { Watch } from './watches.js'
 
@@ -29,6 +30,7 @@ const addTallies = (a: Tally, b: Tally): Tally => ({
   checksFailed: union(a.checksFailed, b.checksFailed),
   checksPassed: union(a.checksPassed, b.checksPassed),
   conflict: a.conflict || b.conflict,
+  checksOutcome: b.checksOutcome ?? a.checksOutcome,
   lastActivityAt: Math.max(a.lastActivityAt, b.lastActivityAt),
   items: addItems(a.items, b.items),
 })
@@ -147,6 +149,7 @@ export function formatDigestLine(
   if (tally.comments > 0) parts.push(plural(tally.comments, 'comment'))
   if (tally.checksFailed.length > 0) parts.push(`checks failed: ${tally.checksFailed.join(', ')}`)
   if (tally.checksPassed.length > 0) parts.push(`checks passed: ${tally.checksPassed.join(', ')}`)
+  if (tally.checksOutcome !== null) parts.push(formatChecksOutcome(tally.checksOutcome))
   if (tally.conflict) parts.push('merge conflict')
   if (closed !== null) parts.push(closed.merged ? 'merged' : 'closed')
   return `#${String(pr)} ${repo}: [digest ${id}] ${parts.join(', ')}`
@@ -156,6 +159,7 @@ function digestDetail(
   watch: Watch,
   minted: { readonly id: string; readonly line: string; readonly replaces: string | null },
   items: DigestItems,
+  checksOutcome: Tally['checksOutcome'],
   pr: Tracking['pr'],
   closed: { readonly merged: boolean } | null,
   now: number,
@@ -169,6 +173,7 @@ function digestDetail(
     replaces: minted.replaces,
     atMint: { headSha: pr.headSha, mergeable: pr.mergeable },
     closed: closed === null ? null : { merged: closed.merged },
+    ...(checksOutcome === null ? {} : { checksOutcome }),
     items,
   }
 }
@@ -182,8 +187,9 @@ function digestDetail(
  * or expired) no longer has anything to fold into, so the next digest counts only what came
  * after. Every change to the line mints a new id and a fresh `createdAt`;
  * the poller never clears a digest. A PR that is no longer open ends the watch with its final
- * digest immediately; otherwise activity waits in `cursor.fresh` until it has been quiet for the
- * window. Returns `watch` itself when nothing changed.
+ * digest immediately, and a checks outcome goes out at once with whatever else is waiting;
+ * otherwise activity waits in `cursor.fresh` until it has been quiet for the window. Returns
+ * `watch` itself when nothing changed.
  */
 export function applyObservation(
   watch: Watch,
@@ -206,12 +212,26 @@ export function applyObservation(
       now,
     ),
   )
+  let checkRound = previous.checkRound
+  if (!watch.kinds.includes('checks:finished')) checkRound = null
+  else if (observation.currentChecks !== null) {
+    const ignored = new Set(watch.ignoredChecks)
+    const advanced = advanceCheckRound(
+      { ...previous.pr, round: checkRound },
+      observation.tracking.pr,
+      observation.currentChecks.filter((check) => !ignored.has(check.name)),
+      now,
+    )
+    checkRound = advanced.round
+    if (advanced.started) written = { ...written, checksOutcome: null }
+    fresh = { ...fresh, checksOutcome: advanced.outcome }
+  }
   let pendingDigest = pending
   let status: WatchStatus = watch.status === 'error' ? 'active' : watch.status
 
   const { closed } = observation.activity
   const quiet = !isEmptyTally(fresh) && now - fresh.lastActivityAt >= settings.quietWindowMs
-  if (closed !== null || quiet) {
+  if (closed !== null || quiet || fresh.checksOutcome !== null) {
     written = addTallies(written, fresh)
     fresh = emptyTally()
     const id = mintId()
@@ -227,6 +247,7 @@ export function applyObservation(
               watch,
               { id, line, replaces: pending?.id ?? null },
               written.items,
+              written.checksOutcome,
               observation.tracking.pr,
               closed,
               now,
@@ -236,7 +257,7 @@ export function applyObservation(
     if (closed !== null) status = 'closed'
   }
 
-  const cursor: Cursor = { ...observation.tracking, written, fresh }
+  const cursor: Cursor = { ...observation.tracking, written, fresh, checkRound }
   const unchanged =
     watch.cursor !== null &&
     JSON.stringify(cursor) === JSON.stringify(previous) &&
