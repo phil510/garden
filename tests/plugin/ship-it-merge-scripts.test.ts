@@ -67,16 +67,22 @@ function view(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function threads(...nodes: { resolved?: boolean; last: string | null; url: string }[]) {
+function threads(
+  ...nodes: { resolved?: boolean; last: string | null; url: string; id?: string }[]
+) {
   return {
     data: {
       viewer: { login: 'me' },
       repository: {
         pullRequest: {
           reviewThreads: {
-            nodes: nodes.map(({ resolved = false, last, url }) => ({
+            nodes: nodes.map(({ resolved = false, last, url, id = '1' }) => ({
               isResolved: resolved,
-              comments: { nodes: [{ author: last === null ? null : { login: last }, url }] },
+              comments: {
+                nodes: [
+                  { author: last === null ? null : { login: last }, url, fullDatabaseId: id },
+                ],
+              },
             })),
           },
         },
@@ -260,6 +266,24 @@ describe('ship-it merge scripts', { timeout: 30_000 }, () => {
         result: 'action',
         conditions: { threads: { status: 'action', detail: ['open', 'deleted-account'] } },
       })
+    })
+
+    it('stops counting a thread once a reviewer has classified its last comment', () => {
+      const pr = pipeline({
+        0: { threads: threads({ last: 'bot', url: 'thanks', id: '4574740810' }) },
+      })
+      const observed = (id: string) =>
+        `# Event\n\n## Observed IDs\n\n- review-comment: ${id} (author: bot)\n`
+      const classified = '\n## Summary\n\nNoise.\n\n## Reviewer classification\n\nNone.\n'
+      const held = { conditions: { threads: { status: 'action', detail: ['thanks'] } } }
+      const file = '2027-01-15T07:00:00Z-activity.md'
+
+      pr.event(file, observed('4574740810'))
+      expect(pr.eligibility()).toMatchObject(held)
+      pr.event(file, observed('457474081') + classified)
+      expect(pr.eligibility()).toMatchObject(held)
+      pr.event(file, observed('4574740810') + classified)
+      expect(pr.eligibility()).toMatchObject({ result: 'pass' })
     })
 
     it('holds on an open escalation, an unclassified event or an unrouted fix', () => {

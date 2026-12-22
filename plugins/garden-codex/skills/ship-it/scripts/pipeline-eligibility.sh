@@ -35,8 +35,10 @@ ok):
   pipeline     no open escalation, no unclassified activity event, no `fix`
                finding without a fix round (from pipeline-status.sh).
   threads      no unresolved review thread whose last comment is someone
-               else's. detail lists those comments' URLs. A declined thread
-               that ends with our reply doesn't count.
+               else's, until a reviewer classifies that comment (its id is
+               under Observed IDs in a classified event). detail lists
+               those comments' URLs. A declined thread that ends with our
+               reply doesn't count.
   checks       every check passed or was skipped. No checks at all is
                settling, unless no_ci.
 
@@ -69,7 +71,7 @@ THREADS_QUERY='query($o:String!,$r:String!,$n:Int!,$endCursor:String){
   viewer{login}
   repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100,after:$endCursor){
     pageInfo{hasNextPage endCursor}
-    nodes{isResolved comments(last:1){nodes{author{login} url}}}}}}}'
+    nodes{isResolved comments(last:1){nodes{author{login} url fullDatabaseId}}}}}}}'
 
 # Set NO_CI. Having no checks yet looks the same as having no CI, and guessing wrong either merges
 # untested code or waits forever.
@@ -90,8 +92,18 @@ read_no_ci() {
   if [ -n "$pushed" ] && [ $(($(date +%s) - pushed)) -ge 600 ]; then NO_CI='true'; fi
 }
 
+# Print a JSON array of the review-comment ids recorded in classified event files.
+handled_comments() {
+  local f
+  for f in "$SHIPITDIR"/events/*.md; do
+    if [ -f "$f" ] && grep -q '^## Reviewer classification' "$f"; then
+      awk '/^## /{ on = /^## Observed IDs/ } on && sub(/^- review-comment: */, "") { print $1 }' "$f"
+    fi
+  done | jq -cRn '[inputs]'
+}
+
 evaluate() {
-  local view pipeline threads head_after
+  local view pipeline threads handled head_after
   view=$(gh_read pr view "$PR_URL" --json \
     state,isDraft,mergeable,mergeStateStatus,reviewDecision,headRefName,headRefOid,statusCheckRollup) \
     || die "gh pr view failed for $PR_URL"
@@ -101,11 +113,13 @@ evaluate() {
     || die 'pipeline-status.sh failed'
   threads=$(gh_read api graphql --paginate -F "o=$PR_OWNER" -F "r=$PR_REPO" -F "n=$PR_NUMBER" \
     -f "query=$THREADS_QUERY") || die 'could not read the review threads'
-  threads=$(jq -cs 'if length == 0 then error("no response") else
+  handled=$(handled_comments) || die 'could not read the event files'
+  threads=$(jq -cs --argjson handled "$handled" 'if length == 0 then error("no response") else
       [ .[] | .data.viewer.login as $me
         | .data.repository.pullRequest.reviewThreads.nodes[]
         | select(.isResolved | not) | .comments.nodes[0]
-        | select(.author.login != $me) | .url ] end' <<< "$threads") \
+        | select(.author.login != $me)
+        | select((.fullDatabaseId | tostring) as $id | $handled | index($id) | not) | .url ] end' <<< "$threads") \
     || die 'could not parse the review threads'
   head_after=$(gh_read pr view "$PR_URL" --json headRefOid) || die "gh pr view failed for $PR_URL"
 
