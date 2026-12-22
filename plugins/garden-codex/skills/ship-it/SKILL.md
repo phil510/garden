@@ -295,16 +295,21 @@ tell the user if it persists.
 
 **Accepted conditions.** Some conditions never clear by themselves, such as a failure §5 defers or no
 checks on a docs-only change, so the user, or an approver the brief names, can accept them and merge
-anyway. Only their own word counts, never a worker's or a relayed message. It covers what they were
-shown at that head and nothing else: these check names and results, these threads. A new head or a
-new problem, even one more comment, voids it, because they haven't judged that. (`UNSTABLE` only
-repeats `checks`, so accepting the checks covers it.) Record it in `decisions.md` before acting on
-it, because a resume knows only what is on disk:
-`<iso> — orchestrator: <who> accepted at <head-sha>: <each condition, with its check names or comment URLs>`.
+anyway. Only their own word counts, never a worker's or a relayed message. It covers only what they
+were shown at that head, each check with its result and each thread by its last comment. They haven't
+judged anything else, so a new head or a new problem means asking again, and a check still `pending`
+is covered only if they said not to wait for it. (`UNSTABLE` only repeats `checks`, so it is accepted
+once every check listed there is.) Record it in `decisions.md` before acting on it, because a resume
+knows only what is on disk:
+`<iso> — orchestrator: <who> accepted at <head-sha>: <each check with its result, or no checks; each comment URL>`.
 
-Raise a condition with the user once per head, and again only if what it shows gets worse.
+Raise a condition with the user once per head, with everything its detail lists, and again only when
+it shows something they haven't seen.
 
-- **`action`** → act on each condition that needs it:
+Respond to each condition that is neither `ok` nor accepted, by its own `status`; `result` doesn't
+know what was accepted:
+
+- **`action`**:
   - **`pr`** → merged is § Finish and closed is § Abort. A draft goes back to wherever the pre-ready
     gate had got; if the gate had already flipped it, someone put it back, so ask the user.
   - **`merge_state`** → for a conflict, an external reviewer with `${DIGEST}` `none`, which records it
@@ -323,16 +328,17 @@ Raise a condition with the user once per head, and again only if what it shows g
 
 - **`settling`** → end your turn; don't re-run the script on a timer. What wakes you depends on the
   condition:
-  - **`checks`**, or **`head`** → the next checks outcome. It is still to come even if an earlier one
-    was lost, because the watch never reports a set before the script would accept it. In two cases
-    it may not come, so tell the user what is missing:
+  - **`checks`**, including any `pending` beside a failure, or **`head`** → the next checks outcome.
+    It is still to come even if an earlier one was lost, because the watch never reports a set
+    before the script would accept it. In two cases it may not come, so tell the user what is
+    missing:
     - `overdue` is true: the report that says so may already have come. For no checks, ask rather
       than assume the repo has no CI, since guessing wrong either merges untested code or waits
       forever.
     - The only `pending` checks are ones the watch ignores (`PR watch ignores check` notes).
-  - **`merge_state`** `BLOCKED` → once `checks` is ok, tell the user what protection is waiting on.
-    An approval arrives as a digest and leads here once its reviewer reports; ask them to tell
-    you about anything else they clear, because no digest reports it.
+  - **`merge_state`** `BLOCKED` → once `checks` is ok or accepted, tell the user what protection is
+    waiting on. An approval arrives as a digest and leads here once its reviewer reports; ask them
+    to tell you about anything else they clear, because no digest reports it.
   - **`merge_state`** `UNKNOWN`, or `UNSTABLE` while `checks` is ok → GitHub hasn't caught up. Run
     the script once more, then tell the user if it hasn't changed.
 
@@ -341,9 +347,8 @@ Eligible → act on §7 Merge policy:
 - **`ask`** → page the user (`communication.md` § #5, Merge page) with the `head` sha and what
   eligibility rested on, then wait — once per head sha, so a second trigger at the same head
   doesn't page twice. On a go-ahead, or a "merge anyway" that accepted a condition, re-run this step
-  first — the PR may have moved while you waited. If it is still eligible at the head the user
-  approved, counting what they accepted, merge without paging again; a different head or a new
-  condition is a new page.
+  first — the PR may have moved while you waited. Once it is eligible at the head the user approved,
+  merge without paging again; a different head is a new page.
 - **`auto`** → merge, except when `no_ci` is true: confirm with the user first, since nothing but
   the pipeline's own review stands behind the change. A go-ahead at an unchanged head merges.
 
