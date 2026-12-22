@@ -45,6 +45,9 @@ describe('SessionRow hover card', () => {
       target.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
     })
 
+  const mouseEvent = (type: string, clientX: number) =>
+    new MouseEvent(type, { bubbles: true, clientX })
+
   const openMenu = () =>
     act(() => {
       find('.session-row').dispatchEvent(
@@ -78,6 +81,20 @@ describe('SessionRow hover card', () => {
     movePointerTo(find('.row-title'))
     expect(card()).not.toBeNull()
     movePointerTo(outside)
+    expect(card()).toBeNull()
+  })
+
+  it.each([
+    ['onto the page', () => outside.dispatchEvent(mouseEvent('mouseover', 500))],
+    ['out of the window', () => document.documentElement.dispatchEvent(new Event('mouseleave'))],
+  ])('hides the card when the pointer goes %s before the row has re-rendered', (_, leave) => {
+    const title = find('.row-title')
+    document.elementFromPoint = (x) => (x === 10 ? title : outside)
+    act(() => {
+      title.dispatchEvent(mouseEvent('mouseover', 10))
+      title.dispatchEvent(mouseEvent('mouseout', 10))
+      leave()
+    })
     expect(card()).toBeNull()
   })
 

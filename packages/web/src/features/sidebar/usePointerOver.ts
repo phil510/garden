@@ -7,27 +7,15 @@ export function usePointerOver(element: HTMLElement | null): boolean {
   const [over, setOver] = useState(false)
   const pointRef = useRef({ x: 0, y: 0 })
 
-  // `mouseover` as well as `mousemove`: scrolling under a still pointer fires only the former.
+  // One set of listeners for both directions, attached whether or not the pointer is over, so a
+  // leave that directly follows an enter is still seen. `mouseover` as well as `mousemove`:
+  // scrolling under a still pointer fires only the former.
   useEffect(() => {
     if (element === null) return
-    function onPointer(event: MouseEvent) {
-      pointRef.current = { x: event.clientX, y: event.clientY }
-      setOver(true)
-    }
-    element.addEventListener('mouseover', onPointer)
-    element.addEventListener('mousemove', onPointer)
-    return () => {
-      element.removeEventListener('mouseover', onPointer)
-      element.removeEventListener('mousemove', onPointer)
-    }
-  }, [element])
-
-  // Listening on the document only while over keeps this to one row's listeners at a time.
-  useEffect(() => {
-    if (!over || element === null) return
     const root = document.documentElement
     function onPointer(event: MouseEvent) {
-      if (!element?.contains(event.target as Node)) setOver(false)
+      pointRef.current = { x: event.clientX, y: event.clientY }
+      setOver(element?.contains(event.target as Node) ?? false)
     }
     function onLeaveWindow() {
       setOver(false)
@@ -40,7 +28,7 @@ export function usePointerOver(element: HTMLElement | null): boolean {
       document.removeEventListener('mousemove', onPointer, true)
       root.removeEventListener('mouseleave', onLeaveWindow)
     }
-  }, [element, over])
+  }, [element])
 
   // No dependency list, because any commit can move the element. It only ever turns `over` off,
   // so it can't loop.
