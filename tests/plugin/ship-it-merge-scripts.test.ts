@@ -206,7 +206,6 @@ describe('ship-it merge scripts', { timeout: 30_000 }, () => {
         'action',
       ],
       ['a branch behind its base', { mergeStateStatus: 'BEHIND' }, 'merge_state', 'action'],
-      ['UNSTABLE with checks done', { mergeStateStatus: 'UNSTABLE' }, 'merge_state', 'action'],
       ['mergeability still computing', { mergeStateStatus: 'UNKNOWN' }, 'merge_state', 'settling'],
       ['branch protection', { mergeStateStatus: 'BLOCKED' }, 'merge_state', 'settling'],
     ])('reports %s', (_label, overrides, condition, status) => {
@@ -371,6 +370,14 @@ describe('ship-it merge scripts', { timeout: 30_000 }, () => {
         timed_out: false,
         elapsed: MINUTE,
       })
+    })
+
+    it('--wait rides out an UNSTABLE that was read just before the last check passed', () => {
+      const pr = pipeline({
+        0: { view: view({ mergeStateStatus: 'UNSTABLE' }) },
+        30: { view: view() },
+      })
+      expect(pr.eligibility('--wait')).toMatchObject({ result: 'pass', elapsed: 30 })
     })
 
     it('--wait gives up at the deadline, still naming what is settling', () => {

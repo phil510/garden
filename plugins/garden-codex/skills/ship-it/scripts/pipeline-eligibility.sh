@@ -27,9 +27,10 @@ see a worker that is mid-round, so `pass` alone doesn't clear the merge.
 Each condition has a status (ok | settling | action) and a detail (null when
 ok):
   pr           open and not draft.
-  merge_state  mergeStateStatus is CLEAN. UNKNOWN and BLOCKED are settling,
-               as is UNSTABLE while checks are pending; anything else is
-               action. CLEAN already reflects a required approval; on an
+  merge_state  mergeStateStatus is CLEAN. UNKNOWN, BLOCKED and UNSTABLE are
+               settling; anything else is action. UNSTABLE means a check
+               failed or is unfinished, and a failure is action under
+               checks. CLEAN already reflects a required approval; on an
                unprotected repo it says nothing about review or CI.
   head         the head didn't move during the reading.
   pipeline     no open escalation, no unclassified activity event, no `fix`
@@ -137,7 +138,7 @@ evaluate() {
           elif $s == "UNKNOWN" then settling("UNKNOWN: GitHub is still computing mergeability")
           elif $s == "BLOCKED" then
             settling("BLOCKED by branch protection; review decision: \($v.reviewDecision // "" | if . == "" then "none" else . end)")
-          elif $s == "UNSTABLE" and $checks.state == "pending" then settling("UNSTABLE: checks pending")
+          elif $s == "UNSTABLE" then settling("UNSTABLE: a check failed or is unfinished")
           else action("mergeStateStatus is \($s)") end),
       head: (if $v.headRefOid == $after.headRefOid then ok
         else settling("head moved to \($after.headRefOid) during the reading") end),
