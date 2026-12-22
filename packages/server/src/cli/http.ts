@@ -14,6 +14,7 @@ import type {
   PlacementRequest,
   RaiseAlertRequest,
   ResumeSessionRequest,
+  ResumeSessionResponse,
   SendSessionMessageRequest,
   ReviewQueue,
   SessionsFilter,
@@ -158,7 +159,7 @@ export function createSession(
 export function resumeSession(
   id: string,
   options: SpawnOptions = {},
-): Promise<CreateSessionResponse> {
+): Promise<ResumeSessionResponse> {
   const body: ResumeSessionRequest = definedSpawnOptions(options)
   return request(sessionActionPath(id, 'resume'), {
     method: 'POST',

@@ -54,6 +54,7 @@ export interface NewSessionRequest {
 }
 export interface RespawnRequest {
   readonly name: string
+  readonly cwd: string
   readonly command: readonly string[]
 }
 
@@ -180,6 +181,8 @@ export async function respawnPane(target: TmuxTarget, request: RespawnRequest): 
     '-k',
     '-t',
     request.name,
+    '-c',
+    request.cwd,
     '--',
     ...request.command,
   ])

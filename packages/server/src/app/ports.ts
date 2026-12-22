@@ -30,6 +30,7 @@ export interface TmuxNewSessionRequest {
 
 export interface TmuxRespawnRequest {
   readonly name: string
+  readonly cwd: string
   readonly command: readonly string[]
 }
 

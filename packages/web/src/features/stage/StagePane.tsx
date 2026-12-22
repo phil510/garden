@@ -1,8 +1,9 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
-import { killSession, resumeSession, updateUiState } from '../../api/client'
+import { killSession, updateUiState } from '../../api/client'
 import { reportCommandFailure } from '../../api/reportCommandFailure'
+import { resumeWithNotice } from '../resume/resumeWithNotice'
 import { displayStatus } from '../../components/displayStatus'
 import { StatusPill } from '../../components/StatusPill'
 import { screenshotSessionId } from '../../screenshotSession'
@@ -163,7 +164,7 @@ export function StagePane(props: IDockviewPanelProps) {
 
   function resume(event: MouseEvent) {
     event.stopPropagation()
-    resumeSession(props.api.id).catch(reportCommandFailure)
+    void resumeWithNotice(props.api.id)
   }
 
   function tryAgain(event: MouseEvent) {

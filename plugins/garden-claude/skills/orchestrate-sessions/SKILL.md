@@ -49,6 +49,12 @@ the address you send messages to — see "Two naming systems" below. The id exis
 does, so a resolve that misses right after `new` means not-yet-started: retry before concluding
 anything.
 
+Start the peer in the repo's main checkout, and have its brief say to work in its worktree by
+absolute path or `git -C <worktree>` without moving the session there (no `cd` into it, no
+`EnterWorktree`). Garden resumes a session in its last recorded directory, and a worktree is gone
+once its work merges: a session that moved into one then depends on garden still being able to find
+the main checkout.
+
 Leave `--model` and `--effort` off by default: which model and how much effort a piece of work
 deserves is the user's cost-versus-quality call, and a bare `garden new` gives the peer what a
 `claude` the user started themselves would get. Set them when the user named a model or effort for
@@ -92,10 +98,10 @@ Every peer that holds a PR watches it (`watch-pr`), so say so in the brief: a pe
 
 Include post-merge cleanup in the brief for work that runs through merge. After confirming
 the merge, the peer finishes its PR watch per `watch-pr`, removes its task worktree and local
-branch when safe, and reports `cleaned`. Tell it how: move its working directory to the main
-checkout first, then `git -C <main> worktree remove <worktree>` and delete the local branch, as its
-last shell action — removing the directory its shell sits in leaves the shell in a deleted cwd. If
-cleanup is blocked, the peer reports what remains.
+branch when safe, and reports `cleaned`. Tell it how: from the main checkout,
+`git -C <main> worktree remove <worktree>`, then delete the local branch. A peer whose shell did end
+up in the worktree moves back first, or the removal leaves it in a deleted cwd. If cleanup is
+blocked, the peer reports what remains.
 
 When a peer reports `done` or `cleaned` and its assigned work and any required cleanup are
 complete, act in that turn. Reuse the peer for its next task or close it as described in

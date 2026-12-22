@@ -126,6 +126,7 @@ describe('the tmux adapter', () => {
             { ...target, instanceEnv: instanceEnvironment(moved) },
             {
               name: 'instance',
+              cwd,
               command: command('resumed.json'),
             },
           )
@@ -193,7 +194,7 @@ describe('the tmux adapter', () => {
         (list) => list[0]?.dead === true,
       )
 
-      await respawnPane(target, { name: 'beta', command: sleeper })
+      await respawnPane(target, { name: 'beta', cwd: tmpdir(), command: sleeper })
 
       const panes = await until(
         'the respawned pane to be reported live',

@@ -351,6 +351,25 @@ describe('runResume', () => {
     expect(stdout).toEqual(['abc\trepo-2\n'])
   })
 
+  it('warns on stderr when the session came back in the main checkout', async () => {
+    const { io, stdout, stderr } = collectingIo()
+    const response = {
+      id: 'abc',
+      tmuxName: 'repo',
+      cwdFallback: { missing: '/repo/.worktrees/gone', used: '/repo' },
+    }
+    const client: CliClient = {
+      ...throwingClient(new Error('unused')),
+      resumeSession: () => Promise.resolve(response),
+    }
+
+    expect(await runResume(io, 'abc', true, client)).toBe(0)
+    expect(stdout).toEqual([`${JSON.stringify(response)}\n`])
+    expect(stderr).toEqual([
+      'garden: warning: /repo/.worktrees/gone no longer exists; resumed in the main checkout, /repo\n',
+    ])
+  })
+
   it('surfaces a not-found error on stderr', async () => {
     const { io, stderr } = collectingIo()
     const client = throwingClient(new Error('no such session: abc'))

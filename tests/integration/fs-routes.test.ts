@@ -53,7 +53,7 @@ describe('/fs routes against a real temp repo', () => {
           throw new Error('not used by this test')
         },
       },
-      git: { status, workTreePrefix, remoteUrl },
+      git: { repoRoot, isBareRepository, status, workTreePrefix, remoteUrl },
       attach: {
         attach: () => {
           throw new Error('not used by this test')

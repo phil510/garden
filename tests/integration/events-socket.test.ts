@@ -42,6 +42,7 @@ function unusedPorts() {
     },
     git: {
       repoRoot: () => Promise.reject(new Error('not used by this test')),
+      isBareRepository: () => Promise.reject(new Error('not used by this test')),
       branch: () => Promise.reject(new Error('not used by this test')),
       status: () => Promise.reject(new Error('not used by this test')),
       workTreePrefix: () => Promise.reject(new Error('not used by this test')),

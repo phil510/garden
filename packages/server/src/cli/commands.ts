@@ -5,6 +5,7 @@ import type {
   DigestResponse,
   OkResponse,
   Placement,
+  ResumeSessionResponse,
   ReviewItem,
   ReviewQueue,
   SendSessionMessageRequest,
@@ -38,7 +39,7 @@ export interface CliClient {
     callerSessionId?: string,
     options?: SpawnOptions,
   ): Promise<CreateSessionResponse>
-  resumeSession(id: string, options?: SpawnOptions): Promise<CreateSessionResponse>
+  resumeSession(id: string, options?: SpawnOptions): Promise<ResumeSessionResponse>
   killSession(id: string, callerSessionId?: string): Promise<OkResponse>
   sendSessionMessage(
     id: string,
@@ -177,19 +178,28 @@ export function runLs(
   )
 }
 
-export function runResume(
+export async function runResume(
   io: Io,
   id: string,
   json: boolean,
   client: CliClient = defaultClient,
   options: SpawnOptions = {},
 ): Promise<0 | 1> {
-  return runCommand(
+  let resumed: ResumeSessionResponse | undefined
+  const exitCode = await runCommand(
     io,
     json,
-    () => client.resumeSession(id, options),
+    async () => (resumed = await client.resumeSession(id, options)),
     (result) => `${result.id}\t${result.tmuxName}`,
   )
+  if (resumed?.cwdFallback !== undefined) {
+    const { missing, used } = resumed.cwdFallback
+    await writeAll(
+      io.stderr,
+      `garden: warning: ${missing} no longer exists; resumed in the main checkout, ${used}\n`,
+    )
+  }
+  return exitCode
 }
 
 export function runKill(
