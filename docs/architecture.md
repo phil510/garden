@@ -62,22 +62,22 @@ changing one.
 Each fact has one primary source, with three exceptions below the table. `domain/reduce.ts`
 merges them; nothing else computes a session fact.
 
-| Fact                          | Source                                                                                                             |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| id, cwd, recap, last activity | transcript; launch registration supplies id/cwd before it exists, including pending Codex aliases replayed at boot |
-| title                         | Codex native thread name when present, otherwise the transcript's title or last prompt                             |
-| tmux name                     | the id-to-name map in `state.json`, written by `dispatch` when a session is (un)registered                         |
-| liveness, exit code           | tmux pane facts (`pane_dead`, `pane_dead_status`), with Claude's `ended` hook override for liveness                |
-| `ended`                       | Claude's `SessionEnd` sets it. `SessionStart` and `session-registered` clear it                                    |
-| status, reason                | harness-neutral signals or launch registration (harness adapters hold the native event-to-status mappings)         |
-| branch                        | a live git lookup by cwd (`app/branches.ts`), re-asked each tick for live sessions                                 |
-| repo root                     | `git rev-parse --git-common-dir` on the cwd (`app/repoRoots.ts`), so worktrees fold into their main repo           |
-| Session name                  | Claude registry snapshot or Garden handle persisted in the Codex alias store                                       |
-| watches                       | the watch records in `state.json`, projected onto the session by a `watches-changed` event                         |
-| alert                         | `garden alert` or the web Dismiss, persisted in `state.json` and projected by an `alert-changed` event             |
-| pipe connected                | the registry in `app/pipes.ts` (open pipe streams), projected onto the session by a `pipe-changed` event           |
-| last pipe connection          | `pipes` in `state.json`: session id to the last time a pipe was connected, replayed at boot                        |
-| shown                         | garden's stage state in `state.json`, not a session fact at all                                                    |
+| Fact                          | Source                                                                                                                                                      |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| id, cwd, recap, last activity | transcript; launch registration supplies id/cwd before it exists, including pending Codex aliases replayed at boot                                          |
+| title                         | Codex native thread name when present, otherwise the transcript's title or last prompt                                                                      |
+| tmux name                     | the id-to-name map in `state.json`, written by `dispatch` when a session is (un)registered                                                                  |
+| liveness, exit code           | tmux pane facts (`pane_dead`, `pane_dead_status`), with Claude's `ended` hook override for liveness                                                         |
+| `ended`                       | Claude's `SessionEnd` sets it. `SessionStart` and `session-registered` clear it                                                                             |
+| status, reason                | harness-neutral signals or launch registration (harness adapters hold the native event-to-status mappings)                                                  |
+| branch                        | a live git lookup by cwd (`app/branches.ts`), re-asked each tick for live sessions                                                                          |
+| repo root                     | `git rev-parse --git-common-dir` on the cwd, or on its nearest existing parent once it is gone (`app/repoRoots.ts`), so worktrees fold into their main repo |
+| Session name                  | Claude registry snapshot or Garden handle persisted in the Codex alias store                                                                                |
+| watches                       | the watch records in `state.json`, projected onto the session by a `watches-changed` event                                                                  |
+| alert                         | `garden alert` or the web Dismiss, persisted in `state.json` and projected by an `alert-changed` event                                                      |
+| pipe connected                | the registry in `app/pipes.ts` (open pipe streams), projected onto the session by a `pipe-changed` event                                                    |
+| last pipe connection          | `pipes` in `state.json`: session id to the last time a pipe was connected, replayed at boot                                                                 |
+| shown                         | garden's stage state in `state.json`, not a session fact at all                                                                                             |
 
 The exceptions: `session-registered` clears `ended` because a process was just started under that
 id, which is how resume revives an ended session. It also supplies the cwd, as does a hook payload

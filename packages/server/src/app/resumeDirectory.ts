@@ -16,10 +16,12 @@ async function directoryExists(path: string): Promise<boolean> {
   }
 }
 
-async function nearestExistingParent(path: string): Promise<string> {
-  let parent = dirname(path)
-  while (parent !== dirname(parent) && !(await directoryExists(parent))) parent = dirname(parent)
-  return parent
+/** The path itself when it exists, or the closest directory above it that does. */
+export async function nearestExistingDirectory(path: string): Promise<string> {
+  let nearest = path
+  while (nearest !== dirname(nearest) && !(await directoryExists(nearest)))
+    nearest = dirname(nearest)
+  return nearest
 }
 
 /** False for a bare clone's directory and for a submodule's `.git/modules`, which git also gives
@@ -42,7 +44,7 @@ export async function resumeDirectory(
     throw new MissingDirectoryError('cannot resume: the session has no recorded directory')
   if (await directoryExists(cwd)) return cwd
   try {
-    const root = repoRoot ?? (await git.repoRoot(await nearestExistingParent(cwd)))
+    const root = repoRoot ?? (await git.repoRoot(await nearestExistingDirectory(cwd)))
     if (await isMainCheckout(git, root)) return root
   } catch {
     // git found no repository, which the error below reports.
