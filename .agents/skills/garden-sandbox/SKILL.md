@@ -72,11 +72,19 @@ Defaults: `--path /` (the whole app), 1600x1000, `--out screenshot`, `--wait 300
 starts its own vite dev server from this checkout on a free port and stops it (pnpm and vite
 together) when the run ends, whether it succeeds, fails or is interrupted, so a run leaves no vite
 behind. A cold vite costs about half a second, which is why nothing keeps one alive between runs.
-The run also needs a debuggable Chrome on port 9222 and launches one if none is answering. That
-Chrome is the one process a run leaves running: it is shared by every checkout, so no single run
-owns it. Quit it by hand when you want it gone. Each run opens a tab of its own in that Chrome and
-closes it on exit, so any other page open on 9222 is never what gets captured. Unknown flags and a lone `--drag` or `--drag-by` exit 1 rather than quietly
-producing an undragged screenshot.
+The run also needs a debuggable Chrome on port 9222 and launches a headless one if none is
+answering, so capturing never opens a window or takes the user's focus. That Chrome is the one
+process a run leaves running: it is shared by every checkout, so no single run owns it, and other
+sessions may be capturing through it. It has no window to close; when you do want it gone, match it
+by its profile directory, which leaves the user's own Chrome and other debug Chromes running:
+
+```bash
+pkill -f 'user-data-dir=.*garden-screenshot-chrome-profile( |$)'
+```
+
+Each run opens a tab of its own in that Chrome and closes it on exit, so any other page open on
+9222 is never what gets captured. Unknown flags and a lone `--drag` or `--drag-by` exit 1 rather than
+quietly producing an undragged screenshot.
 
 Use `--stage <session-name-or-id>` to capture a specific live terminal, or `--stage-first` to
 pick the live session with the lowest Garden ID. Both use the first slot of the current preset
