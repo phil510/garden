@@ -581,6 +581,101 @@ describe('reconcileTranscripts', () => {
     })
   })
 })
+
+/** Watches one tracked file through a layout whose reads finish only when the test says so. Each
+ *  read stamps its signature first, as the real layouts do, then waits for its entry in `reads`
+ *  to be settled. */
+function startWatchingHeldReads(home: string) {
+  const path = join(home, 'held.jsonl')
+  writeFileSync(path, 'one\n', 'utf8')
+  const record = {
+    sessionId: 'session-a',
+    cwd: ROOT,
+    title: null,
+    lastPrompt: null,
+    recap: null,
+    lastActivity: null,
+  }
+  const reads: { finish: () => void; fail: () => void }[] = []
+  const events: TranscriptChangedEvent[] = []
+  const layout = {
+    listFiles: () => Promise.resolve([path]),
+    accepts: () => true,
+    async readRecord() {
+      const { size, mtimeMs } = await stat(path)
+      await new Promise<void>((resolve, reject) => {
+        reads.push({ finish: resolve, fail: () => reject(new Error('read failed')) })
+      })
+      return { record, skipped: 0, signature: { size, mtimeMs } }
+    },
+  }
+  const watcher = createPoller(layout, silentLogger(), {
+    pollMs: POLL_MS,
+    reconcileMs: RECONCILE_MS,
+  }).watch((event) => events.push(event))
+  watcher.track(path)
+  return { path, watcher, reads, events }
+}
+
+describe('reads still in progress', () => {
+  it('dispatches one change once when the poll and the reconciliation tick both read it', async () => {
+    await withTempHome((home) =>
+      withFakeIntervals(async () => {
+        const { watcher, reads, events } = startWatchingHeldReads(home)
+        await vi.advanceTimersByTimeAsync(POLL_MS)
+        await vi.waitFor(() => expect(reads).toHaveLength(1))
+        // The poll's tick is still held, so only the reconciliation tick can start a second read.
+        await vi.advanceTimersByTimeAsync(RECONCILE_MS)
+        await vi.waitFor(() => expect(reads).toHaveLength(2))
+
+        for (const read of reads) read.finish()
+        await watcher.close()
+
+        expect(events).toHaveLength(1)
+      }),
+    )
+  })
+
+  it('picks up a write that lands during a read on a later tick', async () => {
+    await withTempHome((home) =>
+      withFakeIntervals(async () => {
+        const { path, watcher, reads, events } = startWatchingHeldReads(home)
+        await vi.advanceTimersByTimeAsync(POLL_MS)
+        await vi.waitFor(() => expect(reads).toHaveLength(1))
+        appendFileSync(path, 'two\n', 'utf8')
+        reads[0]!.finish()
+        await vi.waitFor(() => expect(events).toHaveLength(1))
+
+        await vi.advanceTimersByTimeAsync(POLL_MS)
+        await vi.waitFor(() => expect(reads).toHaveLength(2))
+        reads[1]!.finish()
+        await watcher.close()
+
+        expect(events).toHaveLength(2)
+      }),
+    )
+  })
+
+  it('retries a failed read on a later tick', async () => {
+    await withTempHome((home) =>
+      withFakeIntervals(async () => {
+        const { watcher, reads, events } = startWatchingHeldReads(home)
+        await vi.advanceTimersByTimeAsync(POLL_MS)
+        await vi.waitFor(() => expect(reads).toHaveLength(1))
+        reads[0]!.fail()
+        await settle()
+
+        await vi.advanceTimersByTimeAsync(POLL_MS)
+        await vi.waitFor(() => expect(reads).toHaveLength(2))
+        reads[1]!.finish()
+        await watcher.close()
+
+        expect(events).toHaveLength(1)
+      }),
+    )
+  })
+})
+
 describe('a harness-supplied transcript layout', () => {
   it('polls an accepted path with an arbitrary extension and uses the supplied record reader', async () => {
     await withTempHome((home) =>

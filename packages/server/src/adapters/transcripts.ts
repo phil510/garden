@@ -131,6 +131,10 @@ export function createTranscripts(
         }
         if (parsed === null || !(layout.isCurrent?.(path, parsed.record) ?? true)) return
         const { record, skipped, signature } = parsed
+        // The poll and the reconciliation scan can read the same change at once; whichever
+        // finishes first has already dispatched it.
+        const known = signatures.get(path)
+        if (known && known.size === signature.size && known.mtimeMs === signature.mtimeMs) return
         signatures.set(path, signature)
         if (skipped > 0 && !warnedFiles.has(path)) {
           warnedFiles.add(path)
