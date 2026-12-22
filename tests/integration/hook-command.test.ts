@@ -146,6 +146,8 @@ function realServer(projection: Projection) {
     serverPort: 4310,
     harnessName: 'claude' as const,
     deadSessionCap: 10,
+    roots: [],
+    configPath: '/app/config.json',
     harness: fakeClaudeHarness('/home/.garden/claude-settings.json', () => ['claude']),
   })
 }

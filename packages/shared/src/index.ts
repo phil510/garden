@@ -255,6 +255,10 @@ export interface ReposResponse {
 export interface SettingsResponse {
   harness: 'claude' | 'codex'
   deadSessionCap: number
+  /** The project roots the running server loaded at boot. */
+  roots: string[]
+  /** The `config.json` this instance reads. */
+  configPath: string
   claudeCommand: string
   codexCommand: string
   /** PR comment/review authors whose activity a watch does not report. */

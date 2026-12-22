@@ -80,6 +80,8 @@ function fakeDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     serverPort: 4310,
     harnessName: 'claude' as const,
     deadSessionCap: 25,
+    roots: ['/work'],
+    configPath: '/app/config.json',
     ...overrides,
     harness: fakeHarness(),
   }
@@ -102,6 +104,8 @@ describe('GET /settings', () => {
         harness: 'claude',
         codexCommand: 'codex',
         deadSessionCap: 25,
+        roots: ['/work'],
+        configPath: '/app/config.json',
         claudeCommand: 'ec bedrock launch claude --',
         ignoreAuthors: [],
         quietWindowMinutes: 3,

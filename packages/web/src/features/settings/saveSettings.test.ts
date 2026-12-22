@@ -14,6 +14,8 @@ const reread: SettingsResponse = {
   harness: 'claude',
   codexCommand: 'codex',
   deadSessionCap: 10,
+  roots: [],
+  configPath: '/app/config.json',
   ...request,
 }
 

@@ -92,6 +92,8 @@ describe('garden events --follow against the real server', () => {
         serverPort: port,
         harnessName: 'claude' as const,
         deadSessionCap: 10,
+        roots: [],
+        configPath: '/app/config.json',
         rootWatches: noRootWatches,
         reviews: noReviews,
         reviewDismisser: noReviewDismisser,

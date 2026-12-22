@@ -479,6 +479,13 @@ li.tree-node:not(:last-child)::after {
 }
 
 /* ---- sidebar toolbar / mode toggle ---- */
+.sidebar-notice {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
 .sidebar-toolbar {
   flex: 0 0 auto;
   padding: 8px 10px;
@@ -605,4 +612,5 @@ li.tree-node:not(:last-child)::after {
   text-align: center;
   color: var(--text-faint);
   font-size: 12px;
+  overflow-wrap: anywhere;
 }

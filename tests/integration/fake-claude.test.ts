@@ -170,6 +170,8 @@ async function withFakeClaudeSession(
     serverPort: 0,
     harnessName: 'claude' as const,
     deadSessionCap: 10,
+    roots: [],
+    configPath: '/app/config.json',
     harness: fakeClaudeHarness(SETTINGS_PATH, () => claudeCommand),
   })
 

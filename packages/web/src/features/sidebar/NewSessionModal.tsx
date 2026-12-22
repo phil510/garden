@@ -5,6 +5,7 @@ import { commandFailureMessage, reportCommandFailure } from '../../api/reportCom
 import { useToastStore } from '../../state/toastStore'
 import { buildPickerGroups } from './pickerItems'
 import { getCachedRepoList, setCachedRepoList } from './repoListCache'
+import { useNoRootsNotice } from './useNoRootsNotice'
 
 interface NewSessionModalProps {
   onClose: () => void
@@ -17,6 +18,7 @@ export function NewSessionModal({ onClose, onCreated }: NewSessionModalProps) {
   const [repos, setRepos] = useState<RepoEntry[] | null>(getCachedRepoList)
   const [failed, setFailed] = useState(false)
   const [query, setQuery] = useState('')
+  const noRoots = useNoRootsNotice()
 
   // Always refetch on mount, so the list never goes stale.
   useEffect(() => {
@@ -79,7 +81,9 @@ export function NewSessionModal({ onClose, onCreated }: NewSessionModalProps) {
           {failed && <div className="modal-empty">Could not load repos.</div>}
           {!failed && repos === null && <div className="modal-empty">Loading repos…</div>}
           {!failed && repos !== null && groups.length === 0 && (
-            <div className="modal-empty">No repos or worktrees match &quot;{query}&quot;.</div>
+            <div className="modal-empty">
+              {noRoots ?? `No repos or worktrees match "${query}".`}
+            </div>
           )}
           {groups.map((group) => (
             <div key={group.repoName}>

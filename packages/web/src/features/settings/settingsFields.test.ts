@@ -83,6 +83,8 @@ describe('fieldsFromSettings', () => {
       harness: 'claude' as const,
       codexCommand: 'codex',
       deadSessionCap: 10,
+      roots: [],
+      configPath: '/app/config.json',
       claudeCommand: 'claude',
       ignoreAuthors: ['a', 'b'],
       quietWindowMinutes: 0,
@@ -102,6 +104,8 @@ describe('Codex command settings', () => {
     const fields = fieldsFromSettings({
       harness: 'codex',
       deadSessionCap: 10,
+      roots: [],
+      configPath: '/app/config.json',
       claudeCommand: 'claude wrapper',
       codexCommand: 'codex wrapper',
       ignoreAuthors: [],
