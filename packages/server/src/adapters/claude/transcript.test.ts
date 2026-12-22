@@ -162,6 +162,16 @@ describe('parseTranscript', () => {
     expect(parseTranscript(text).record.lastPrompt).toBe('the real question')
   })
 
+  it('skips a task notification when falling back to the first prompt', () => {
+    const user = (content: string) => line({ type: 'user', ...envelope, message: { content } })
+    const notification = user('<task-notification><status>completed</status></task-notification>')
+
+    expect(
+      parseTranscript([notification, user('Review the changes')].join('\n')).record.lastPrompt,
+    ).toBe('Review the changes')
+    expect(parseTranscript(notification).record).toMatchObject({ title: null, lastPrompt: null })
+  })
+
   it('skips an isMeta caveat line when falling back to the first prompt', () => {
     const text = [
       line({ ...envelope, type: 'user', isMeta: true, message: { content: 'Caveat: the user…' } }),
