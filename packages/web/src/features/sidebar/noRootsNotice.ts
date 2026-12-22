@@ -6,5 +6,5 @@ export function noRootsNotice(
   configPath: string | undefined,
 ): string | null {
   if (roots === undefined || roots.length > 0 || configPath === undefined) return null
-  return `No project roots are configured. Set "roots" in ${configPath}, then restart garden. If it is already set, the file is invalid; the server log says why.`
+  return `No project roots are configured. Set "roots" in ${configPath}, then restart garden. If it is already set, check that the whole file is valid.`
 }
