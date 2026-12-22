@@ -108,8 +108,9 @@ Treat it as a prompt to look, then act on what you find:
    later (a deferred CVE scan, say), keeps minting a digest each time. Once they have decided,
    mute it with `--ignore-check '<name>'`, the exact check run name or commit status context,
    case-sensitive. Never ignore a check to make a failure go away before that decision. It mutes
-   passing and failing runs alike until you `--unignore-check` it or the watch ends, and
-   unignoring does not replay what was muted. `garden watches` lists a watch's ignored checks.
+   passing and failing runs alike until you `--unignore-check` it or the watch ends, and leaves the
+   check out of `checks:finished`, so `passed` doesn't cover it. Unignoring does not replay what was
+   muted. `garden watches` lists a watch's ignored checks.
 3. Decide from what you read. A digest can be a duplicate — delivery is at least once, so a line
    can arrive again after a reconnect, and queue acceptance does not prove the model read it. If a reread shows nothing new since you last acted, go back
    to what you were doing, or idle.

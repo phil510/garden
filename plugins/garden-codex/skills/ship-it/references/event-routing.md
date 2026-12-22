@@ -64,7 +64,7 @@ hand it to, and doing it yourself spends your context on text that worker is abo
 goes to a reviewer from the start.
 
 Non-terminal digests are routed one at a time. One that arrives while a review or fix round
-is in flight waits until that round has reported, then gets a fresh reviewer like any other. The
+is in flight waits until that round has reported, then is routed by the table. The
 reviewer diffs against everything already in `events/`, so a queued digest whose activity a later
 round absorbed comes back `nothing-new`.
 
@@ -87,10 +87,10 @@ not a verdict.
 ## During the review loop
 
 While the loop runs, the review-loop worker owns the bot's threads, and a reviewer classifying the
-same comments would be a second writer on them. So the worker gets every non-terminal digest and
-acts only on the bot's review; the rest of the line waits. For each `checks failed` or
-merge-conflict segment, and each review by an author other than the bot's login (the worker's
-`triggered` names it), append
+same comments would be a second writer on them. So the worker gets every non-terminal digest
+except those the table sends to § Checks outcomes, and acts only on the bot's review; the rest of the
+line waits. For each `checks failed` or merge-conflict segment, and each review by an author other
+than the bot's login (the worker's `triggered` names it), append
 `> NOTE <iso> — orchestrator: deferred to post-loop triage: <segment> (digest <id>)`.
 
 When the loop ends — `passed` or `blocked` — and `workflow.md` has any such note, spawn one external
@@ -117,9 +117,9 @@ that step anyway. After it:
 - **finished, or no checks** → the merge-eligibility step, whatever the outcome: it decides what a
   failed, cancelled or missing check needs.
 - **still pending** → tell the user which checks. The finished outcome still follows.
-- **no outcome on the line**, only a deferred failure → nothing yet, for the same reason.
+- **only a deferred failure** → nothing yet. The finished outcome still follows.
 
-When the line carries anything a reviewer has to classify, route it by the table's last two rows; the merge-eligibility
+When the line carries anything else too, route it by the table's last two rows; the merge-eligibility
 step runs once that round has reported.
 
 ## Dispositions
@@ -146,9 +146,8 @@ yet. Spawn an external reviewer with `${DIGEST}` `none` to record and classify i
 counted and audited like any other.
 
 `fix | escalate` is for undecided failures. A check the brief records as deferred by the user is
-already decided: on its own it needs no reviewer (§ Digest routing), and a reviewer that
-meets it alongside other activity records it as deferred without escalating again. To stop the
-wakes themselves, add `--ignore-check <name>` to the watch (`watch-pr` covers it) and append
+already decided: on its own it needs no reviewer (§ Digest routing), and a reviewer that meets it
+alongside other activity records it as deferred without escalating again. To stop the wakes themselves, add `--ignore-check <name>` to the watch (`watch-pr` covers it) and append
 `> NOTE <iso> — orchestrator: PR watch ignores check <name>` — a watch re-created on resume starts
 with no ignores, and that note is the only record of them. An `--unignore-check` gets a matching
 `PR watch unignores check <name>` note.

@@ -42,10 +42,13 @@ ok):
                was pushed or the PR was marked ready, whichever is later, it
                is settling whatever the checks say: some may not have
                registered, and the rest may be left from the draft. After
-               that, pending checks are settling, and so are no checks at all
-               unless no_ci. detail is {reason: recent | pending | none,
-               pending[], overdue}; overdue means pending for 30 minutes, or
-               none for 10, since that same time.
+               that, a failed check is action even while others are pending,
+               pending checks are settling, a cancelled check is action once
+               nothing is pending, and no checks at all is settling unless
+               no_ci. An action detail is {failed[], cancelled[]}. A settling
+               one is {reason: recent | pending | none, pending[], overdue};
+               overdue means pending for 30 minutes, or none for 10, since
+               that same time.
 
 no_ci is true when a mergeable PR has no checks 10 minutes after that time and
 the repo has no Actions workflows; checks is then ok, with no CI behind it.

@@ -206,7 +206,8 @@ append `> NOTE <iso> — orchestrator: PR watch started`.
 The watch stays on through merge; it is what tells you about reviews, failures and the merge itself.
 If the user asks to drop it, `garden unwatch <pr-number>` and append
 `> NOTE <iso> — orchestrator: PR watch opted out by user` — resume looks for that note — after which
-the pipeline is user-driven: they tell you when the PR merges or closes. Release this run's
+the pipeline is user-driven: no digest will wake you, so ask them to tell you when CI finishes, a
+review lands, or the PR merges or closes. Release this run's
 forwarder only under the transport ownership rules; other watches may still need it.
 
 If the brief asks you to pause before the review loop, stop here and wait for the sender's go-ahead,
@@ -262,8 +263,8 @@ the moment humans and full CI start reading the PR.
 
 Route each digest per `event-routing.md` § Digest routing — `merged` → § Finish, `closed` → § Abort,
 both at once; one that carries only a checks outcome or a failure §5 defers → `event-routing.md`
-§ Checks outcomes; anything else to a fresh external reviewer with the line as `${DIGEST}`. You don't read GitHub to interpret a
-digest; whoever gets the line does.
+§ Checks outcomes; anything else to a fresh external reviewer with the line as `${DIGEST}`. You don't
+read GitHub to interpret a digest; whoever gets the line does.
 
 Route each external reviewer report:
 
@@ -307,16 +308,15 @@ Raise a condition with the user once per head, and again only if what it shows g
 - **`action`** → act on each condition that needs it:
   - **`pr`** → merged is § Finish and closed is § Abort. A draft goes back to wherever the pre-ready
     gate had got; if the gate had already flipped it, someone put it back, so ask the user.
-  - **`merge_state`** → a conflict is a fix round (`event-routing.md` § Dispositions). Page the user
-    for any other state, such as a branch protection requires to be up to date.
+  - **`merge_state`** → for a conflict, an external reviewer with `${DIGEST}` `none`, which records it
+    for a fix round (`event-routing.md` § Dispositions). Page the user for any other state, such as
+    `BEHIND`, where protection wants the branch up to date.
   - **`pipeline`** → resolve the escalation, run the fix round (subject to the round cap), or
     spawn an external reviewer with the unclassified file as `${EVENT_FILE}`.
-  - **`threads`** → an external reviewer with `${DIGEST}` `none`. Classifying the comment is what
-    clears it, reply or not. Threads we declined stay open so the decline is visible on the PR, not
-    to hold the merge.
-  - **`checks`** → a failure no reviewer has classified at this head → an external reviewer with
-    `${DIGEST}` `none`; its digest may still be on the way. Otherwise page the user with the names:
-    what is left is a failure that didn't get fixed, including one §5 records as deferred, or a
+  - **`threads`** → an external reviewer with `${DIGEST}` `none`; classifying the comment clears it.
+  - **`checks`** → for a failure that §5 doesn't defer and no reviewer has classified at this head, an
+    external reviewer with `${DIGEST}` `none`; its digest may still be on the way. Otherwise page the
+    user with the names: what is left is a failure that didn't get fixed, including one §5 records as deferred, or a
     cancelled check, which reaches no reviewer.
 
   If a condition is still there after its response ran — a reviewer came back `nothing-new`, say —

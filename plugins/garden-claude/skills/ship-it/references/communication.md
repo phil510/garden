@@ -180,6 +180,3 @@ After internal review comes back clean, the orchestrator subscribes its own sess
 a pointer: the orchestrator routes off it without reading GitHub, and whoever gets the line does the
 reading — the review-loop worker while the loop runs, a fresh reviewer otherwise. Routing:
 `event-routing.md` § Digest routing. Mechanics: the `watch-pr` skill.
-
-No digest says "the PR is now mergeable". The nearest is a checks outcome, which says CI is done and
-prompts the merge-eligibility step (`event-routing.md` § Checks outcomes).
