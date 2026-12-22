@@ -162,6 +162,8 @@ describe('WS /attach/:id against a real tmux pane and a real pty', () => {
         serverPort: 4310,
         harnessName: 'claude' as const,
         deadSessionCap: 10,
+        roots: [],
+        configPath: '/app/config.json',
         git: unusedGitPort(),
         configPort: unusedConfigPort(),
         repos: {
@@ -254,6 +256,8 @@ describe('WS /attach/:id against a real tmux pane and a real pty', () => {
         serverPort: 4310,
         harnessName: 'claude' as const,
         deadSessionCap: 10,
+        roots: [],
+        configPath: '/app/config.json',
         git: unusedGitPort(),
         configPort: unusedConfigPort(),
         repos: {

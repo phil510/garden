@@ -425,6 +425,8 @@ export async function main(detached: boolean): Promise<void> {
       permissionMode: config.permissionMode,
       harnessName: config.harness,
       deadSessionCap: config.deadSessionCap,
+      roots: config.roots,
+      configPath: configFilePath(config.appDir),
       configPort: configAdapter,
     },
     logger,

@@ -84,6 +84,8 @@ function serverWithProjection() {
     serverPort: 4310,
     harnessName: 'claude' as const,
     deadSessionCap: 10,
+    roots: [],
+    configPath: '/app/config.json',
     ...unusedPorts(),
     harness: fakeClaudeHarness('/home/.garden/claude-settings.json', () => ['claude']),
   })
@@ -112,6 +114,8 @@ describe('WS /events against the real server', () => {
       serverPort: 4310,
       harnessName: 'claude' as const,
       deadSessionCap: 10,
+      roots: [],
+      configPath: '/app/config.json',
       ...unusedPorts(),
       harness: fakeClaudeHarness('/home/.garden/claude-settings.json', () => ['claude']),
     })
@@ -232,6 +236,8 @@ describe('WS /events root watches against a real watcher', () => {
       serverPort: 4310,
       harnessName: 'claude' as const,
       deadSessionCap: 10,
+      roots: [],
+      configPath: '/app/config.json',
       ...unusedPorts(),
       git,
       pipes: noPipes,

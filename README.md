@@ -53,10 +53,11 @@ from a shell without those overrides or unset them for that invocation.
 garden reads `<appDir>/config.json` on startup, writing a default one on first run. Fields:
 
 - `port` — the port the server listens on. Default `4310` for Claude or `4311` for Codex; `GARDEN_PORT` takes precedence.
-- `roots` — the repo roots garden scans for sessions. Default `["~/Desktop/Extend"]`. Each repo
-  directly under a root is listed with its worktrees, found under `<repo>/.worktrees/` or, for a
-  bare clone kept in `<repo>/.bare/` with a `.git` file pointing at it, beside the clone.
-  Applies after a restart.
+- `roots` — the repo roots garden scans for sessions. Default `[]`, so set it before garden can
+  list any repos, for example `["~/code", "/srv/repos"]`. Only a leading `~` or `~/` is expanded;
+  `~user` and environment variables are not. Each repo directly under a root is listed with its
+  worktrees, found under `<repo>/.worktrees/` or, for a bare clone kept in `<repo>/.bare/` with a
+  `.git` file pointing at it, beside the clone. Applies after a restart.
 - `permissionMode` — `"default"` or `"bypassPermissions"`. Default `"default"`. `"bypassPermissions"`
   applies to new Codex sessions and to new or resumed Claude sessions. Codex resumes retain
   the conversation's saved permissions; use `/permissions` in its terminal to change them.

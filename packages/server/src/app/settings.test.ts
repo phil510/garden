@@ -26,9 +26,13 @@ describe('getSettings', () => {
       }),
       harnessName: 'claude' as const,
       deadSessionCap: 25,
+      roots: ['/work'],
+      configPath: '/app/config.json',
     })
 
     expect(result).toEqual({
+      roots: ['/work'],
+      configPath: '/app/config.json',
       harness: 'claude',
       codexCommand: 'codex',
       deadSessionCap: 25,
@@ -47,6 +51,8 @@ describe('getSettings watch settings', () => {
       configPort: fakeConfigPort({ read: () => file }),
       harnessName: 'claude' as const,
       deadSessionCap: 10,
+      roots: [],
+      configPath: '/app/config.json',
     }
 
     file = {
@@ -64,6 +70,20 @@ describe('getSettings watch settings', () => {
   })
 })
 
+describe('getSettings project roots', () => {
+  it('keeps reporting the boot-time roots after the config file changes', () => {
+    const result = getSettings({
+      configPort: fakeConfigPort({ read: () => ({ ...DEFAULT_CONFIG_FILE, roots: ['/added'] }) }),
+      harnessName: 'claude' as const,
+      deadSessionCap: 10,
+      roots: [],
+      configPath: '/app/config.json',
+    })
+
+    expect(result.roots).toEqual([])
+  })
+})
+
 describe('settings round trip', () => {
   it('serves a saved value on the next read without a restart', () => {
     const dir = mkdtempSync(join(tmpdir(), 'garden-settings-'))
@@ -76,6 +96,8 @@ describe('settings round trip', () => {
         },
         harnessName: 'claude' as const,
         deadSessionCap: 10,
+        roots: [],
+        configPath: '/app/config.json',
       }
 
       updateSettings(deps, { pollIntervalMinutes: 12, ignoreAuthors: ['bot'] })
@@ -100,6 +122,8 @@ describe('updateSettings', () => {
         }),
         harnessName: 'claude' as const,
         deadSessionCap: 10,
+        roots: [],
+        configPath: '/app/config.json',
       },
     }
   }
@@ -135,6 +159,8 @@ describe('updateSettings', () => {
       }),
       harnessName: 'claude' as const,
       deadSessionCap: 10,
+      roots: [],
+      configPath: '/app/config.json',
     }
 
     for (const invalid of ['', '   ']) {
@@ -153,6 +179,8 @@ describe('updateSettings', () => {
       }),
       harnessName: 'claude' as const,
       deadSessionCap: 10,
+      roots: [],
+      configPath: '/app/config.json',
     }
 
     updateSettings(deps, { claudeCommand: 'tsx scripts/fake-claude.ts' })
@@ -169,6 +197,8 @@ describe('updateSettings', () => {
       }),
       harnessName: 'claude' as const,
       deadSessionCap: 10,
+      roots: [],
+      configPath: '/app/config.json',
     }
 
     expect(() => updateSettings(deps, { claudeCommand: 'claude' })).toThrow(
@@ -184,6 +214,8 @@ it('persists and reports the Codex command without changing the Claude command',
     const deps = {
       harnessName: 'codex' as const,
       deadSessionCap: 10,
+      roots: [],
+      configPath: '/app/config.json',
       configPort: {
         read: () => readConfigFile(path),
         write: (patch: Parameters<typeof patchConfigFile>[1]) => patchConfigFile(path, patch),

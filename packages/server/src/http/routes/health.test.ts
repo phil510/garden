@@ -75,6 +75,8 @@ function fakeDeps(): ServerDeps {
     },
     serverPort: 4310,
     harnessName: 'claude' as const,
+    roots: [],
+    configPath: '/app/config.json',
     deadSessionCap: 10,
     harness: fakeHarness(),
   }

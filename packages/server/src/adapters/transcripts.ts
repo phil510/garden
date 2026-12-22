@@ -116,21 +116,34 @@ export function createTranscripts(
       const warnedFiles = new Set<string>()
       /** Live path → last time it was tracked or seen changed. */
       const live = new Map<string, number>()
+      const reading = new Set<string>()
 
       // The signature is the one readTranscriptRecord stamped the read with, taken before the
       // read, and it is recorded before dispatching: a write landing mid-read only makes it stale,
       // and a throwing `onEvent` can't skip it. A failed read records nothing, so a later tick
       // retries.
+      //
+      // The poll and the reconciliation scan never read one path at once: both would dispatch the
+      // same change, or the older read could finish last. The skipped read records nothing either,
+      // so a later tick picks up any change the read in progress missed.
       async function reread(path: string): Promise<void> {
+        if (reading.has(path)) return
+        reading.add(path)
         let parsed: (TranscriptParse & { signature: TranscriptSignature }) | null
         try {
           parsed = await layout.readRecord(path)
         } catch (error) {
           logger.error(`failed to read transcript ${path}: ${(error as Error).message}`)
           return
+        } finally {
+          reading.delete(path)
         }
         if (parsed === null || !(layout.isCurrent?.(path, parsed.record) ?? true)) return
         const { record, skipped, signature } = parsed
+        // A tick whose `stat` predates a write can get here after the other tick has already read
+        // and recorded that write.
+        const known = signatures.get(path)
+        if (known && known.size === signature.size && known.mtimeMs === signature.mtimeMs) return
         signatures.set(path, signature)
         if (skipped > 0 && !warnedFiles.has(path)) {
           warnedFiles.add(path)
