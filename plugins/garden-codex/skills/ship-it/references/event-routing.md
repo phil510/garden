@@ -79,11 +79,6 @@ The reviewer reads the items behind the digest with `garden digest`, skips any a
 - `pr merged` / `pr closed` — the PR was already done when the reviewer read it (most often on a
   resume). Finish or abort, as for the matching digest.
 
-Either of the first two may end `; clean <head-sha>` (Contract § Worker reports): nothing is open
-for the pipeline at that head. Go to SKILL.md's merge-eligibility step. The reviewer doesn't judge
-merge readiness — it reads no merge state and no review decision — so `clean` is a prompt to check,
-not a verdict.
-
 ## During the review loop
 
 While the loop runs, the review-loop worker owns the bot's threads, and a reviewer classifying the
@@ -147,7 +142,8 @@ counted and audited like any other.
 
 `fix | escalate` is for undecided failures. A check the brief records as deferred by the user is
 already decided: on its own it needs no reviewer (§ Digest routing), and a reviewer that meets it
-alongside other activity records it as deferred without escalating again. To stop the wakes themselves, add `--ignore-check <name>` to the watch (`watch-pr` covers it) and append
+alongside other activity records it as deferred without escalating again. To stop the wakes
+themselves, add `--ignore-check <name>` to the watch (`watch-pr` covers it) and append
 `> NOTE <iso> — orchestrator: PR watch ignores check <name>` — a watch re-created on resume starts
 with no ignores, and that note is the only record of them. An `--unignore-check` gets a matching
 `PR watch unignores check <name>` note.

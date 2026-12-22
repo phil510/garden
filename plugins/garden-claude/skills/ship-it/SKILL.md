@@ -82,12 +82,12 @@ All under `${SKILLDIR}`. `worker-protocol.md` is the workers', not yours.
 
 ## Personas
 
-| Persona                                       | Lifetime        | Key responsibility                                                                                                                                                                                                                                         |
-| --------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Orchestrator** (you)                        | the session     | Derive the brief, spawn and stop workers, route signals, run the pre-ready gate, flip ready, check merge eligibility, merge per §7, finish. Never does stage work.                                                                                         |
-| **Implementer**                               | long-lived      | Owns the change. Initial: implements the brief, opens the draft PR, then idles. Fix-round, woken by your message: one commit per `fix` finding, push, reply and resolve where the finding came from a PR thread. Reports mergeability.                     |
-| **Reviewer** (internal review + every digest) | fresh per round | Internal: review rounds → `review-round-<k>.md`, a clean one ticks `Internal review`, cap 3 rounds (1 on `Size: small`) then `review_cap`. External: records new PR activity in `events/`, classifies it, reports `clean <head-sha>` when nothing is open. |
-| **Review-loop** (pre-ready gate)              | long-lived      | Runs the skill the brief's `Review loop` names to drive review-bot feedback to zero on the draft PR. Spawned only when that field isn't `none`. Ends `passed` or `blocked`.                                                                                |
+| Persona                                       | Lifetime        | Key responsibility                                                                                                                                                                                                                     |
+| --------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Orchestrator** (you)                        | the session     | Derive the brief, spawn and stop workers, route signals, run the pre-ready gate, flip ready, check merge eligibility, merge per §7, finish. Never does stage work.                                                                     |
+| **Implementer**                               | long-lived      | Owns the change. Initial: implements the brief, opens the draft PR, then idles. Fix-round, woken by your message: one commit per `fix` finding, push, reply and resolve where the finding came from a PR thread. Reports mergeability. |
+| **Reviewer** (internal review + every digest) | fresh per round | Internal: review rounds → `review-round-<k>.md`, a clean one ticks `Internal review`, cap 3 rounds (1 on `Size: small`) then `review_cap`. External: records new PR activity in `events/` and classifies it.                           |
+| **Review-loop** (pre-ready gate)              | long-lived      | Runs the skill the brief's `Review loop` names to drive review-bot feedback to zero on the draft PR. Spawned only when that field isn't `none`. Ends `passed` or `blocked`.                                                            |
 
 The lifetimes differ on purpose: a fix is cheaper and better from the worker that wrote the code,
 while a review is worth more from one that didn't. Every worker defaults to **sonnet**; override per
@@ -262,11 +262,10 @@ Route each external reviewer report:
   dispatch. Otherwise the event's `fix` findings go to the implementer as one fix round with
   `${EVENT_FILE}`, subject to the round cap (`event-routing.md` § Dispositions, Round cap).
 - `pr merged` / `pr closed` → § Finish / § Abort.
-- `; clean <head-sha>` on either of the first two → step 7.
 
-Whenever a report leaves no worker running and nothing to dispatch, run step 7, `clean` or not. A
-checks outcome that arrived during the round was held back, and a round that pushed nothing brings no
-new one.
+Whenever a report leaves no worker running and nothing to dispatch, run step 7. A checks
+outcome that arrived during the round was held back, and a round that pushed nothing brings no new
+one.
 
 ### 7. Merge eligibility
 
@@ -305,8 +304,8 @@ Raise a condition with the user once per head, and again only if what it shows g
   - **`threads`** → an external reviewer with `${DIGEST}` `none`; classifying the comment clears it.
   - **`checks`** → for a failure that §5 doesn't defer and no reviewer has classified at this head, an
     external reviewer with `${DIGEST}` `none`; its digest may still be on the way. Otherwise page the
-    user with the names: what is left is a failure that didn't get fixed, including one §5 records as deferred, or a
-    cancelled check, which reaches no reviewer.
+    user with the names: what is left is a failure that didn't get fixed, including one §5 records as
+    deferred, or a cancelled check, which reaches no reviewer.
 
   If a condition is still there after its response ran — a reviewer came back `nothing-new`, say —
   page the user with it instead of repeating the response, which would loop.
@@ -321,7 +320,7 @@ Raise a condition with the user once per head, and again only if what it shows g
       forever.
     - The only `pending` checks are ones the watch ignores (`PR watch ignores check` notes).
   - **`merge_state`** `BLOCKED` → once `checks` is ok, tell the user what protection is waiting on.
-    An approval arrives as a digest and leads here through the reviewer's `clean`; ask them to tell
+    An approval arrives as a digest and leads here once its reviewer reports; ask them to tell
     you about anything else they clear, because no digest reports it.
   - **`merge_state`** `UNKNOWN`, or `UNSTABLE` while `checks` is ok → GitHub hasn't caught up. Run
     the script once more, then tell the user if it hasn't changed.
@@ -620,10 +619,6 @@ orchestrator routes off the first line.
   `mergeability: <mergeable> / <mergeStateStatus> at <head-sha>`, from `gh pr view --json mergeable,mergeStateStatus,headRefOid` after the last push.
   The implementer never reports `CONFLICTING`: it merges the base, re-runs verify, pushes, and
   checks again. `UNKNOWN` is retried under a bound and reported as-is if it never settles.
-- **`clean <head-sha>`** (reviewer, external): `nothing-new`, or a classification with zero `fix`
-  and zero `escalate`, gains `; clean <head-sha>` — the pipeline has nothing open at that head. It
-  is a prompt for the orchestrator's merge-eligibility check, not a verdict on merge readiness; the
-  reviewer reads no merge state and no review decision.
 
 ### Ownership
 
