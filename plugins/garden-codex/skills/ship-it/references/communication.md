@@ -6,8 +6,8 @@ direction. Worker agents reference them by number.
 ## #1 — Filesystem artifacts (worker ↔ worker, worker ↔ orchestrator)
 
 - `workflow.md` — header, brief, stage checklist, append-only annotations.
-- `decisions.md` — append-only log of auto-resolved gates and accepted limitations; the orchestrator
-  curates what reaches the PR body.
+- `decisions.md` — append-only log of auto-resolved gates and accepted limitations and merge
+  conditions; the orchestrator curates what reaches the PR body.
 - `review-round-<k>.md` — internal review output, implementer input (fix-round mode).
 - `events/<iso>-<kind>.md` — external event lifecycle, grown in place (`event-routing.md` § Event
   file lifecycle), and escalations.

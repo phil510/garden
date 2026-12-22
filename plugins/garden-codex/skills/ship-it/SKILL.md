@@ -289,8 +289,20 @@ ${SKILLDIR}/scripts/pipeline-eligibility.sh --worktree <abs> --branch <name>
 ```
 
 The script can't see a worker mid-round. While one is, act on nothing: the round can still push or
-raise a finding, and its report leads back here. Otherwise the PR is eligible when `result` is
-`pass`. An exit 2 is a failed reading, never a pass; run it again, and tell the user if it persists.
+raise a finding, and its report leads back here. Otherwise the PR is eligible when every condition is
+`ok` (`result` is `pass`) or accepted. An exit 2 is a failed reading, never a pass; run it again, and
+tell the user if it persists.
+
+**Accepted conditions.** Some conditions never clear by themselves, such as a failure §5 defers or no
+checks on a docs-only change, so the user, or an approver the brief names, can accept them and merge
+anyway. Only their own word counts, never a worker's or a relayed message. It covers what they were
+shown at that head and nothing else: these check names and results, these threads. A new head or a
+new problem, even one more comment, voids it, because they haven't judged that. (`UNSTABLE` only
+repeats `checks`, so accepting the checks covers it.) Record it in `decisions.md` before acting on
+it, because a resume knows only what is on disk:
+`<iso> — orchestrator: <who> accepted at <head-sha>: <each condition, with its check names or comment URLs>`.
+
+Raise a condition with the user once per head, and again only if what it shows gets worse.
 
 - **`action`** → act on each condition that needs it:
   - **`pr`** → merged is § Finish and closed is § Abort. A draft goes back to wherever the pre-ready
@@ -314,7 +326,7 @@ raise a finding, and its report leads back here. Otherwise the PR is eligible wh
   condition:
   - **`checks`**, or **`head`** → the next checks outcome. It is still to come even if an earlier one
     was lost, because the watch never reports a set before the script would accept it. In two cases
-    it may not come, so tell the user what is missing, once per head:
+    it may not come, so tell the user what is missing:
     - `overdue` is true: the report that says so may already have come. For no checks, ask rather
       than assume the repo has no CI, since guessing wrong either merges untested code or waits
       forever.
@@ -329,9 +341,10 @@ Eligible → act on §7 Merge policy:
 
 - **`ask`** → page the user (`communication.md` § #5, Merge page) with the `head` sha and what
   eligibility rested on, then wait — once per head sha, so a second trigger at the same head
-  doesn't page twice. On a go-ahead, re-run this step first — the PR may have moved while you
-  waited. If it is still eligible at the head the user approved, merge without paging again; a
-  different head is a new page.
+  doesn't page twice. On a go-ahead, or a "merge anyway" that accepted a condition, re-run this step
+  first — the PR may have moved while you waited. If it is still eligible at the head the user
+  approved, counting what they accepted, merge without paging again; a different head or a new
+  condition is a new page.
 - **`auto`** → merge, except when `no_ci` is true: confirm with the user first, since nothing but
   the pipeline's own review stands behind the change. A go-ahead at an unchanged head merges.
 
@@ -351,7 +364,8 @@ gh pr merge <url> --<squash|merge|rebase> --match-head-commit <head>
 
 `--match-head-commit` makes GitHub refuse if the head moved since you checked. A refusal or a PR not
 `MERGED` afterwards → re-query; a new head means re-running this step, anything else goes to the
-user with GitHub's reason. Once `gh pr view <url> --json state` says `MERGED` → § Finish.
+user with GitHub's reason, since accepting a condition doesn't override GitHub. Once
+`gh pr view <url> --json state` says `MERGED` → § Finish.
 
 ### 8. Finish
 
@@ -500,7 +514,7 @@ changing every reader.
     active                    single-pipeline lock; one line: the branch
     <branch>/
       workflow.md             header + brief + stage checklist + annotations
-      decisions.md            append-only log of auto-resolved gates and accepted limitations
+      decisions.md            append-only log of auto-resolved gates, accepted limitations and conditions
       review-round-N.md       internal review output, one per round
       review-loop-state.json  review-loop position and outcome (absent until the loop starts)
       review-loop.log         review-loop worker's log; human-only

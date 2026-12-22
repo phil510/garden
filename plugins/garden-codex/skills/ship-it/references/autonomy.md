@@ -70,7 +70,8 @@ that guessing is itself the wrong move:
 
 Lives in `${SHIPITDIR}` beside `workflow.md`, append-only with the same atomic-rename discipline.
 Every gate that was auto-resolved rather than escalated gets one line, and so does every limitation
-the reviewer accepted: what was decided, what settled it, and which doc or finding backs it.
+the reviewer accepted: what was decided, what settled it, and which doc or finding backs it. A merge
+condition the user accepted is logged here too, in the form SKILL.md step 7 gives.
 
 It's what makes an unattended run reviewable afterwards. When the user is watching, they see each
 decision because they're making it. When nobody is, "it merged cleanly" proves nothing about
