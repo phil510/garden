@@ -280,9 +280,8 @@ persists.
     gate had got; if the gate had already flipped it, someone put it back, so ask the user.
   - **`merge_state`** → a conflict is a fix round (`event-routing.md` § Dispositions). Page the user
     for any other state, such as a branch protection requires to be up to date.
-  - **`pipeline`** → resolve the escalation, run the fix round (subject to the
-    round cap), or spawn an external reviewer with
-    the unclassified file as `${EVENT_FILE}`.
+  - **`pipeline`** → resolve the escalation, run the fix round (subject to the round cap), or
+    spawn an external reviewer with the unclassified file as `${EVENT_FILE}`.
   - **`threads`** → an external reviewer with `${DIGEST}` `none`. Classifying the comment is what
     clears it, reply or not. Threads we declined stay open so the decline is visible on the PR, not
     to hold the merge.
@@ -291,8 +290,8 @@ persists.
 
   If a condition is still there after its response ran — a reviewer came back `nothing-new`, say —
   page the user with it instead of repeating the response, which would loop. When the user, told of
-  a condition, says to merge anyway, that settles it at that head only; an
-  `UNSTABLE` caused by a check they accepted is settled with it.
+  a condition, says to merge anyway, that settles it at that head only; an `UNSTABLE` caused by a
+  check they accepted is settled with it.
 
 - **`settling`** → start a **re-check wait**: the same script with `--wait`, in the background,
   superseding any earlier one. If `merge_state` is `BLOCKED`, name to the user what protection is
