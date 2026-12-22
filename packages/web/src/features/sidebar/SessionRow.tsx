@@ -35,6 +35,7 @@ import {
   type ConfirmingAction,
 } from './sessionRowMenuItems'
 import { metaLineSegmentClassName, metaLineSegments } from './sessionIdentity'
+import { usePointerOver } from './usePointerOver'
 
 const ADD_SWARM_KEY_PREFIX = 'add-swarm:'
 
@@ -81,7 +82,7 @@ export function SessionRow({
   // A callback ref feeding state, not a plain ref, so the hover card's anchor is safe to
   // read during render — a raw ref's `.current` is not.
   const [rowEl, setRowEl] = useState<HTMLDivElement | null>(null)
-  const [hovered, setHovered] = useState(false)
+  const hovered = usePointerOver(rowEl)
   const [contextMenuPoint, setContextMenuPoint] = useState<{ x: number; y: number } | null>(null)
   const [confirming, setConfirming] = useState<ConfirmingAction>(null)
   const [newSwarmPromptOpen, setNewSwarmPromptOpen] = useState(false)
@@ -233,8 +234,6 @@ export function SessionRow({
       onClick={handleRowClick}
       onMouseDownCapture={handleRowMouseDown}
       onContextMenu={handleContextMenu}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
       {...dragAttributes}
       {...dragListeners}
     >
