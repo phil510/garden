@@ -289,9 +289,7 @@ persists.
     deferred, and for a cancelled check nobody is re-running.
 
   If a condition is still there after its response ran — a reviewer came back `nothing-new`, say —
-  page the user with it instead of repeating the response, which would loop. When the user, told of
-  a condition, says to merge anyway, that settles it at that head only; an `UNSTABLE` caused by a
-  check they accepted is settled with it.
+  page the user with it instead of repeating the response, which would loop.
 
 - **`settling`** → start a **re-check wait**: the same script with `--wait`, in the background,
   superseding any earlier one. If `merge_state` is `BLOCKED`, name to the user what protection is
