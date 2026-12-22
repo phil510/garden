@@ -47,6 +47,7 @@ export function kindsLabel(kinds: readonly WatchKind[]): string {
     .map((kind) => {
       if (kind === 'checks:all') return 'checks (all)'
       if (kind === 'checks') return 'checks (failures)'
+      if (kind === 'checks:finished') return 'checks finished'
       return kind
     })
     .join(' · ')

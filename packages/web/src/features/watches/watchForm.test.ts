@@ -59,6 +59,12 @@ describe('toAddWatchRequest', () => {
     ])
   })
 
+  it('sends checks:finished on its own choice, with or without the checks kind', () => {
+    const kinds = { review: false, comment: false, checks: false, conflict: false }
+    const result = toAddWatchRequest(form({ pr: '1', checksFinished: true, kinds }))
+    expect(result.ok && result.body.kinds).toEqual(['checks:finished', 'closed'])
+  })
+
   it('drops checks entirely when it is off, regardless of the failures/all choice', () => {
     const result = toAddWatchRequest(
       form({

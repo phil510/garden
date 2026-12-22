@@ -90,9 +90,9 @@ describe('watchLineState', () => {
 
 describe('kindsLabel', () => {
   it('joins kinds and marks plain checks as failures only', () => {
-    expect(kindsLabel(['review', 'comment', 'checks', 'conflict', 'closed'])).toBe(
-      'review · comment · checks (failures) · conflict · closed',
-    )
+    expect(
+      kindsLabel(['review', 'comment', 'checks', 'checks:finished', 'conflict', 'closed']),
+    ).toBe('review · comment · checks (failures) · checks finished · conflict · closed')
   })
 
   it('renders checks:all as checks (all) without a separate checks entry', () => {
