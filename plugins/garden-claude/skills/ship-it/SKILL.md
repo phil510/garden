@@ -250,8 +250,8 @@ the moment humans and full CI start reading the PR.
 ### 6. Watch
 
 Route each digest per `event-routing.md` § Digest routing — `merged` → § Finish, `closed` → § Abort,
-both at once; one that carries only a checks outcome → `event-routing.md` § Checks outcomes; anything
-else to a fresh external reviewer with the line as `${DIGEST}`. You don't read GitHub to interpret a
+both at once; one that carries only a checks outcome or a failure §5 defers → `event-routing.md`
+§ Checks outcomes; anything else to a fresh external reviewer with the line as `${DIGEST}`. You don't read GitHub to interpret a
 digest; whoever gets the line does.
 
 Route each external reviewer report:

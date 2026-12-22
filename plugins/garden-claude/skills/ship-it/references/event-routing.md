@@ -15,13 +15,13 @@ decides that.
 Route off the line alone. Reading the PR to decide what the digest means is the job of whoever you
 hand it to, and doing it yourself spends your context on text that worker is about to read anyway.
 
-| Digest                                  | Action                                                                                                                            |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| ends in `merged`                        | SKILL.md's finish step, at once, even with a round in flight. Barrier — no further routing.                                       |
-| ends in `closed`                        | SKILL.md's abort path (`--status aborted`), at once; leave branch, worktree, commits and PR intact. Barrier — no further routing. |
-| carries only a checks outcome           | § Checks outcomes. No reviewer: there is nothing to classify.                                                                     |
-| anything else, while a review loop runs | `SendMessage` the line verbatim to that pipeline's review-loop worker, and defer what it doesn't own (§ During the review loop).  |
-| anything else, otherwise                | Fresh reviewer in external mode with `${PR_URL}` and the line as `${DIGEST}`.                                                     |
+| Digest                                                      | Action                                                                                                                            |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| ends in `merged`                                            | SKILL.md's finish step, at once, even with a round in flight. Barrier — no further routing.                                       |
+| ends in `closed`                                            | SKILL.md's abort path (`--status aborted`), at once; leave branch, worktree, commits and PR intact. Barrier — no further routing. |
+| carries only a checks outcome, a failure §5 defers, or both | § Checks outcomes. No reviewer: there is nothing to classify.                                                                     |
+| anything else, while a review loop runs                     | `SendMessage` the line verbatim to that pipeline's review-loop worker, and defer what it doesn't own (§ During the review loop).  |
+| anything else, otherwise                                    | Fresh reviewer in external mode with `${PR_URL}` and the line as `${DIGEST}`.                                                     |
 
 "While a review loop runs" means the brief names a loop and `pipeline-status.sh` reports
 `review_loop.outcome` as `pending` or `running`. With the loop `skipped`, every other digest
@@ -81,8 +81,9 @@ that step anyway. After it:
 - **finished, or no checks** → the merge-eligibility step, whatever the outcome: it decides what a
   failed, cancelled or missing check needs.
 - **still pending** → tell the user which checks. The finished outcome still follows.
+- **no outcome on the line**, only a deferred failure → nothing yet, for the same reason.
 
-When the line carries anything else too, route it by the table's last two rows; the merge-eligibility
+When the line carries anything a reviewer has to classify, route it by the table's last two rows; the merge-eligibility
 step runs once that round has reported.
 
 ## Dispositions
@@ -109,7 +110,7 @@ yet. Spawn an external reviewer with `${DIGEST}` `none` to record and classify i
 counted and audited like any other.
 
 `fix | escalate` is for undecided failures. A check the brief records as deferred by the user is
-already decided: a digest whose only failure is that check needs no reviewer, and a reviewer that
+already decided: on its own it needs no reviewer (§ Digest routing), and a reviewer that
 meets it alongside other activity records it as deferred without escalating again. To stop the
 wakes themselves, add `--ignore-check <name>` to the watch (`watch-pr` covers it) and append
 `> NOTE <iso> — orchestrator: PR watch ignores check <name>` — a watch re-created on resume starts
