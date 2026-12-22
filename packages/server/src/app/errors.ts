@@ -20,6 +20,9 @@ export class ReviewNotFoundError extends Error {}
 /** No local clone of the review request's repo is known, so there is nowhere to start a session. */
 export class NoLocalCloneError extends Error {}
 
+/** The directory to resume a session in is gone, and nothing stands in for it. */
+export class MissingDirectoryError extends Error {}
+
 /** A session asked to kill a session that is not its direct child. */
 export class NotCallersChildError extends Error {}
 

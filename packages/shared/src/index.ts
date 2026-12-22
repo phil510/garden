@@ -236,6 +236,12 @@ export interface CreateSessionResponse {
   /** The `callerSessionId` sent with a create names no session here, so no parent was recorded. */
   unknownCaller?: boolean
 }
+export interface ResumeSessionResponse {
+  id: string
+  tmuxName: string
+  /** Set when the session's directory was gone, so it resumed in its repo's main checkout. */
+  cwdFallback?: { missing: string; used: string }
+}
 export interface OkResponse {
   ok: true
 }

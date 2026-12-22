@@ -176,6 +176,7 @@ packages/server/src/
                    GhPort, FsWatchPort, HarnessPort
     projection.ts  owns current state; dispatch(event); subscribe(fn)
     sessions.ts    create / resume / kill use cases
+    resumeDirectory.ts  where a resume runs: the recorded cwd, or the main checkout once that is gone
     hooks.ts
     watches.ts     add / remove / list watch use cases and boot replay, all through one writer
     pipes.ts       registry of open pipe streams: connect, ack, close, hourly sweep, boot replay
@@ -435,8 +436,16 @@ and carries the selected ID through the operation.
   chosen by whether it still holds the session. If it does (a dead pane kept by
   `remain-on-exit`), `respawn-pane` restarts it in place, keeping the tmux name, any attached pane and the stored mapping, so a pane on stage
   comes back where it sits. If not (a historical session, a killed one, a restarted tmux server),
-  it creates a tmux session at the recorded cwd under a fresh name. The session id never changes,
+  it creates a tmux session under a fresh name. The session id never changes,
   so the card keeps its identity either way, and the UI offers one Resume action for both.
+
+  Both run at the recorded cwd. When that directory is gone, typically a removed worktree, the
+  session resumes in the main checkout of its repo, and the response's `cwdFallback` lets the web
+  console and the CLI say so. The checkout comes from the repo root resolved while the directory
+  existed, or else from the nearest surviving parent. With neither, resume fails naming the
+  missing directory. Nothing is persisted for this, so a worktree outside its repo can no longer
+  be placed once the server restarts.
+
 - **Kill** kills the tmux session and dispatches `session-unregistered`, which drops the
   id-to-name mapping. The session is `dead` with no tmux name at once, through the reducer. The
   transcript remains, so the session stays listed and resumable. A deliberate kill also clears the

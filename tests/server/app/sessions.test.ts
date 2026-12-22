@@ -1,8 +1,11 @@
 import { fakeClaudeHarness } from '../../support/claudeHarness.js'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { DEFAULT_UI_STATE } from '@garden/shared'
 import { aSession } from '@garden/shared/fixtures'
 import type { SessionState, UiState } from '@garden/shared'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import type { GardenEvent } from '../../../packages/server/src/domain/types.js'
 import type {
   OverlayState,
@@ -18,6 +21,17 @@ import {
   resumeSession,
   sendSessionMessage,
 } from '../../../packages/server/src/app/sessions.js'
+
+const scratch = mkdtempSync(join(tmpdir(), 'garden-sessions-'))
+/** Where resumed sessions live: resume looks for the directory on disk. */
+const repoDir = join(scratch, 'garden')
+mkdirSync(repoDir)
+afterAll(() => rmSync(scratch, { recursive: true, force: true }))
+
+const unusedGit = {
+  repoRoot: () => Promise.reject(new Error('not used by this test')),
+  isBareRepository: () => Promise.reject(new Error('not used by this test')),
+}
 
 const baseUiState: UiState = DEFAULT_UI_STATE
 
@@ -385,7 +399,7 @@ describe('createSession', () => {
 
 describe('resumeSession', () => {
   const settingsPath = '/home/.garden/claude-settings.json'
-  const deadSession = aSession({ id: 'sid-1', cwd: '/Users/dev/garden', tmuxName: 'garden' })
+  const deadSession = aSession({ id: 'sid-1', cwd: repoDir, tmuxName: 'garden' })
 
   it('respawns in place when tmux still holds the session', async () => {
     const respawned: unknown[] = []
@@ -400,6 +414,7 @@ describe('resumeSession', () => {
 
     const result = await resumeSession(
       {
+        git: unusedGit,
         tmux,
         projection,
         serverPort: 4310,
@@ -409,11 +424,15 @@ describe('resumeSession', () => {
     )
 
     expect(respawned).toEqual([
-      { name: 'garden', command: ['claude', '--resume', 'sid-1', '--settings', settingsPath] },
+      {
+        name: 'garden',
+        cwd: repoDir,
+        command: ['claude', '--resume', 'sid-1', '--settings', settingsPath],
+      },
     ])
     expect(result).toEqual({ id: 'sid-1', tmuxName: 'garden' })
     expect(dispatched).toEqual([
-      { type: 'session-registered', id: 'sid-1', tmuxName: 'garden', cwd: '/Users/dev/garden' },
+      { type: 'session-registered', id: 'sid-1', tmuxName: 'garden', cwd: repoDir },
     ])
   })
 
@@ -430,6 +449,7 @@ describe('resumeSession', () => {
 
     await resumeSession(
       {
+        git: unusedGit,
         tmux,
         projection,
         serverPort: 4310,
@@ -442,6 +462,7 @@ describe('resumeSession', () => {
     expect(respawned).toEqual([
       {
         name: 'garden',
+        cwd: repoDir,
         command: [
           'claude',
           '--resume',
@@ -468,6 +489,7 @@ describe('resumeSession', () => {
 
     await resumeSession(
       {
+        git: unusedGit,
         tmux,
         projection,
         serverPort: 4310,
@@ -479,6 +501,7 @@ describe('resumeSession', () => {
     expect(respawned).toEqual([
       {
         name: 'garden',
+        cwd: repoDir,
         command: [
           'claude',
           '--resume',
@@ -507,6 +530,7 @@ describe('resumeSession', () => {
 
     await resumeSession(
       {
+        git: unusedGit,
         tmux,
         projection,
         serverPort: 4310,
@@ -518,6 +542,7 @@ describe('resumeSession', () => {
     expect(respawned).toEqual([
       {
         name: 'garden',
+        cwd: repoDir,
         command: ['tsx', 'scripts/fake-claude.ts', '--resume', 'sid-1', '--settings', settingsPath],
       },
     ])
@@ -536,6 +561,7 @@ describe('resumeSession', () => {
 
     await resumeSession(
       {
+        git: unusedGit,
         tmux,
         projection,
         serverPort: 4310,
@@ -548,7 +574,7 @@ describe('resumeSession', () => {
     expect(created).toEqual([
       {
         name: 'garden',
-        cwd: '/Users/dev/garden',
+        cwd: repoDir,
         port: 4310,
         sessionId: 'sid-1',
         command: [
@@ -577,6 +603,7 @@ describe('resumeSession', () => {
 
     const result = await resumeSession(
       {
+        git: unusedGit,
         tmux,
         projection,
         serverPort: 4310,
@@ -588,7 +615,7 @@ describe('resumeSession', () => {
     expect(created).toEqual([
       {
         name: 'garden',
-        cwd: '/Users/dev/garden',
+        cwd: repoDir,
         port: 4310,
         sessionId: 'sid-1',
         command: ['claude', '--resume', 'sid-1', '--settings', settingsPath],
@@ -596,14 +623,14 @@ describe('resumeSession', () => {
     ])
     expect(result).toEqual({ id: 'sid-1', tmuxName: 'garden' })
     expect(dispatched).toEqual([
-      { type: 'session-registered', id: 'sid-1', tmuxName: 'garden', cwd: '/Users/dev/garden' },
+      { type: 'session-registered', id: 'sid-1', tmuxName: 'garden', cwd: repoDir },
     ])
   })
 
   it('derives a fresh name unique against a live tmux session the projection has lost track of', async () => {
     const staleSession = aSession({
       id: 'sid-1',
-      cwd: '/Users/dev/garden',
+      cwd: repoDir,
       tmuxName: 'garden-old',
     })
     const created: unknown[] = []
@@ -620,6 +647,7 @@ describe('resumeSession', () => {
 
     const result = await resumeSession(
       {
+        git: unusedGit,
         tmux,
         projection,
         serverPort: 4310,
@@ -632,12 +660,88 @@ describe('resumeSession', () => {
     expect(created).toEqual([
       {
         name: 'garden-2',
-        cwd: '/Users/dev/garden',
+        cwd: repoDir,
         port: 4310,
         sessionId: 'sid-1',
         command: ['claude', '--resume', 'sid-1', '--settings', settingsPath],
       },
     ])
+  })
+
+  it.each([
+    ['the dead pane', [{ session: 'removed', dead: true, exitCode: 0 }], 'removed'],
+    ['a new tmux session', [], 'garden'],
+  ])(
+    'resumes in the main checkout through %s when the recorded directory is gone, and says so',
+    async (_label, panes, tmuxName) => {
+      const missing = join(repoDir, '.worktrees', 'removed')
+      const started: { name: string; cwd: string }[] = []
+      const start = ({ name, cwd }: { name: string; cwd: string }) => {
+        started.push({ name, cwd })
+        return Promise.resolve()
+      }
+      const launchedIn: string[] = []
+      const harness = fakeClaudeHarness(settingsPath, () => ['claude'])
+      const { projection, dispatched } = fakeProjection([
+        aSession({ id: 'sid-1', cwd: missing, repoRoot: null, tmuxName: 'removed' }),
+      ])
+
+      const result = await resumeSession(
+        {
+          git: {
+            repoRoot: () => Promise.resolve(repoDir),
+            isBareRepository: () => Promise.resolve(false),
+          },
+          tmux: fakeTmux({
+            listPanes: () => Promise.resolve(panes),
+            respawnPane: start,
+            newSession: start,
+          }),
+          projection,
+          serverPort: 4310,
+          harness: {
+            ...harness,
+            resumeCommand: (request) => {
+              launchedIn.push(request.cwd)
+              return harness.resumeCommand(request)
+            },
+          },
+        },
+        { id: 'sid-1' },
+      )
+
+      expect(started).toEqual([{ name: tmuxName, cwd: repoDir }])
+      expect(launchedIn).toEqual([repoDir])
+      expect(result).toEqual({
+        id: 'sid-1',
+        tmuxName,
+        cwdFallback: { missing, used: repoDir },
+      })
+      expect(dispatched).toEqual([
+        { type: 'session-registered', id: 'sid-1', tmuxName, cwd: repoDir },
+      ])
+    },
+  )
+
+  it('starts nothing when the recorded directory is gone and no main checkout is found', async () => {
+    const missing = join(scratch, 'gone')
+    const { projection, dispatched } = fakeProjection([
+      aSession({ id: 'sid-1', cwd: missing, repoRoot: null, tmuxName: null }),
+    ])
+
+    await expect(
+      resumeSession(
+        {
+          git: unusedGit,
+          tmux: fakeTmux(),
+          projection,
+          serverPort: 4310,
+          harness: fakeClaudeHarness(settingsPath, () => ['claude']),
+        },
+        { id: 'sid-1' },
+      ),
+    ).rejects.toThrow(missing)
+    expect(dispatched).toEqual([])
   })
 
   it('does not dispatch when the in-place mechanism throws', async () => {
@@ -650,6 +754,7 @@ describe('resumeSession', () => {
     await expect(
       resumeSession(
         {
+          git: unusedGit,
           tmux,
           projection,
           serverPort: 4310,
@@ -671,6 +776,7 @@ describe('resumeSession', () => {
     await expect(
       resumeSession(
         {
+          git: unusedGit,
           tmux,
           projection,
           serverPort: 4310,
@@ -702,6 +808,7 @@ describe('resumeSession', () => {
 
     await resumeSession(
       {
+        git: unusedGit,
         tmux,
         projection,
         serverPort: 4310,
@@ -724,6 +831,7 @@ describe('resumeSession', () => {
     // uiState()/updateOverlay are ever called, so nothing needs overriding.
     await resumeSession(
       {
+        git: unusedGit,
         tmux,
         projection: soloProjection,
         serverPort: 4310,
@@ -750,6 +858,7 @@ describe('resumeSession', () => {
 
     await resumeSession(
       {
+        git: unusedGit,
         tmux,
         projection: memberProjection,
         serverPort: 4310,
@@ -769,6 +878,7 @@ describe('resumeSession', () => {
     await expect(
       resumeSession(
         {
+          git: unusedGit,
           tmux,
           projection,
           serverPort: 4310,
@@ -1013,7 +1123,7 @@ describe('launch preparation', () => {
 describe('resume binding freshness', () => {
   it('builds the resume command after asynchronous pane discovery and launch preparation', async () => {
     const { projection } = fakeProjection([
-      aSession({ id: 'garden', cwd: '/repo', tmuxName: 'held', liveness: 'dead' }),
+      aSession({ id: 'garden', cwd: repoDir, tmuxName: 'held', liveness: 'dead' }),
     ])
     let currentNative = 'old'
     let release:
@@ -1025,6 +1135,7 @@ describe('resume binding freshness', () => {
     const launched: unknown[] = []
     const pending = resumeSession(
       {
+        git: unusedGit,
         projection,
         serverPort: 4311,
         tmux: fakeTmux({
@@ -1058,12 +1169,13 @@ describe('resume binding freshness', () => {
   })
   it('rolls launch preparation back if building the resume command fails', async () => {
     const { projection, dispatched } = fakeProjection([
-      aSession({ id: 'garden', cwd: '/repo', liveness: 'dead' }),
+      aSession({ id: 'garden', cwd: repoDir, liveness: 'dead' }),
     ])
     let rolledBack = false
     await expect(
       resumeSession(
         {
+          git: unusedGit,
           projection,
           serverPort: 4311,
           tmux: fakeTmux(),

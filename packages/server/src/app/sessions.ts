@@ -1,11 +1,17 @@
 import { randomUUID } from 'node:crypto'
-import type { EffortLevel, SendSessionMessageRequest, SessionState } from '@garden/shared'
+import type {
+  EffortLevel,
+  ResumeSessionResponse,
+  SendSessionMessageRequest,
+  SessionState,
+} from '@garden/shared'
 import type { PermissionMode } from '../config.js'
 import { withoutAlert } from '../domain/alerts.js'
 import { deriveTmuxName } from '../domain/tmuxName.js'
 import { NotCallersChildError, SessionNotFoundError, SessionMessagingError } from './errors.js'
-import type { HarnessPort, TmuxPaneFact, TmuxPort } from './ports.js'
+import type { GitPort, HarnessPort, TmuxPaneFact, TmuxPort } from './ports.js'
 import type { Projection } from './projection.js'
+import { resumeDirectory } from './resumeDirectory.js'
 import { resolveSessionTarget } from './sessionTargets.js'
 import { recordSpawn, setArchived } from './swarms.js'
 
@@ -35,11 +41,6 @@ export interface ResumeSessionRequest {
   readonly effort?: EffortLevel
 }
 
-export interface ResumeSessionResult {
-  readonly id: string
-  readonly tmuxName: string
-}
-
 export interface KillSessionRequest {
   readonly id: string
   /** The session asking. Absent for a person at a shell or the web console, who may kill anything. */
@@ -55,6 +56,10 @@ export interface SessionsDeps {
     'spawnCommand' | 'resumeCommand' | 'initialStatus' | 'beforeLaunch' | 'sendMessage'
   >
   readonly permissionMode?: PermissionMode
+}
+
+export interface ResumeSessionDeps extends SessionsDeps {
+  readonly git: Pick<GitPort, 'repoRoot' | 'isBareRepository'>
 }
 
 export function findSession(projection: Projection, id: string): SessionState {
@@ -164,18 +169,20 @@ function unarchiveResumedSwarm(deps: SessionsDeps, sessionId: string): void {
 /**
  * Resumes a dead session by whichever mechanism fits: `respawn-pane` in place when
  * tmux still holds the session (a dead pane kept by `remain-on-exit`), otherwise a
- * fresh tmux session at the recorded cwd. The session id never changes either way.
+ * fresh tmux session. Both start in the recorded cwd, or in the directory standing in for one
+ * that is gone. The session id never changes either way.
  */
 export async function resumeSession(
-  deps: SessionsDeps,
+  deps: ResumeSessionDeps,
   request: ResumeSessionRequest,
-): Promise<ResumeSessionResult> {
-  const { tmux, projection, serverPort, harness, permissionMode } = deps
+): Promise<ResumeSessionResponse> {
+  const { git, tmux, projection, serverPort, harness, permissionMode } = deps
   const session = resolveSessionTarget(projection.sessions(), request.id)
   const { id } = session
+  const cwd = await resumeDirectory(git, session)
   const launchRequest = {
     id,
-    cwd: session.cwd,
+    cwd,
     ...(request.model === undefined ? {} : { model: request.model }),
     ...(request.effort === undefined ? {} : { effort: request.effort }),
     ...(permissionMode === undefined ? {} : { permissionMode }),
@@ -187,14 +194,14 @@ export async function resumeSession(
   const reusePane = priorName !== null && panes.some((pane) => pane.session === priorName)
   const tmuxName = reusePane
     ? priorName
-    : deriveTmuxName(session.cwd, takenTmuxNames(projection, panes, id))
+    : deriveTmuxName(cwd, takenTmuxNames(projection, panes, id))
   try {
     const command = harness.resumeCommand(launchRequest)
-    if (reusePane) await tmux.respawnPane({ name: tmuxName, command })
+    if (reusePane) await tmux.respawnPane({ name: tmuxName, cwd, command })
     else
       await tmux.newSession({
         name: tmuxName,
-        cwd: session.cwd,
+        cwd,
         port: serverPort,
         sessionId: session.id,
         command,
@@ -209,14 +216,13 @@ export async function resumeSession(
     type: 'session-registered',
     id,
     tmuxName,
-    cwd: session.cwd,
+    cwd,
     ...name,
     ...(reported === undefined ? {} : { reported }),
   })
-  const result = { id, tmuxName }
-
   unarchiveResumedSwarm(deps, id)
-  return result
+  if (cwd === session.cwd) return { id, tmuxName }
+  return { id, tmuxName, cwdFallback: { missing: session.cwd, used: cwd } }
 }
 
 /**
