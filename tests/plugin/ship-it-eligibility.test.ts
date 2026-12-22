@@ -239,15 +239,20 @@ describe('ship-it pipeline-eligibility.sh', { timeout: 30_000 }, () => {
 
     expect(withChecks('CLEAN', 'pass', 'pending', 'fail')).toMatchObject({
       result: 'action',
-      conditions: { checks: { status: 'action', detail: { failed: ['fail'] } } },
+      conditions: {
+        checks: { status: 'action', detail: { failed: ['fail'], pending: ['pending'] } },
+      },
     })
     expect(withChecks('CLEAN', 'pass', 'cancel')).toMatchObject({
       result: 'action',
       conditions: { checks: { status: 'action', detail: { cancelled: ['cancel'] } } },
     })
-    expect(withChecks('UNSTABLE', 'pass', 'pending')).toMatchObject({
+    expect(withChecks('UNSTABLE', 'pass', 'cancel', 'pending')).toMatchObject({
       result: 'settling',
-      conditions: { merge_state: { status: 'settling' }, checks: { status: 'settling' } },
+      conditions: {
+        merge_state: { status: 'settling' },
+        checks: { status: 'settling', detail: { cancelled: ['cancel'], pending: ['pending'] } },
+      },
     })
   })
 
@@ -361,15 +366,17 @@ describe('ship-it pipeline-eligibility.sh', { timeout: 30_000 }, () => {
   it('says when checks are overdue, since their report may already have come', () => {
     const checksDetail = (github: Github) => pipeline({ 0: github }).eligibility()
     const pending = { checks: [check('build', 'pending')] }
+    const failing = { checks: [check('build', 'pending'), check('lint', 'fail')] }
     const noChecks = { ...NO_CHECKS, workflows: { total_count: 1 } }
     for (const [github, reason, overdue] of [
       [{ ...pending, activity: pushed(-29 * MINUTE) }, 'pending', false],
       [{ ...pending, activity: pushed(-30 * MINUTE) }, 'pending', true],
+      [{ ...failing, activity: pushed(-30 * MINUTE) }, 'failed', true],
       [{ ...noChecks, activity: pushed(-9 * MINUTE) }, 'none', false],
       [{ ...noChecks, activity: pushed(-10 * MINUTE) }, 'none', true],
     ] as const) {
       expect(checksDetail(github)).toMatchObject({
-        conditions: { checks: { status: 'settling', detail: { reason, overdue } } },
+        conditions: { checks: { detail: { reason, overdue } } },
       })
     }
   })

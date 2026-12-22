@@ -45,10 +45,11 @@ ok):
                that, a failed check is action even while others are pending,
                pending checks are settling, a cancelled check is action once
                nothing is pending, and no checks at all is settling unless
-               no_ci. An action detail is {failed[], cancelled[]}. A settling
-               one is {reason: recent | pending | none, pending[], overdue};
-               overdue means pending for 30 minutes, or none for 10, since
-               that same time.
+               no_ci. detail names every check that hasn't passed, so a
+               failure doesn't hide one still running: {reason: recent |
+               failed | pending | cancelled | none, failed[], cancelled[],
+               pending[], overdue}. overdue means still pending 30 minutes
+               after that same time, or none after 10.
 
 no_ci is true when a mergeable PR has no checks 10 minutes after that time and
 the repo has no Actions workflows; checks is then ok, with no CI behind it.
@@ -220,12 +221,13 @@ result=$(jq -cn --argjson v "$VIEW" --argjson checks "$CHECKS" --argjson no_ci "
         ($p.events[] | select(.fix_findings > 0 and (.has_fix_round | not)) | "fix findings with no fix round: \(.file)") ]
       | if . == [] then ok else action(.) end),
     threads: ($threads | if . == [] then ok else action(.) end),
-    checks: ({none: 600, pending: 1800}[$checks.state] as $limit
-      | {pending: $checks.pending, overdue: ($limit != null and $age >= $limit)} as $wait
-      | if $age < 180 then settling({reason: "recent"} + $wait)
-      elif $checks.state == "passed" or $no_ci then ok
-      elif $limit != null then settling({reason: $checks.state} + $wait)
-      else action({failed: $checks.failed, cancelled: $checks.cancelled}) end)
+    checks: ($checks.state as $state
+      | {reason: $state, failed: $checks.failed, cancelled: $checks.cancelled, pending: $checks.pending,
+          overdue: (($checks.pending != [] and $age >= 1800) or ($state == "none" and $age >= 600))} as $detail
+      | if $age < 180 then settling($detail + {reason: "recent"})
+      elif $state == "passed" or $no_ci then ok
+      elif $state == "pending" or $state == "none" then settling($detail)
+      else action($detail) end)
   } as $c
   | [$c[].status] as $s
   | { result: (if any($s[]; . == "action") then "action"
