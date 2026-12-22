@@ -41,12 +41,12 @@ If garden rejects the kind, its server is older than this plugin; ask the user t
 restart it. `checks:all` instead reports each passing check as it lands, which wakes you many times
 and never says that was the last one.
 
-Re-running `garden watch` for a watch that still exists changes only what you pass: without `--on` it keeps the kinds, without the ignore flags it keeps the ignores. But `/clear` ends
-a session's watches, and a re-run after that creates a fresh watch with the default kinds and no
-ignores, which silently drops a `checks:finished` or an ignored check. So when unsure the watch
-survived, repeat every flag you passed (`--on` and each `--ignore-check`); there is no need to
-check first. `references/cli.md` in the
-`orchestrate-sessions` skill has the flags and the kinds.
+Re-running `garden watch` for a watch that still exists changes only what you pass: without `--on`
+it keeps the kinds, without the ignore flags it keeps the ignores. But `/clear` ends a session's
+watches, and a re-run after that creates a fresh watch with the default kinds and no ignores, which
+silently drops a `checks:finished` or an ignored check. So when unsure the watch survived, repeat
+every flag you passed (`--on` and each `--ignore-check`); there is no need to check first.
+`references/cli.md` in the `orchestrate-sessions` skill has the flags and the kinds.
 
 Confirm it took with `garden watches`: your PR should be listed with status `active`. Status `error`
 means garden cannot reach GitHub or the repo; `garden watches --json` shows the entry's `errorReason`.

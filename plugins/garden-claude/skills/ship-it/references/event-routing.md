@@ -89,7 +89,8 @@ rows; the merge-eligibility step waits until that round has reported.
 Bot and human comments get the same dispositions:
 
 - `fix` → wake the implementer in `fix-round` mode with the event file; it commits, replies, and
-  resolves the conversation. The round's end leads to the merge-eligibility step. Subject to the **Round cap** below.
+  resolves the conversation. The round's end leads to the merge-eligibility step. Subject to the
+  **Round cap** below.
 - `decline` → nothing to dispatch: the reviewer has already replied with the reason and left the
   conversation open for visibility. An open declined thread doesn't hold the merge.
 - `escalate` → the reviewer annotates and sends `ESCALATING`; resolve it (`escalate-resume.md`),

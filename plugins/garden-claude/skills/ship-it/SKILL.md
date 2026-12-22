@@ -286,7 +286,8 @@ Two things the script can't see come first:
   the draft's, and they can all pass before the rest have started. The outcome that writes the note
   leads back here.
 
-With neither in the way, the PR is eligible when `result` is `pass`. An exit 2 is a failed reading, never a pass; run it again, and tell the user if it persists.
+With neither in the way, the PR is eligible when `result` is `pass`. An exit 2 is a failed reading,
+never a pass; run it again, and tell the user if it persists.
 
 - **`action`** → act on each condition that needs it:
   - **`pr`** → merged is § Finish and closed is § Abort. A draft goes back to wherever the pre-ready
