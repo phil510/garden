@@ -34,7 +34,6 @@ jesc() {
 # Tries GNU date first, then BSD/macOS date.
 iso_to_epoch() {
   local iso="$1" out
-  [ -n "$iso" ] || return 0 # GNU date reads an empty string as today's midnight
   out=$(date -u -d "$iso" '+%s' 2>/dev/null) || out=''
   case "$out" in
     '' | *[!0-9]*) out=$(date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$iso" '+%s' 2>/dev/null) || out='' ;;
@@ -100,51 +99,4 @@ count_fix_findings() {
 # copy may hold `## Developer round` sections.
 has_fix_round() {
   grep -qE '^## (Fix|Developer) round' "$1"
-}
-
-# Resolve the pipeline's PR into PR_URL, PR_OWNER, PR_REPO and PR_NUMBER, for scripts that read GitHub.
-# shellcheck disable=SC2034  # these globals are consumed by the sourcing script
-resolve_pr() {
-  command -v gh > /dev/null 2>&1 || die 'gh not found'
-  command -v jq > /dev/null 2>&1 || die 'jq not found'
-  [ -f "$WORKFLOW" ] || die "no workflow.md for branch '$BRANCH': $WORKFLOW"
-  PR_URL=$(workflow_field "$WORKFLOW" 'PR')
-  local pattern='^https://[^/]+/([^/]+)/([^/]+)/pull/([0-9]+)$'
-  [[ "$PR_URL" =~ $pattern ]] || die "no PR URL in $WORKFLOW: '$PR_URL'"
-  PR_OWNER=${BASH_REMATCH[1]} PR_REPO=${BASH_REMATCH[2]} PR_NUMBER=${BASH_REMATCH[3]}
-}
-
-# Run gh, passing on its stderr only when it fails. gh adds hints for agents to stderr on each read
-# of an open PR, which a polling loop would repeat into its caller's context dozens of times.
-gh_read() {
-  local err rc=0
-  err=$(mktemp) || return 1
-  gh "$@" 2> "$err" || rc=$?
-  if [ "$rc" -ne 0 ]; then cat "$err" >&2; fi
-  rm -f "$err"
-  return "$rc"
-}
-
-# Read the PR's checks into CHECKS: {state, failed[], cancelled[], pending[], last_started}.
-# Takes `gh pr view` JSON holding statusCheckRollup: an empty rollup is the state `none`, where
-# `gh pr checks` would only exit 1 with a message. A failure outranks a pending check, and a
-# pending one a cancelled one, since a cancelled run is often being replaced.
-read_checks() {
-  local count raw='[]'
-  count=$(jq -e 'if has("statusCheckRollup") then .statusCheckRollup // [] | length
-                 else error("no statusCheckRollup") end' <<< "$1") || die 'could not read the check rollup'
-  if [ "$count" -gt 0 ]; then
-    raw=$(gh_read pr checks "$PR_URL" --json name,bucket,startedAt) || die "gh pr checks failed for $PR_URL"
-  fi
-  # shellcheck disable=SC2034  # consumed by the sourcing script
-  CHECKS=$(jq -cn --argjson c "$raw" '
-    def named($b): [$c[] | select(.bucket == $b) | .name];
-    { failed: named("fail"), cancelled: named("cancel"), pending: named("pending"),
-      last_started: ([$c[].startedAt // empty] | max) }
-    | .state = (if ($c | length) == 0 then "none"
-        elif .failed != [] then "failed"
-        elif .pending != [] then "pending"
-        elif .cancelled != [] then "cancelled"
-        elif all($c[]; .bucket == "pass" or .bucket == "skipping") then "passed"
-        else error("unknown check bucket") end)') || die 'could not parse gh pr checks output'
 }

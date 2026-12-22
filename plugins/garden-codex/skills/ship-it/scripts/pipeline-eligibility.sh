@@ -10,19 +10,18 @@ HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 usage() {
   cat <<'EOT'
-Usage: pipeline-eligibility.sh --worktree <abs-path> [--branch <name>] [--wait]
+Usage: pipeline-eligibility.sh --worktree <abs-path> [--branch <name>]
 
 Branch defaults to whatever <worktree>/.ship-it/active names. The PR is the
 one in workflow.md's `PR` field.
 
---wait re-reads every 30 seconds while the result is `settling`, for up to 30
-minutes. Run it as a background command.
-
-Prints JSON: result, head, no_ci, timed_out, conditions{}.
+Prints JSON: result, head, no_ci, conditions{}. It reads once, apart from up to
+a minute of retries while GitHub computes mergeability.
 
 result is `action` if any condition needs action, else `settling` if any is
 still settling, else `pass`. It covers only the conditions below. It can't
-see a worker that is mid-round, so `pass` alone doesn't clear the merge.
+see a worker that is mid-round, or a check that hasn't registered yet, so
+`pass` alone doesn't clear the merge.
 
 Each condition has a status (ok | settling | action) and a detail (null when
 ok):
@@ -47,25 +46,75 @@ no_ci is true when a mergeable PR has no checks, the repo has no Actions
 workflows, and the head was pushed at least 10 minutes ago; checks is then
 ok, with no CI behind it.
 
-timed_out is true when --wait gave up with the result still `settling`.
-
 A gh or parse failure exits 2 with no JSON.
 EOT
 }
 
-WORKTREE='' BRANCH_ARG='' WAIT=''
+WORKTREE='' BRANCH_ARG=''
 while [ $# -gt 0 ]; do
   case "$1" in
     --worktree) WORKTREE="${2-}"; shift 2 ;;
     --branch) BRANCH_ARG="${2-}"; shift 2 ;;
-    --wait) WAIT=1; shift ;;
     -h | --help) usage; exit 0 ;;
     *) usage >&2; usage_die "unknown argument: $1" ;;
   esac
 done
 
-resolve_pipeline "$WORKTREE" "$BRANCH_ARG"
-resolve_pr
+# Resolve the pipeline's PR into PR_URL, PR_OWNER, PR_REPO and PR_NUMBER.
+resolve_pr() {
+  command -v gh > /dev/null 2>&1 || die 'gh not found'
+  command -v jq > /dev/null 2>&1 || die 'jq not found'
+  [ -f "$WORKFLOW" ] || die "no workflow.md for branch '$BRANCH': $WORKFLOW"
+  PR_URL=$(workflow_field "$WORKFLOW" 'PR')
+  local pattern='^https://[^/]+/([^/]+)/([^/]+)/pull/([0-9]+)$'
+  [[ "$PR_URL" =~ $pattern ]] || die "no PR URL in $WORKFLOW: '$PR_URL'"
+  PR_OWNER=${BASH_REMATCH[1]} PR_REPO=${BASH_REMATCH[2]} PR_NUMBER=${BASH_REMATCH[3]}
+}
+
+# Run gh, passing on its stderr only when it fails: gh adds hints for agents to stderr on every read
+# of an open PR, and stderr here means an error.
+gh_read() {
+  local err rc=0
+  err=$(mktemp) || return 1
+  gh "$@" 2> "$err" || rc=$?
+  if [ "$rc" -ne 0 ]; then cat "$err" >&2; fi
+  rm -f "$err"
+  return "$rc"
+}
+
+# Read the PR's checks into CHECKS: {state, failed[], cancelled[], pending[]}. An empty rollup in VIEW
+# is the state `none`, where `gh pr checks` would only exit 1 with a message. A failure outranks a
+# pending check, and a pending one a cancelled one, since a cancelled run is often being replaced.
+read_checks() {
+  local count raw='[]'
+  count=$(jq -e 'if has("statusCheckRollup") then .statusCheckRollup // [] | length
+                 else error("no statusCheckRollup") end' <<< "$VIEW") || die 'could not read the check rollup'
+  if [ "$count" -gt 0 ]; then
+    raw=$(gh_read pr checks "$PR_URL" --json name,bucket) || die "gh pr checks failed for $PR_URL"
+  fi
+  CHECKS=$(jq -cn --argjson c "$raw" '
+    def named($b): [$c[] | select(.bucket == $b) | .name];
+    { failed: named("fail"), cancelled: named("cancel"), pending: named("pending") }
+    | .state = (if ($c | length) == 0 then "none"
+        elif .failed != [] then "failed"
+        elif .pending != [] then "pending"
+        elif .cancelled != [] then "cancelled"
+        elif all($c[]; .bucket == "pass" or .bucket == "skipping") then "passed"
+        else error("unknown check bucket") end)') || die 'could not parse gh pr checks output'
+}
+
+# Set VIEW to the PR as GitHub has it. GitHub works out mergeability only when asked, so a first
+# read is often UNKNOWN; give it a minute.
+read_view() {
+  local try
+  for try in 1 2 3 4 5 6 7; do
+    VIEW=$(gh_read pr view "$PR_URL" --json \
+      state,isDraft,mergeable,mergeStateStatus,reviewDecision,headRefName,headRefOid,statusCheckRollup) \
+      || die "gh pr view failed for $PR_URL"
+    jq -e '.state == "OPEN" and .mergeStateStatus == "UNKNOWN"' <<< "$VIEW" > /dev/null || return 0
+    [ "$try" -eq 7 ] || sleep 10
+  done
+}
 
 # shellcheck disable=SC2016  # GraphQL variables, not shell ones
 THREADS_QUERY='query($o:String!,$r:String!,$n:Int!,$endCursor:String){
@@ -77,18 +126,19 @@ THREADS_QUERY='query($o:String!,$r:String!,$n:Int!,$endCursor:String){
 # Set NO_CI. Having no checks yet looks the same as having no CI, and guessing wrong either merges
 # untested code or waits forever.
 read_no_ci() {
-  local view="$1" head workflows pushes pushed
+  local head workflows pushes pushed
   NO_CI='false'
-  jq -e '.mergeable == "MERGEABLE"' <<< "$view" > /dev/null || return 0
+  jq -e '.mergeable == "MERGEABLE"' <<< "$VIEW" > /dev/null || return 0
   [ "$(jq -r '.state' <<< "$CHECKS")" = 'none' ] || return 0
   workflows=$(gh_read api "repos/$PR_OWNER/$PR_REPO/actions/workflows" | jq -e '.total_count | numbers') \
     || die 'could not count Actions workflows'
   [ "$workflows" -eq 0 ] || return 0
-  head=$(jq -r '.headRefOid' <<< "$view")
+  head=$(jq -r '.headRefOid' <<< "$VIEW")
   pushes=$(gh_read api -X GET "repos/$PR_OWNER/$PR_REPO/activity" \
-    -f "ref=refs/heads/$(jq -r '.headRefName' <<< "$view")") || die 'could not read the branch activity'
+    -f "ref=refs/heads/$(jq -r '.headRefName' <<< "$VIEW")") || die 'could not read the branch activity'
   pushed=$(jq -r --arg head "$head" '[.[] | select(.after == $head) | .timestamp] | max // empty' <<< "$pushes") \
     || die 'could not parse the branch activity'
+  [ -n "$pushed" ] || return 0
   pushed=$(iso_to_epoch "$pushed")
   if [ -n "$pushed" ] && [ $(($(date +%s) - pushed)) -ge 600 ]; then NO_CI='true'; fi
 }
@@ -103,70 +153,56 @@ handled_comments() {
   done | jq -cRn '[inputs]'
 }
 
-evaluate() {
-  local view pipeline threads handled head_after
-  view=$(gh_read pr view "$PR_URL" --json \
-    state,isDraft,mergeable,mergeStateStatus,reviewDecision,headRefName,headRefOid,statusCheckRollup) \
-    || die "gh pr view failed for $PR_URL"
-  read_checks "$view"
-  read_no_ci "$view"
-  pipeline=$("$HERE/pipeline-status.sh" --worktree "$WORKTREE" --branch "$BRANCH") \
-    || die 'pipeline-status.sh failed'
-  threads=$(gh_read api graphql --paginate -F "o=$PR_OWNER" -F "r=$PR_REPO" -F "n=$PR_NUMBER" \
-    -f "query=$THREADS_QUERY") || die 'could not read the review threads'
-  handled=$(handled_comments) || die 'could not read the event files'
-  threads=$(jq -cs --argjson handled "$handled" 'if length == 0 then error("no response") else
-      [ .[] | .data.viewer.login as $me
-        | .data.repository.pullRequest.reviewThreads.nodes[]
-        | select(.isResolved | not) | .comments.nodes[0]
-        | select(.author.login != $me)
-        | select((.fullDatabaseId | tostring) as $id | $handled | index($id) | not) | .url ] end' <<< "$threads") \
-    || die 'could not parse the review threads'
-  head_after=$(gh_read pr view "$PR_URL" --json headRefOid) || die "gh pr view failed for $PR_URL"
+resolve_pipeline "$WORKTREE" "$BRANCH_ARG"
+resolve_pr
+read_view
+read_checks
+read_no_ci
+pipeline=$("$HERE/pipeline-status.sh" --worktree "$WORKTREE" --branch "$BRANCH") \
+  || die 'pipeline-status.sh failed'
+threads=$(gh_read api graphql --paginate -F "o=$PR_OWNER" -F "r=$PR_REPO" -F "n=$PR_NUMBER" \
+  -f "query=$THREADS_QUERY") || die 'could not read the review threads'
+handled=$(handled_comments) || die 'could not read the event files'
+threads=$(jq -cs --argjson handled "$handled" 'if length == 0 then error("no response") else
+    [ .[] | .data.viewer.login as $me
+      | .data.repository.pullRequest.reviewThreads.nodes[]
+      | select(.isResolved | not) | .comments.nodes[0]
+      | select(.author.login != $me)
+      | select((.fullDatabaseId | tostring) as $id | $handled | index($id) | not) | .url ] end' <<< "$threads") \
+  || die 'could not parse the review threads'
+head_after=$(gh_read pr view "$PR_URL" --json headRefOid) || die "gh pr view failed for $PR_URL"
 
-  RESULT=$(jq -cn --argjson v "$view" --argjson checks "$CHECKS" --argjson no_ci "$NO_CI" \
-    --argjson p "$pipeline" --argjson threads "$threads" --argjson after "$head_after" '
-    def ok: {status: "ok", detail: null};
-    def settling($d): {status: "settling", detail: $d};
-    def action($d): {status: "action", detail: $d};
-    {
-      pr: (if $v.state != "OPEN" then action("PR is \($v.state)")
-        elif $v.isDraft then action("PR is a draft") else ok end),
-      merge_state: ($v.mergeStateStatus as $s
-        | if $s == "DIRTY" or $v.mergeable == "CONFLICTING" then action("conflicts with the base")
-          elif $s == "CLEAN" then ok
-          elif $s == "UNKNOWN" then settling("UNKNOWN: GitHub is still computing mergeability")
-          elif $s == "BLOCKED" then
-            settling("BLOCKED by branch protection; review decision: \($v.reviewDecision // "" | if . == "" then "none" else . end)")
-          elif $s == "UNSTABLE" then settling("UNSTABLE: a check failed or is unfinished")
-          else action("mergeStateStatus is \($s)") end),
-      head: (if $v.headRefOid == $after.headRefOid then ok
-        else settling("head moved to \($after.headRefOid) during the reading") end),
-      pipeline: ([ ($p.open_escalations[] | "open escalation: \(.)"),
-          ($p.events[] | select(.kind == "activity" and (.classified | not)) | "unclassified: \(.file)"),
-          ($p.events[] | select(.fix_findings > 0 and (.has_fix_round | not)) | "fix findings with no fix round: \(.file)") ]
-        | if . == [] then ok else action(.) end),
-      threads: ($threads | if . == [] then ok else action(.) end),
-      checks: (if $checks.state == "passed" or $no_ci then ok
-        elif $checks.state == "none" then settling("no checks reported")
-        elif $checks.state == "pending" then settling({pending: $checks.pending})
-        else action({failed: $checks.failed, cancelled: $checks.cancelled}) end)
-    } as $c
-    | [$c[].status] as $s
-    | { result: (if any($s[]; . == "action") then "action"
-          elif any($s[]; . == "settling") then "settling" else "pass" end),
-        head: $v.headRefOid, no_ci: $no_ci, timed_out: false, conditions: $c }') \
-    || die 'could not evaluate the readings'
-}
-
-start=$(date +%s)
-while :; do
-  evaluate
-  [ -n "$WAIT" ] && [ "$(jq -r '.result' <<< "$RESULT")" = 'settling' ] || break
-  if [ $(($(date +%s) - start)) -ge 1800 ]; then
-    RESULT=$(jq -c '.timed_out = true' <<< "$RESULT")
-    break
-  fi
-  sleep 30
-done
-printf '%s\n' "$RESULT"
+result=$(jq -cn --argjson v "$VIEW" --argjson checks "$CHECKS" --argjson no_ci "$NO_CI" \
+  --argjson p "$pipeline" --argjson threads "$threads" --argjson after "$head_after" '
+  def ok: {status: "ok", detail: null};
+  def settling($d): {status: "settling", detail: $d};
+  def action($d): {status: "action", detail: $d};
+  {
+    pr: (if $v.state != "OPEN" then action("PR is \($v.state)")
+      elif $v.isDraft then action("PR is a draft") else ok end),
+    merge_state: ($v.mergeStateStatus as $s
+      | if $s == "DIRTY" or $v.mergeable == "CONFLICTING" then action("conflicts with the base")
+        elif $s == "CLEAN" then ok
+        elif $s == "UNKNOWN" then settling("UNKNOWN: GitHub is still computing mergeability")
+        elif $s == "BLOCKED" then
+          settling("BLOCKED by branch protection; review decision: \($v.reviewDecision // "" | if . == "" then "none" else . end)")
+        elif $s == "UNSTABLE" then settling("UNSTABLE: a check failed or is unfinished")
+        else action("mergeStateStatus is \($s)") end),
+    head: (if $v.headRefOid == $after.headRefOid then ok
+      else settling("head moved to \($after.headRefOid) during the reading") end),
+    pipeline: ([ ($p.open_escalations[] | "open escalation: \(.)"),
+        ($p.events[] | select(.kind == "activity" and (.classified | not)) | "unclassified: \(.file)"),
+        ($p.events[] | select(.fix_findings > 0 and (.has_fix_round | not)) | "fix findings with no fix round: \(.file)") ]
+      | if . == [] then ok else action(.) end),
+    threads: ($threads | if . == [] then ok else action(.) end),
+    checks: (if $checks.state == "passed" or $no_ci then ok
+      elif $checks.state == "none" then settling("no checks reported")
+      elif $checks.state == "pending" then settling({pending: $checks.pending})
+      else action({failed: $checks.failed, cancelled: $checks.cancelled}) end)
+  } as $c
+  | [$c[].status] as $s
+  | { result: (if any($s[]; . == "action") then "action"
+        elif any($s[]; . == "settling") then "settling" else "pass" end),
+      head: $v.headRefOid, no_ci: $no_ci, conditions: $c }') \
+  || die 'could not evaluate the readings'
+printf '%s\n' "$result"

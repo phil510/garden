@@ -177,11 +177,13 @@ caller's own `GARDEN_SESSION_ID`; with neither, the command fails with `garden: 
 is not set`. `<pr>` is a PR number. `--repo` defaults to the `origin` of the session's working
 directory and is required when that has no GitHub remote.
 
-`--on` takes a comma-separated list from `review`, `comment`, `checks`, `checks:all`, `conflict`
-and `closed`. The default is `review,comment,checks,conflict,closed`; `checks:all` also reports
-passing checks and implies `checks`, and `closed` is always on. Re-adding a watch for the same
-session, repo and PR changes only what the call passes: `--on` replaces the kinds, otherwise they
-are kept.
+`--on` takes a comma-separated list from `review`, `comment`, `checks`, `checks:all`,
+`checks:finished`, `conflict` and `closed`. The default is `review,comment,checks,conflict,closed`.
+`checks:all` also reports passing checks and implies `checks`. `checks:finished` reports once when
+every check on the head is done, when none appeared after 10 minutes, or when some are still pending
+after 30; the digest's JSON then has `checksOutcome`. `closed` is always on. A server that doesn't
+know a kind rejects the call. Re-adding a watch for the same session, repo and PR changes only what
+the call passes: `--on` replaces the kinds, otherwise they are kept.
 
 `--ignore-check` (repeatable) mutes a check run name or commit status context so it never
 contributes to a digest, passing or failing; `--unignore-check` lifts it. Names match exactly,

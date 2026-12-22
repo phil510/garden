@@ -567,7 +567,7 @@ Observed IDs` and under any actor's `### Generated IDs` section (`implementer`, 
 10. **Clean check.** Skip it when you're about to report any `fix` or `escalate` finding — the PR is
     about to change, or is waiting on a decision. Otherwise the pipeline has nothing open at the
     head you classified, which the orchestrator needs to know to run its merge-eligibility check —
-    no digest will tell it, since passing checks and a quiet PR raise none. Read the head again:
+    no digest will tell it, since a quiet PR raises none. Read the head again:
 
     ```bash
     gh pr view ${PR_URL} --json headRefOid

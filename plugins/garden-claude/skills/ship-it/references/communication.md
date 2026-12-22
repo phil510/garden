@@ -181,5 +181,5 @@ a pointer: the orchestrator routes off it without reading GitHub, and whoever ge
 reading — the review-loop worker while the loop runs, a fresh reviewer otherwise. Routing:
 `event-routing.md` § Digest routing. Mechanics: the `watch-pr` skill.
 
-The watch's default kinds don't report checks that pass, so a digest never says "the PR is now
-mergeable". That is what the checks wait in `event-routing.md` is for.
+No digest says "the PR is now mergeable". The nearest is a checks outcome, which says CI is done and
+prompts the merge-eligibility step (`event-routing.md` § Checks outcomes).
