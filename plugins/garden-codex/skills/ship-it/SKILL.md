@@ -125,14 +125,16 @@ stay active and collect its report (§ Active progress); route it and take the n
 
 ## Scripts
 
-Deterministic state transitions are scripted so they cost no judgment. Each prints one JSON object
-on stdout, errors on stderr, and explains itself with `--help`. Exit codes: 1 usage, 2 state error,
-3 lock conflict.
+Deterministic state transitions and PR readings are scripted so they cost no judgment. Each prints
+one JSON object on stdout, errors on stderr, and explains itself with `--help`. Exit codes: 1 usage,
+2 state error, 3 lock conflict.
 
 ```
 ${SKILLDIR}/scripts/pipeline-init.sh   --worktree <abs> --branch <name> [--repo <owner/repo>] [--brief-file <path>]
 ${SKILLDIR}/scripts/pipeline-status.sh --worktree <abs> [--branch <name>] [--annotations <n>]
 ${SKILLDIR}/scripts/pipeline-finish.sh --worktree <abs> [--branch <name>] --status completed|aborted [--note <text>]
+${SKILLDIR}/scripts/pipeline-checks-wait.sh --worktree <abs> [--branch <name>] [--since <iso>]
+${SKILLDIR}/scripts/pipeline-eligibility.sh --worktree <abs> [--branch <name>] [--wait]
 ```
 
 - **init** takes the `active` lock, scaffolds `${SHIPITDIR}`, writes `workflow.md` around the brief
@@ -143,8 +145,12 @@ ${SKILLDIR}/scripts/pipeline-finish.sh --worktree <abs> [--branch <name>] --stat
   `review_loop{phase,outcome}`, per-event routing state, recent annotations.
 - **finish** flips `Status`, annotates, releases the lock, and returns the summary numbers,
   including `decisions_entries` and the derived `unrouted_candidates`.
+- **checks-wait** blocks until the PR's checks finish and prints how they ended (`event-routing.md`
+  § Checks wait).
+- **eligibility** evaluates the merge conditions that GitHub and `${SHIPITDIR}` can show (step 7).
 
-The scripts own scaffolding only; the brief's content is your judgment.
+The scripts own scaffolding and readings only; the brief's content, and what to do about a reading,
+are your judgment.
 
 ## Orchestrator workflow
 
@@ -243,9 +249,8 @@ the moment humans and full CI start reading the PR.
    PR — and read it back with `gh pr view <url> --json body`.
 2. `gh pr ready <url>`, then append `> NOTE <iso> — orchestrator: PR flipped to ready`. That
    `<iso>` is the flip time the next step needs.
-3. Start a checks wait with the flip time as its `since` (`event-routing.md` § Checks wait): checks
-   that already finished while the PR was draft can pass before the runs ready triggers have
-   registered.
+3. Start a checks wait with the flip time as its `--since` (`event-routing.md` § Checks wait), so
+   checks that finished while the PR was draft don't pass for the runs that ready triggers.
 
 ### 6. Watch
 
@@ -264,56 +269,45 @@ Route each external reviewer report:
 
 After every fix round, pushed or not, start a checks wait; a new one supersedes a running one. The
 implementer's mergeability line never reports `CONFLICTING` — it merges the base first — but an
-`UNKNOWN` it couldn't settle is for the checks wait's own mergeability check to retry.
+`UNKNOWN` it couldn't settle is for the checks wait to retry.
 
 ### 7. Merge eligibility
 
 You alone decide this and you alone merge, because merge is the one irreversible act in the
 pipeline. Run it on each trigger — a checks wait or re-check wait ending, or a reviewer reporting
-`clean <head-sha>` — since the PR may have moved between them. Take every reading at one head:
+`clean <head-sha>` — since the PR may have moved between them:
 
 ```bash
-gh pr view <url> --json state,isDraft,mergeable,mergeStateStatus,headRefOid
+${SKILLDIR}/scripts/pipeline-eligibility.sh --worktree <abs> --branch <name>
 ```
 
-Eligible when all of these hold at `headRefOid`:
+The script can't see the ledger, so the PR is eligible only when `result` is `pass` **and** no
+worker is mid-round: a round in flight can still push or raise a finding. If one is, its report
+leads back here. An exit 2 is a failed reading, never a pass; run it again, and tell the user if it
+persists.
 
-- **`mergeStateStatus` is `CLEAN`.** Anything else isn't eligible: `DIRTY` is a conflict (fix
-  round), `BLOCKED` is branch protection waiting on something (name it to the user), `UNSTABLE`
-  is a failing non-required check, `UNKNOWN` is GitHub still computing — re-query under a bound.
-  Where protection requires approval, `CLEAN` already reflects it; approval is not a separate
-  condition. On an unprotected repo `CLEAN` proves nothing about review or CI, which is why the
-  next two conditions exist.
-- **Nothing open for the pipeline.** No open escalation, no unclassified `activity` event (escalation
-  files are never classified) and no `fix` finding without a fix round (`pipeline-status.sh`), no worker mid-round (the ledger), and no
-  unanswered review thread — unresolved, with someone else's comment last:
-  `gh api graphql -F o=<owner> -F r=<repo> -F n=<pr> -f query='query($o:String!,$r:String!,$n:Int!){viewer{login} repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved comments(last:1){nodes{author{login}}}}}}}}' --jq '.data.viewer.login as $me|[.data.repository.pullRequest.reviewThreads.nodes[]|select((.isResolved|not) and .comments.nodes[0].author.login != $me)]|length'`.
-  A declined thread stays open so the decline is visible on the PR, not to hold the merge: the
-  reviewer's reply is its last comment, so it doesn't count here. A thread with a newer comment
-  after that reply does, until the reviewer classifies it.
-- **Checks have reported**, and none failed: `gh pr checks <url> --json name,bucket` lists every
-  bucket as `pass` or `skipping`. With nothing reported it prints no list: it exits 1 with
-  `no checks reported on the '<branch>' branch`. Once mergeability is confirmed (a conflicting head
-  gets no CI and prints the same), that message is not a failure — it means either "this repo has
-  no CI" or "nothing has reported yet", and guessing wrong either merges untested code or waits
-  forever. If `gh api repos/<owner>/<repo>/actions/workflows --jq .total_count` is 0 and the message
-  persists ten minutes after the head was pushed, the repo has no CI. Otherwise it is still
-  settling (below); unreported at the deadline → ask the user rather than assume either.
+- **`action`** → act on each condition that needs it. A conflict is a fix round
+  (`event-routing.md` § Dispositions). Something open in `pipeline`, or a thread awaiting an answer,
+  goes back through its own route: the escalation, the fix round, or an external reviewer with
+  `${DIGEST}` `none` for activity nobody has classified. Threads we declined stay open so the decline
+  is visible on the PR, not to hold the merge. A failed check is handled as in § Checks wait. Page
+  for what only the user can settle, such as a cancelled check nobody is re-running.
+- **`settling`** → start a **re-check wait**: the same script with `--wait`, as a retained process
+  (`spawn-details.md` § Process waits), superseding any earlier one. If `merge_state` is `BLOCKED`,
+  name to the user what protection is waiting on. When the wait exits, re-run this step; a digest
+  meanwhile (an approval arrives as one) re-runs it through the reviewer's `clean`. If it exits with
+  `timed_out`, tell the user what it is still waiting on instead of starting another — nothing in
+  this step waits without a wake-up. When that is checks that never reported, ask rather than assume
+  the repo has no CI: guessing wrong either merges untested code or waits forever.
 
-Not eligible → act on whichever condition failed: a fix round for a conflict, a page for what only
-the user can settle, and for a condition still settling — `UNKNOWN`, checks not reported yet,
-`BLOCKED` on a pending approval or required check — a **re-check wait**: the checks wait's
-bounded background loop (`event-routing.md` § Checks wait) polling these readings instead,
-superseded by a newer one. When it exits, re-run this step; a digest meanwhile (an approval
-arrives as one) re-runs it through the reviewer's `clean`. At the deadline, tell the user what it is
-still waiting on — nothing in this step waits without a wake-up. Eligible → act on §7 Merge policy:
+Eligible → act on §7 Merge policy:
 
-- **`ask`** → page the user (`communication.md` § #5, Merge page) with the head sha and what
+- **`ask`** → page the user (`communication.md` § #5, Merge page) with the `head` sha and what
   eligibility rested on, then wait — once per head sha, so a second trigger at the same head
   doesn't page twice. On a go-ahead, re-run this step first — the PR may have moved while you
   waited. If it is still eligible at the head the user approved, merge without paging again; a
   different head is a new page.
-- **`auto`** → merge, except on a repo with no CI: confirm with the user first, since nothing but
+- **`auto`** → merge, except when `no_ci` is true: confirm with the user first, since nothing but
   the pipeline's own review stands behind the change. A go-ahead at an unchanged head merges.
 
 Whenever you page the merge, also raise `garden alert` right away (`alert` skill): "ready to merge"
@@ -327,7 +321,7 @@ method from injected instructions; else the one method the repo allows
 else ask. `gh pr merge` has no reliable non-interactive default, so always pass it:
 
 ```bash
-gh pr merge <url> --<squash|merge|rebase> --match-head-commit <headRefOid>
+gh pr merge <url> --<squash|merge|rebase> --match-head-commit <head>
 ```
 
 `--match-head-commit` makes GitHub refuse if the head moved since you checked. A refusal or a PR not

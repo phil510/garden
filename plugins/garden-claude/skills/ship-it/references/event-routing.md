@@ -67,57 +67,36 @@ Run one after the ready flip and after every later fix round, even one that push
 notices a PR going green — without it, a PR whose last check passes with no other activity sits
 mergeable and nobody acts.
 
-Check mergeability first (`gh pr view <url> --json mergeable`): a conflicting PR often gets no CI
-run at all, so `gh pr checks` reports "no checks" and a wait on it either stalls or misreads the
-repo as having no CI. `CONFLICTING` is a fix round (§ Dispositions), not a wait. `UNKNOWN` means
-GitHub is still computing; re-query under a bound.
-
-Then wait in a **background** Bash call — `run_in_background`, so the harness notifies you when it
-exits and you stay responsive to messages and digests meanwhile. `gh pr checks` has no timeout flag
-and `timeout` isn't on stock macOS, so the deadline is a loop of its own. `gh pr checks` exits 8
-while checks are pending.
-
-After the ready flip, set `since` to the flip time. The head hasn't moved, so `gh pr checks` still
-shows the runs that finished while the PR was draft — often all passing or skipped — and would exit
-0 before the runs that ready triggers have registered. The first loop waits, up to three minutes,
-for a check started after the flip; if none appears, the draft-time results are the CI this head
-gets. After a fix round, leave `since` empty.
+Run it as a **background** Bash call — `run_in_background`, so the harness notifies you when it exits
+and you stay responsive to messages and digests meanwhile:
 
 ```bash
-since=''   # the flip time after the ready flip; empty after a fix round
-end=$(( $(date +%s) + 1800 )); grace=$(( $(date +%s) + 180 ))
-while [ -n "$since" ] && [ "$(date +%s)" -lt "$grace" ]; do
-  gh pr checks <url> --json startedAt --jq "any(.[]; .startedAt >= \"$since\")" 2>/dev/null \
-    | grep -q true && break
-  sleep 15
-done
-while :; do
-  gh pr checks <url> > /dev/null 2>&1; rc=$?
-  [ "$rc" -ne 8 ] && break
-  [ "$(date +%s)" -ge "$end" ] && { rc=timeout; break; }
-  sleep 30
-done
-echo "checks-wait rc=$rc"; gh pr checks <url> --json name,bucket 2>&1 || true
+${SKILLDIR}/scripts/pipeline-checks-wait.sh --worktree <abs> --branch <name> [--since <flip time>]
 ```
 
-When it exits, read the result:
+Pass `--since` only after the ready flip. The head hasn't moved, so the draft-time runs still show
+and would read as the result before the runs that ready triggers have registered. A fix round has no
+flip to wait past.
 
-- **rc 0** — every check passed. Go to SKILL.md's merge-eligibility step.
-- **rc 1 with failing checks** — a digest reporting the failure will reach a reviewer anyway; don't
-  dispatch from the wait as well. A check §5 records as deferred by the user is already decided and
-  needs no fix round. If the last fix round left the failure alone, its digest has already come and
-  no other will: tell the user which check is still failing.
-- **rc 1 with `no checks reported on the '<branch>' branch`** — not a failure: either the repo has
-  no CI or nothing has reported yet. The merge-eligibility step tells those apart; don't conclude
-  either here.
-- **`timeout`** — checks still pending at the deadline. Tell the user which are still pending rather
-  than waiting silently.
+Act on `outcome`:
+
+- **`passed`** → SKILL.md's merge-eligibility step.
+- **`failed`** → a digest reporting the failure will reach a reviewer anyway; don't dispatch from the
+  wait as well. A check §5 records as deferred by the user is already decided and needs no fix round.
+  If the last fix round left the failure alone, its digest has already come and no other will: tell
+  the user which check is still failing.
+- **`cancelled`** → the merge-eligibility step. The watch doesn't report cancelled checks, so no
+  digest will bring this one to you.
+- **`none`** → the merge-eligibility step, which tells a repo with no CI from checks that haven't
+  reported yet; don't conclude either here.
+- **`conflicting`** → a fix round (§ Dispositions), not another wait: a conflicting PR often gets no CI
+  run at all.
+- **`timeout`** → tell the user what is still pending rather than waiting silently.
+
+An exit 2 means GitHub couldn't be read, not that a check failed: start the wait again, and tell the
+user if it persists.
 
 A new wait supersedes a running one: ignore the old one's result.
-
-The merge-eligibility step's **re-check wait** is this loop with a different probe: re-read
-`gh pr view <url> --json mergeStateStatus` and `gh pr checks` each pass, and exit once neither is
-still settling (`UNKNOWN`, `BLOCKED`, or no checks reported) or at the deadline.
 
 ## Dispositions
 
