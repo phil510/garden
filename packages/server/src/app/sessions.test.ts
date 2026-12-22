@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os'
 import type { SendSessionMessageRequest } from '@garden/shared'
 import { aSession } from '@garden/shared/fixtures'
 import { describe, expect, it, vi } from 'vitest'
@@ -117,7 +118,7 @@ describe('session operation targets', () => {
   const id = 'c8567654-97b1-45d1-ab73-854fda26e1e5'
   const sessionName = 'Scout / Review'
   const tmuxName = 'repo-pane'
-  const session = aSession({ id, sessionName, tmuxName, cwd: '/repo', title: 'Review notes' })
+  const session = aSession({ id, sessionName, tmuxName, cwd: tmpdir(), title: 'Review notes' })
 
   function fixture(rows = [session]) {
     const dispatch = vi.fn()
@@ -139,7 +140,8 @@ describe('session operation targets', () => {
       submitMessage: vi.fn().mockResolvedValue(undefined),
     }
     const harness = { ...fakeHarness(), resumeCommand: vi.fn(() => ['resume']) }
-    const deps = { projection, serverPort: 4310, tmux, harness }
+    const git = { repoRoot: vi.fn(), isBareRepository: vi.fn() }
+    const deps = { git, projection, serverPort: 4310, tmux, harness }
     return { deps, tmux, harness, dispatch, placementOf, updateOverlay }
   }
 
@@ -148,7 +150,7 @@ describe('session operation targets', () => {
     tmux.listPanes.mockResolvedValue([])
     const result = await resumeSession(deps, { id: sessionName })
     expect(result.id).toBe(id)
-    expect(harness.resumeCommand).toHaveBeenCalledWith({ id, cwd: '/repo' })
+    expect(harness.resumeCommand).toHaveBeenCalledWith({ id, cwd: tmpdir() })
     expect(tmux.newSession).toHaveBeenCalledWith(expect.objectContaining({ sessionId: id }))
     expect(dispatch).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'session-registered', id }),

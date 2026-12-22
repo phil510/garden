@@ -21,9 +21,15 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import type { CreateSessionResponse, SessionState, SessionsResponse } from '@garden/shared'
+import type {
+  CreateSessionResponse,
+  ResumeSessionResponse,
+  SessionState,
+  SessionsResponse,
+} from '@garden/shared'
 import { describe, expect, it } from 'vitest'
 import type { Watch } from '../../packages/server/src/domain/watches.js'
+import { initRepo, runGit } from './support/git.js'
 import { until } from './support/poll.js'
 import { withTmuxServer } from './support/tmux-server.js'
 
@@ -684,7 +690,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
         type: 'session_meta',
         payload: {
           history_mode: 'paginated',
-          history_base: { thread_id: original.codexId, end_ordinal_exclusive: 3 },
+          history_base: { thread_id: original.codexId, end_ordinal_exclusive: 5 },
         },
       })
       expect(settings).toMatchObject({
@@ -811,6 +817,52 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
       expect(readFileSync(original.transcriptPath!, 'utf8')).not.toContain(
         'after rewind and resume',
       )
+    })
+  }, 40_000)
+
+  it('resumes in the main checkout after its worktree is removed, again after a restart', async () => {
+    await withCodex(async ({ codexHome, cwd, url, paneState, ready, send, restart }) => {
+      initRepo(cwd)
+      const worktree = join(cwd, '.worktrees', 'gone')
+      runGit(cwd, ['worktree', 'add', worktree, '-b', 'gone'])
+      const { id, tmuxName } = (await (
+        await post(url, '/sessions', { cwd: worktree })
+      ).json()) as NamedSession
+      await ready(tmuxName)
+      await send(tmuxName, 'before removal')
+      await waitForRecap(url, id, 'before removal')
+      await send(tmuxName, '/end')
+      await until(
+        'the pane to exit',
+        () => paneState(tmuxName),
+        (pane) => pane.dead,
+      )
+      runGit(cwd, ['worktree', 'remove', worktree])
+      const cwdFallback = { missing: worktree, used: cwd }
+      const launchedIn = () => {
+        const launch = JSON.parse(
+          readFileSync(join(codexHome, `launch-${id}.json`), 'utf8'),
+        ) as string[]
+        expect(launch[0]).toBe('resume')
+        return launch[launch.indexOf('--cd') + 1]
+      }
+
+      const inPlace = await post(url, `/sessions/${id}/resume`, {})
+      expect(await inPlace.json()).toEqual({ id, tmuxName, cwdFallback })
+      await ready(tmuxName)
+      expect(launchedIn()).toBe(cwd)
+
+      // No message was sent, so the rollout still records the worktree after the restart.
+      await post(url, `/sessions/${id}/kill`, {})
+      await restart()
+      const fresh = (await (
+        await post(url, `/sessions/${id}/resume`, {})
+      ).json()) as ResumeSessionResponse
+      expect(fresh.cwdFallback).toEqual(cwdFallback)
+      await ready(fresh.tmuxName)
+      expect(launchedIn()).toBe(cwd)
+      await send(fresh.tmuxName, 'after removal')
+      expect(await waitForRecap(url, id, 'after removal')).toMatchObject({ cwd })
     })
   }, 40_000)
 })

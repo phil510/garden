@@ -130,6 +130,10 @@ garden resume <id-or-name> [--model <model>] [--effort <level>] --json
 Output: `{ "id": "...", "tmuxName": "..." }` — same shape as create. The session id survives;
 the tmux name may not.
 
+If the session's directory is gone, it resumes in the repo's main checkout: a warning on stderr names
+both directories, and the JSON carries them as `cwdFallback`. If garden can't find that checkout, the
+resume fails and names the missing directory.
+
 `--model` and `--effort` take the same values as on create and are validated the same way. garden
 stores neither, so pass them again on each resume that should keep them.
 

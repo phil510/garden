@@ -1,5 +1,6 @@
 import type { GitPort } from './ports.js'
 import type { Projection } from './projection.js'
+import { nearestExistingDirectory } from './resumeDirectory.js'
 
 export interface RepoRootsDeps {
   readonly git: Pick<GitPort, 'repoRoot'>
@@ -19,16 +20,27 @@ export interface RepoRootsDeps {
  *
  * Each cwd is asked about once. A directory in no repo makes git fail, and that failure is
  * the answer rather than something to retry: no fact is dispatched, so the session keeps the
- * null root it started with and works without a sidebar group.
+ * null root it started with and works without a sidebar group. A directory that is gone is asked
+ * about from its nearest existing parent, so a session whose worktree was removed stays in its
+ * repo's group.
  */
 export function watchRepoRoots(deps: RepoRootsDeps): () => void {
   const asked = new Set<string>()
 
+  async function rootOf(cwd: string): Promise<string> {
+    try {
+      return await deps.git.repoRoot(cwd)
+    } catch (error) {
+      const existing = await nearestExistingDirectory(cwd)
+      if (existing === cwd) throw error
+      return deps.git.repoRoot(existing)
+    }
+  }
+
   function resolve(cwd: string): void {
     if (cwd === '' || asked.has(cwd)) return
     asked.add(cwd)
-    void deps.git
-      .repoRoot(cwd)
+    void rootOf(cwd)
       .then((repoRoot) => {
         deps.projection.dispatch({ type: 'repo-root-resolved', cwd, repoRoot })
       })

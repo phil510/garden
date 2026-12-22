@@ -58,6 +58,8 @@ function fakeDeps(): ServerDeps {
       },
     },
     git: {
+      repoRoot: () => Promise.reject(new Error('not used by this test')),
+      isBareRepository: () => Promise.reject(new Error('not used by this test')),
       status: () => Promise.reject(new Error('not used by this test')),
       workTreePrefix: () => Promise.reject(new Error('not used by this test')),
       remoteUrl: () => Promise.reject(new Error('not used by this test')),
@@ -73,6 +75,8 @@ function fakeDeps(): ServerDeps {
     },
     serverPort: 4310,
     harnessName: 'claude' as const,
+    roots: [],
+    configPath: '/app/config.json',
     deadSessionCap: 10,
     harness: fakeHarness(),
   }

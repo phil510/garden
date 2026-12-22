@@ -47,6 +47,7 @@ function aWatch(pendingDigest: Watch['pendingDigest']): Watch {
 const notUsed = () => Promise.reject(new Error('not used by this test'))
 const unusedGit = {
   repoRoot: notUsed,
+  isBareRepository: notUsed,
   branch: notUsed,
   status: notUsed,
   workTreePrefix: notUsed,
@@ -92,6 +93,8 @@ describe('garden events --follow against the real server', () => {
         serverPort: port,
         harnessName: 'claude' as const,
         deadSessionCap: 10,
+        roots: [],
+        configPath: '/app/config.json',
         rootWatches: noRootWatches,
         reviews: noReviews,
         reviewDismisser: noReviewDismisser,

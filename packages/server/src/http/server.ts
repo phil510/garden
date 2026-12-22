@@ -10,7 +10,7 @@ import type { Logger } from '../app/ports.js'
 import type { RepoCatalog } from '../app/repoCatalog.js'
 import { createReviewSessions } from '../app/reviewSessions.js'
 import type { ReviewStore } from '../app/reviews.js'
-import type { SessionsDeps } from '../app/sessions.js'
+import type { ResumeSessionDeps } from '../app/sessions.js'
 import type { SwarmsDeps } from '../app/swarms.js'
 import type { WatchesDeps } from '../app/watches.js'
 import { digestRoutes } from './routes/digests.js'
@@ -31,7 +31,7 @@ import { registerAttachSocket } from './ws/attach.js'
 import { registerEventsSocket, type EventsDeps } from './ws/events.js'
 import { pipeSessionId, registerPipeSocket, type PipeDeps } from './ws/pipe.js'
 
-export type ServerDeps = SessionsDeps &
+export type ServerDeps = ResumeSessionDeps &
   HooksDeps & { readonly repos: RepoCatalog } & FilesystemDeps &
   AttachSocketDeps &
   EventsDeps & { readonly reviews: Pick<ReviewStore, 'item' | 'link' | 'queue'> } & PipeDeps &

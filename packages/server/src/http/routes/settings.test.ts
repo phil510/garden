@@ -64,6 +64,8 @@ function fakeDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     },
     configPort: fakeConfigPort(),
     git: {
+      repoRoot: () => Promise.reject(new Error('not used by this test')),
+      isBareRepository: () => Promise.reject(new Error('not used by this test')),
       status: () => Promise.reject(new Error('not used by this test')),
       workTreePrefix: () => Promise.reject(new Error('not used by this test')),
       remoteUrl: () => Promise.reject(new Error('not used by this test')),
@@ -80,6 +82,8 @@ function fakeDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     serverPort: 4310,
     harnessName: 'claude' as const,
     deadSessionCap: 25,
+    roots: ['/work'],
+    configPath: '/app/config.json',
     ...overrides,
     harness: fakeHarness(),
   }
@@ -102,6 +106,8 @@ describe('GET /settings', () => {
         harness: 'claude',
         codexCommand: 'codex',
         deadSessionCap: 25,
+        roots: ['/work'],
+        configPath: '/app/config.json',
         claudeCommand: 'ec bedrock launch claude --',
         ignoreAuthors: [],
         quietWindowMinutes: 3,

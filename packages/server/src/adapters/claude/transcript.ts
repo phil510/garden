@@ -37,8 +37,14 @@ function contentText(content: unknown): string | null {
   return null
 }
 
-/** Slash-command output and caveat lines are `user` lines wrapping a tag, not typed prompts. */
-const SYNTHETIC_PREFIXES = ['<command-name>', '<local-command-stdout>', '<local-command-caveat>']
+/** Slash-command output, caveats and task notifications are `user` lines wrapping a tag, not
+ *  typed prompts. */
+const SYNTHETIC_PREFIXES = [
+  '<command-name>',
+  '<local-command-stdout>',
+  '<local-command-caveat>',
+  '<task-notification>',
+]
 
 function firstUserPrompt(lines: Line[]): string | null {
   for (const line of lines) {

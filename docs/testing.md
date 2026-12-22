@@ -320,12 +320,14 @@ one rather than adding a DOM environment to reach it.
 Two narrow exceptions exist, each with its own test a file must pass.
 
 The first is a file whose subject _is_ DOM wiring, where extracting a pure function would leave
-the part that actually breaks untested. Two files are the current instances. One pins a
+the part that actually breaks untested. Three files are the current instances. One pins a
 third-party layout library's own documented-but-unverifiable behavior (identity preservation
-across a `fromJSON`, for example), which belongs to the library rather than to garden's code. The
-other is the terminal registry, garden's one imperative escape hatch, whose whole content is the
+across a `fromJSON`, for example), which belongs to the library rather than to garden's code.
+Another is the terminal registry, garden's one imperative escape hatch, whose whole content is the
 wiring between xterm, the fit addon, a `ResizeObserver` and a pane socket — reparenting a live
-terminal on remount, handing the observer over, closing the right socket.
+terminal on remount, handing the observer over, closing the right socket. The third mounts
+`SessionRow` to pin when its hover card shows, which depends on pointer events, the row's own
+context menu and re-renders interacting.
 
 The second is a render-cost contract: a test may mount a single leaf component to pin that an
 expensive child is not re-run on unrelated updates, with the expensive child mocked to count its

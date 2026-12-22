@@ -1,4 +1,6 @@
 import { DEFAULT_UI_STATE } from '@garden/shared'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { GardenEvent } from '../domain/types.js'
 import type { GitPort, OverlayState, StorePort } from './ports.js'
@@ -88,14 +90,29 @@ describe('watchRepoRoots', () => {
   it('leaves a session outside any repo with no root, and otherwise intact', async () => {
     const { projection, asked, stop } = harness(() => Promise.reject(new Error('not a repository')))
     try {
-      projection.dispatch(transcript('/tmp/scratch'))
+      projection.dispatch(transcript(tmpdir()))
       await vi.waitFor(() => {
-        expect(asked).toEqual(['/tmp/scratch'])
+        expect(asked).toEqual([tmpdir()])
       })
       expect(sessionOf(projection, 'sid-1')).toMatchObject({
-        cwd: '/tmp/scratch',
+        cwd: tmpdir(),
         repoRoot: null,
         title: 'A session',
+      })
+    } finally {
+      stop()
+    }
+  })
+
+  it('resolves a directory that is gone from its nearest existing parent', async () => {
+    const repo = tmpdir()
+    const { projection, stop } = harness((cwd) =>
+      cwd === repo ? Promise.resolve(repo) : Promise.reject(new Error('no such directory')),
+    )
+    try {
+      projection.dispatch(transcript(join(repo, 'garden-never-created', 'worktree')))
+      await vi.waitFor(() => {
+        expect(sessionOf(projection, 'sid-1')?.repoRoot).toBe(repo)
       })
     } finally {
       stop()

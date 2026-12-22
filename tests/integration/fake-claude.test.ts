@@ -164,12 +164,20 @@ async function withFakeClaudeSession(
     reviewDismisser: noReviewDismisser,
     tmux: tmuxPort(target),
     configPort: { read: unused, write: unused },
-    git: { status: unused, workTreePrefix: unused, remoteUrl: unused },
+    git: {
+      repoRoot: unused,
+      isBareRepository: unused,
+      status: unused,
+      workTreePrefix: unused,
+      remoteUrl: unused,
+    },
     attach: { attach: unused },
     repos: { list: unused, resolveRoot: unused },
     serverPort: 0,
     harnessName: 'claude' as const,
     deadSessionCap: 10,
+    roots: [],
+    configPath: '/app/config.json',
     harness: fakeClaudeHarness(SETTINGS_PATH, () => claudeCommand),
   })
 

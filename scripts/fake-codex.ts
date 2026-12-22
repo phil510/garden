@@ -228,6 +228,7 @@ async function turn(message: string) {
     started = true
     await hook('SessionStart')
   }
+  append('turn_context', { cwd: process.cwd() })
   append('response_item', {
     type: 'message',
     role: 'user',

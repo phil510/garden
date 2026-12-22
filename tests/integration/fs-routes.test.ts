@@ -53,7 +53,7 @@ describe('/fs routes against a real temp repo', () => {
           throw new Error('not used by this test')
         },
       },
-      git: { status, workTreePrefix, remoteUrl },
+      git: { repoRoot, isBareRepository, status, workTreePrefix, remoteUrl },
       attach: {
         attach: () => {
           throw new Error('not used by this test')
@@ -66,6 +66,8 @@ describe('/fs routes against a real temp repo', () => {
       serverPort: 4310,
       harnessName: 'claude' as const,
       deadSessionCap: 10,
+      roots: [],
+      configPath: '/app/config.json',
       harness: fakeClaudeHarness('/home/.garden/claude-settings.json', () => ['claude']),
     })
     return app

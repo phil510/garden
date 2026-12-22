@@ -1,13 +1,16 @@
 import { fakeClaudeHarness } from './support/claudeHarness.js'
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { isBareRepository, repoRoot } from '../../packages/server/src/adapters/git.js'
 import { listPanes, newSession } from '../../packages/server/src/adapters/tmux.js'
 import { raiseSessionAlert } from '../../packages/server/src/app/alerts.js'
 import { createProjection } from '../../packages/server/src/app/projection.js'
 import { resumeSession } from '../../packages/server/src/app/sessions.js'
+import { initRepo, runGit } from './support/git.js'
 import { fakeStore } from './support/fakeStore.js'
 import { tmuxPort } from './support/tmuxPort.js'
 import { until } from './support/poll.js'
@@ -45,6 +48,7 @@ describe('resuming a session against real tmux', () => {
 
       const result = await resumeSession(
         {
+          git: { repoRoot, isBareRepository },
           tmux: tmuxPort(target),
           projection,
           serverPort: 4310,
@@ -80,6 +84,7 @@ describe('resuming a session against real tmux', () => {
 
       const result = await resumeSession(
         {
+          git: { repoRoot, isBareRepository },
           tmux: tmuxPort(target),
           projection,
           serverPort: 4310,
@@ -135,6 +140,7 @@ describe('resuming a session against real tmux', () => {
 
       await resumeSession(
         {
+          git: { repoRoot, isBareRepository },
           tmux: tmuxPort(target),
           projection,
           serverPort: 4310,
@@ -146,4 +152,67 @@ describe('resuming a session against real tmux', () => {
       expect(alertOf()).toEqual(alert)
     })
   })
+
+  it.each([
+    ['its dead pane', true],
+    ['a new tmux session', false],
+  ])(
+    'moves a session to the main checkout through %s once its worktree is removed',
+    async (_label, keepPane) => {
+      await withTmuxServer(async (target) => {
+        const dir = realpathSync(mkdtempSync(join(tmpdir(), 'garden-resume-')))
+        dirs.push(dir)
+        const repo = join(dir, 'repo')
+        mkdirSync(repo)
+        initRepo(repo)
+        const cwd = join(repo, '.worktrees', 'fix', 'gone')
+        runGit(repo, ['worktree', 'add', cwd, '-b', 'fix/gone'])
+        const id = randomUUID()
+
+        if (keepPane) {
+          await newSession(target, {
+            name: 'gone',
+            cwd,
+            port: 4310,
+            sessionId: id,
+            command: ['sh', '-c', 'exit 0'],
+          })
+          await until(
+            'the seeded pane to be reported dead',
+            () => listPanes(target),
+            (list) => list[0]?.dead === true,
+          )
+        }
+        const projection = createProjection(fakeStore())
+        projection.dispatch({ type: 'session-registered', id, tmuxName: 'gone', cwd })
+        runGit(repo, ['worktree', 'remove', cwd])
+
+        const result = await resumeSession(
+          {
+            git: { repoRoot, isBareRepository },
+            tmux: tmuxPort(target),
+            projection,
+            serverPort: 4310,
+            harness: fakeClaudeHarness('/nonexistent/claude-settings.json', () => [
+              'sh',
+              '-c',
+              'sleep 60',
+            ]),
+          },
+          { id },
+        )
+
+        expect(result.cwdFallback).toEqual({ missing: cwd, used: repo })
+        const paneCwd = () =>
+          Promise.resolve(
+            execFileSync(
+              'tmux',
+              ['-L', target.socket, 'list-panes', '-a', '-F', '#{pane_current_path}'],
+              { encoding: 'utf8' },
+            ).trim(),
+          )
+        await until('the pane to run in the main checkout', paneCwd, (path) => path === repo)
+      })
+    },
+  )
 })

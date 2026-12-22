@@ -20,6 +20,7 @@ import { groupSessions } from './groupSessions'
 import { activeSwarmsByRecency, groupSwarms, SOLO_BUCKET_ID } from './groupSwarms'
 import type { ActiveSwarmOption } from './groupSwarms'
 import { NewSessionModal } from './NewSessionModal'
+import { useNoRootsNotice } from './useNoRootsNotice'
 import { placeOnStage } from './placeOnStage'
 import { reorderGroups } from './reorderGroups'
 import { reorderSwarms } from './reorderSwarms'
@@ -86,6 +87,8 @@ export function Sidebar() {
   // same recency-sorted active-swarm list for its own rows' "Add to swarm" menu.
   const activeSwarms = activeSwarmsByRecency(groupSwarms(sessions, uiState).swarms)
 
+  const noRoots = useNoRootsNotice()
+
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }))
 
   return (
@@ -116,6 +119,7 @@ export function Sidebar() {
           <span>New session</span>
         </button>
       </div>
+      {noRoots !== null && <div className="sidebar-notice">{noRoots}</div>}
       {sidebarMode === 'repos' ? (
         <RepoSidebar
           sessions={sessions}

@@ -6,11 +6,18 @@ import { create } from 'zustand'
 interface SettingsStore {
   deadSessionCap: number
   harness: SettingsResponse['harness'] | undefined
-  setSettings: (settings: Pick<SettingsResponse, 'deadSessionCap' | 'harness'>) => void
+  roots: SettingsResponse['roots'] | undefined
+  configPath: string | undefined
+  setSettings: (
+    settings: Pick<SettingsResponse, 'deadSessionCap' | 'harness' | 'roots' | 'configPath'>,
+  ) => void
 }
 
 export const useSettingsStore = create<SettingsStore>((set) => ({
   deadSessionCap: 10,
   harness: undefined,
-  setSettings: ({ deadSessionCap, harness }) => set({ deadSessionCap, harness }),
+  roots: undefined,
+  configPath: undefined,
+  setSettings: ({ deadSessionCap, harness, roots, configPath }) =>
+    set({ deadSessionCap, harness, roots, configPath }),
 }))

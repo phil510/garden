@@ -12,6 +12,7 @@ import type {
   PlacementRequest,
   RenameSwarmRequest,
   ReposResponse,
+  ResumeSessionResponse,
   SettingsRequest,
   SettingsResponse,
   StartReviewSessionResponse,
@@ -60,7 +61,7 @@ export function createSession(cwd: string): Promise<CreateSessionResponse> {
   })
 }
 
-export function resumeSession(id: string): Promise<CreateSessionResponse> {
+export function resumeSession(id: string): Promise<ResumeSessionResponse> {
   return request(`/sessions/${encodeURIComponent(id)}/resume`, { method: 'POST' })
 }
 

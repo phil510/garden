@@ -236,6 +236,12 @@ export interface CreateSessionResponse {
   /** The `callerSessionId` sent with a create names no session here, so no parent was recorded. */
   unknownCaller?: boolean
 }
+export interface ResumeSessionResponse {
+  id: string
+  tmuxName: string
+  /** Set when the session's directory was gone, so it resumed in its repo's main checkout. */
+  cwdFallback?: { missing: string; used: string }
+}
 export interface OkResponse {
   ok: true
 }
@@ -255,6 +261,10 @@ export interface ReposResponse {
 export interface SettingsResponse {
   harness: 'claude' | 'codex'
   deadSessionCap: number
+  /** The project roots the running server loaded at boot. */
+  roots: string[]
+  /** The `config.json` this instance reads. */
+  configPath: string
   claudeCommand: string
   codexCommand: string
   /** PR comment/review authors whose activity a watch does not report. */

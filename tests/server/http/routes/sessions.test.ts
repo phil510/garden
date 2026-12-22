@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fakeClaudeHarness } from '../../../support/claudeHarness.js'
 import { DEFAULT_UI_STATE } from '@garden/shared'
 import { aSession } from '@garden/shared/fixtures'
@@ -11,7 +13,10 @@ import type {
   TmuxPort,
 } from '../../../../packages/server/src/app/ports.js'
 import type { Projection } from '../../../../packages/server/src/app/projection.js'
-import type { SessionsDeps } from '../../../../packages/server/src/app/sessions.js'
+import type {
+  ResumeSessionDeps,
+  SessionsDeps,
+} from '../../../../packages/server/src/app/sessions.js'
 import { createApp } from '../../../../packages/server/src/http/server.js'
 import { sessionRoutes } from '../../../../packages/server/src/http/routes/sessions.js'
 
@@ -82,9 +87,14 @@ function fakeProjection(
   }
 }
 
-function buildApp(deps: SessionsDeps, logger?: Logger) {
+const unusedGit = {
+  repoRoot: () => Promise.reject(new Error('not used by this test')),
+  isBareRepository: () => Promise.reject(new Error('not used by this test')),
+}
+
+function buildApp(deps: SessionsDeps & Partial<ResumeSessionDeps>, logger?: Logger) {
   const app = createApp(logger)
-  app.register((instance) => sessionRoutes(instance, deps))
+  app.register((instance) => sessionRoutes(instance, { git: unusedGit, ...deps }))
   return app
 }
 
@@ -565,7 +575,7 @@ describe('POST /sessions/:id/resume', () => {
         },
       }),
       projection: fakeProjection([
-        aSession({ id: 'sid-1', cwd: '/work/repo', liveness: 'dead', tmuxName: null }),
+        aSession({ id: 'sid-1', cwd: tmpdir(), liveness: 'dead', tmuxName: null }),
       ]),
       serverPort: 4310,
       harness: fakeClaudeHarness(settingsPath),
@@ -579,7 +589,7 @@ describe('POST /sessions/:id/resume', () => {
       expect(response.statusCode).toBe(200)
       expect(spawned[0]).toMatchObject({
         sessionId: 'sid-1',
-        cwd: '/work/repo',
+        cwd: tmpdir(),
         command: ['claude', '--resume', 'sid-1', '--settings', settingsPath],
       })
     } finally {
@@ -601,8 +611,23 @@ describe('POST /sessions/:id/resume', () => {
     expect(response.json()).toEqual({ error: 'no such session: nope' })
   })
 
+  it('answers 409 naming the missing directory when no main checkout is found', async () => {
+    const missing = join(tmpdir(), 'garden-no-such-directory')
+    const app = buildApp({
+      tmux: fakeTmux(),
+      projection: fakeProjection([aSession({ id: 'sid-1', cwd: missing })]),
+      serverPort: 4310,
+      harness: fakeClaudeHarness(settingsPath, () => ['claude']),
+    })
+
+    const response = await app.inject({ method: 'POST', url: '/sessions/sid-1/resume' })
+
+    expect(response.statusCode).toBe(409)
+    expect(response.json<{ error: string }>().error).toContain(missing)
+  })
+
   it('resumes a known session and answers with its id and tmux name', async () => {
-    const deadSession = aSession({ id: 'sid-1', cwd: '/Users/dev/garden', tmuxName: 'garden' })
+    const deadSession = aSession({ id: 'sid-1', cwd: tmpdir(), tmuxName: 'garden' })
     const app = buildApp({
       tmux: fakeTmux({
         listPanes: () => Promise.resolve([{ session: 'garden', dead: true, exitCode: 1 }]),
@@ -625,7 +650,7 @@ describe('POST /sessions/:id/resume', () => {
     ['an array body', ['opus']],
   ])('rejects %s without touching tmux', async (_label, payload) => {
     const respawned: unknown[] = []
-    const deadSession = aSession({ id: 'sid-1', cwd: '/Users/dev/garden', tmuxName: 'garden' })
+    const deadSession = aSession({ id: 'sid-1', cwd: tmpdir(), tmuxName: 'garden' })
     const app = buildApp({
       tmux: fakeTmux({
         listPanes: () => Promise.resolve([{ session: 'garden', dead: true, exitCode: 1 }]),
@@ -651,7 +676,7 @@ describe('POST /sessions/:id/resume', () => {
 
   it('passes model and effort from the body to the resumed command', async () => {
     const respawned: { command: readonly string[] }[] = []
-    const deadSession = aSession({ id: 'sid-1', cwd: '/Users/dev/garden', tmuxName: 'garden' })
+    const deadSession = aSession({ id: 'sid-1', cwd: tmpdir(), tmuxName: 'garden' })
     const app = buildApp({
       tmux: fakeTmux({
         listPanes: () => Promise.resolve([{ session: 'garden', dead: true, exitCode: 1 }]),
@@ -684,8 +709,8 @@ describe('POST /sessions/:id/resume', () => {
         respawnPane: () => Promise.resolve(),
       }),
       projection: fakeProjection([
-        aSession({ id: 'sid-1', cwd: '/Users/dev/garden', tmuxName: 'garden' }),
-        aSession({ id: 'sid-2', cwd: '/Users/dev/other', tmuxName: 'other' }),
+        aSession({ id: 'sid-1', cwd: tmpdir(), tmuxName: 'garden' }),
+        aSession({ id: 'sid-2', cwd: tmpdir(), tmuxName: 'other' }),
       ]),
       serverPort: 4310,
       harness: fakeClaudeHarness(settingsPath, () => ['claude']),
@@ -701,7 +726,7 @@ describe('POST /sessions/:id/resume', () => {
   })
 
   it('logs a failed resume through the given logger', async () => {
-    const deadSession = aSession({ id: 'sid-1', cwd: '/Users/dev/garden', tmuxName: 'garden' })
+    const deadSession = aSession({ id: 'sid-1', cwd: tmpdir(), tmuxName: 'garden' })
     const { logger, errors } = spyLogger()
     const app = buildApp(
       {

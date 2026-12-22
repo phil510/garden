@@ -5,6 +5,7 @@ import type {
   KillSessionRequest,
   OkResponse,
   ResumeSessionRequest,
+  ResumeSessionResponse,
   SessionsFilter,
   SessionsResponse,
   SendSessionMessageRequest,
@@ -17,7 +18,7 @@ import {
   resumeSession,
   sendSessionMessage,
 } from '../../app/sessions.js'
-import type { SessionsDeps } from '../../app/sessions.js'
+import type { ResumeSessionDeps } from '../../app/sessions.js'
 import { sessionTarget, type SessionTargetRoute } from '../sessionTarget.js'
 
 function isCreateSessionRequest(body: unknown): body is CreateSessionRequest {
@@ -139,7 +140,7 @@ function parseSessionsFilter(query: SessionsQuerystring): ParsedFilter {
   return { ok: true, filter }
 }
 
-export function sessionRoutes(app: FastifyInstance, deps: SessionsDeps) {
+export function sessionRoutes(app: FastifyInstance, deps: ResumeSessionDeps) {
   app.get<{ Querystring: SessionsQuerystring }>('/sessions', (request, reply) => {
     const parsed = parseSessionsFilter(request.query)
     if (!parsed.ok) return reply.code(400).send({ error: parsed.error } satisfies ErrorResponse)
@@ -170,7 +171,7 @@ export function sessionRoutes(app: FastifyInstance, deps: SessionsDeps) {
       return reply
         .code(400)
         .send({ error: 'invalid resume-session request' } satisfies ErrorResponse)
-    const result: CreateSessionResponse = await resumeSession(deps, {
+    const result: ResumeSessionResponse = await resumeSession(deps, {
       ...body,
       id: sessionTarget(request),
     })

@@ -43,7 +43,7 @@ export interface Config {
 
 export const DEFAULT_CONFIG_FILE: ConfigFile = {
   port: 4310,
-  roots: ['~/Desktop/Extend'],
+  roots: [],
   permissionMode: 'default',
   deadSessionCap: 10,
   claudeCommand: 'claude',
