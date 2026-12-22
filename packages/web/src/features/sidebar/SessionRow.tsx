@@ -8,18 +8,13 @@ import {
   type CSSProperties,
   type MouseEvent,
 } from 'react'
-import {
-  createSwarm,
-  killSession,
-  removeWatch,
-  resumeSession,
-  setSessionPlacement,
-} from '../../api/client'
+import { createSwarm, killSession, removeWatch, setSessionPlacement } from '../../api/client'
 import { reportCommandFailure } from '../../api/reportCommandFailure'
 import { ContextMenu, type ContextMenuItem } from '../../components/ContextMenu'
 import { displayStatus } from '../../components/displayStatus'
 import { StatusPill } from '../../components/StatusPill'
 import { usePipeGraceStore } from '../../state/pipeGraceStore'
+import { resumeWithNotice } from '../resume/resumeWithNotice'
 import { WatchPopover } from '../watches/WatchPopover'
 import { EyeIcon } from '../watches/WatchIcons'
 import { faultSummary, rowWatchState } from '../watches/watchStatus'
@@ -183,7 +178,7 @@ export function SessionRow({
     const result = sessionRowMenuAction(key)
     setConfirming(result.confirming)
     if (result.act === 'kill') killSession(session.id).catch(reportCommandFailure)
-    if (result.act === 'resume') resumeSession(session.id).catch(reportCommandFailure)
+    if (result.act === 'resume') void resumeWithNotice(session.id)
     if (result.act === 'stop-all') {
       void Promise.allSettled(
         session.watches.map((watch) => removeWatch(session.id, watch.pr, watch.repo)),
