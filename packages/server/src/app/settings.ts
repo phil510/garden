@@ -7,12 +7,14 @@ import {
 } from '../config.js'
 import type { ConfigPort } from './ports.js'
 
-/** `deadSessionCap` stays a boot-time-static dep — the editable keys go
+/** `deadSessionCap`, `roots` and `configPath` are boot-time-static deps — the editable keys go
  *  through the `ConfigPort` for a live read. */
 export interface SettingsDeps {
   readonly configPort: ConfigPort
   readonly harnessName: 'claude' | 'codex'
   readonly deadSessionCap: number
+  readonly roots: readonly string[]
+  readonly configPath: string
 }
 
 /** Returns saved commands rather than environment overrides, so saving never persists an override. */
@@ -21,6 +23,8 @@ export function getSettings(deps: SettingsDeps): SettingsResponse {
   return {
     harness: deps.harnessName,
     deadSessionCap: deps.deadSessionCap,
+    roots: [...deps.roots],
+    configPath: deps.configPath,
     claudeCommand: file.claudeCommand,
     codexCommand: file.codexCommand,
     ignoreAuthors: [...file.ignoreAuthors],

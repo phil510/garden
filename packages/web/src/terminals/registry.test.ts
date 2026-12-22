@@ -680,7 +680,9 @@ describe('external link clicks with mouse reporting', () => {
   async function setup(harness: 'codex' | 'claude') {
     const registry = await loadRegistry()
     const { useSettingsStore } = await import('../state/settingsStore.js')
-    useSettingsStore.getState().setSettings({ deadSessionCap: 10, harness })
+    useSettingsStore
+      .getState()
+      .setSettings({ deadSessionCap: 10, harness, roots: [], configPath: '/app/config.json' })
     registry.attachPane('session-a', aContainer(), 0)
     const terminal = lastTerminal()
     const { element, linkHandler } = terminal
