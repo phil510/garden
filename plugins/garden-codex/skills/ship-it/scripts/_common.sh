@@ -34,6 +34,7 @@ jesc() {
 # Tries GNU date first, then BSD/macOS date.
 iso_to_epoch() {
   local iso="$1" out
+  [ -n "$iso" ] || return 0 # GNU date reads '' as midnight today
   out=$(date -u -d "$iso" '+%s' 2>/dev/null) || out=''
   case "$out" in
     '' | *[!0-9]*) out=$(date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$iso" '+%s' 2>/dev/null) || out='' ;;
