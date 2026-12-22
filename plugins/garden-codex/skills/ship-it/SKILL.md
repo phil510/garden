@@ -286,12 +286,25 @@ worker is mid-round: a round in flight can still push or raise a finding. If one
 leads back here. An exit 2 is a failed reading, never a pass; run it again, and tell the user if it
 persists.
 
-- **`action`** → act on each condition that needs it. A conflict is a fix round
-  (`event-routing.md` § Dispositions). Something open in `pipeline`, or a thread awaiting an answer,
-  goes back through its own route: the escalation, the fix round, or an external reviewer with
-  `${DIGEST}` `none` for activity nobody has classified. Threads we declined stay open so the decline
-  is visible on the PR, not to hold the merge. A failed check is handled as in § Checks wait. Page
-  for what only the user can settle, such as a cancelled check nobody is re-running.
+- **`action`** → act on each condition that needs it:
+  - **`pr`** → merged is § Finish and closed is § Abort. A draft goes back to wherever the pre-ready
+    gate had got; if the gate had already flipped it, someone put it back, so ask the user.
+  - **`merge_state`** → a conflict is a fix round (`event-routing.md` § Dispositions). Page the user
+    for any other state, such as a branch protection requires to be up to date.
+  - **`pipeline`** → resolve the escalation, run the fix round (subject to the
+    round cap), or spawn an external reviewer with
+    the unclassified file as `${EVENT_FILE}`.
+  - **`threads`** → an external reviewer with `${DIGEST}` `none`. Classifying the comment is what
+    clears it, reply or not. Threads we declined stay open so the decline is visible on the PR, not
+    to hold the merge.
+  - **`checks`** → a failure is handled as in § Checks wait. Page the user for one §5 records as
+    deferred, and for a cancelled check nobody is re-running.
+
+  If a condition is still there after its response ran — a reviewer came back `nothing-new`, say —
+  page the user with it instead of repeating the response, which would loop. When the user, told of
+  a condition, says to merge anyway, that settles it at that head only; an
+  `UNSTABLE` caused by a check they accepted is settled with it.
+
 - **`settling`** → start a **re-check wait**: the same script with `--wait`, as a retained process
   (`spawn-details.md` § Process waits), superseding any earlier one. If `merge_state` is `BLOCKED`,
   name to the user what protection is waiting on. When the wait exits, re-run this step; a digest
