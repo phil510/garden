@@ -188,14 +188,20 @@ async function ensureChrome(): Promise<void> {
   // Chrome refuses remote debugging on the default profile, so a separate
   // --user-data-dir is required; it also keeps this instance isolated from
   // the user's own Chrome and their running garden window.
+  // Headless so a capture never takes the user's focus. `open` hands Chrome to launchd, so it
+  // outlives this run and a signal to this run's process group.
   const profileDir = join(tmpdir(), 'garden-screenshot-chrome-profile')
   await execFileAsync('open', [
-    '-na',
+    '-gna',
     'Google Chrome',
     '--args',
+    '--headless=new',
+    // Headless defaults to a scale factor of 1, which sets some text 1px off from how a Retina
+    // window rasterises it, even though captures are taken at 1.
+    '--force-device-scale-factor=2',
     `--remote-debugging-port=${CDP_PORT}`,
     `--user-data-dir=${profileDir}`,
-    '--app=about:blank',
+    'about:blank',
   ])
   await waitUntil(() => probe(`${CDP_URL}/json/version`), 'Chrome CDP endpoint on 9222', 20_000)
 }
