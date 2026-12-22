@@ -108,17 +108,18 @@ minutes of their finishing; a push, the ready flip or a re-run starts a new set.
 - `no checks after 10 minutes`
 - `checks still pending after 30 minutes: …`
 
-Before the ready flip, ignore it: full CI may only run once the PR is ready. After it:
+An outcome is a wake-up, not a record. The merge-eligibility step reads the checks itself, so an
+outcome that was lost, repeated or held back costs nothing as long as that step runs afterwards.
 
-- **finished, or no checks** → run `garden digest <id> --json`. If `createdAt` is later than the
-  flip, append `> NOTE <iso> — orchestrator: checks reported at <checksOutcome.headSha>`, which is
-  what lets SKILL.md's merge-eligibility step trust the checks it reads at that head. An older one
-  is a draft-time result that was waiting while you flipped; the watch sends another. Then run that
-  step, whatever the outcome: it decides what a failed, cancelled or missing check needs.
+Before the ready flip, ignore it: full CI may only run once the PR is ready, and the flip ends in
+that step anyway. After it:
+
+- **finished, or no checks** → the merge-eligibility step, whatever the outcome: it decides what a
+  failed, cancelled or missing check needs.
 - **still pending** → tell the user which checks. The finished outcome still follows.
 
-When the line carries anything else too, write the note, then route the line by the table's last two
-rows; the merge-eligibility step waits until that round has reported.
+When the line carries anything else too, route it by the table's last two rows; the merge-eligibility
+step runs once that round has reported.
 
 ## Dispositions
 

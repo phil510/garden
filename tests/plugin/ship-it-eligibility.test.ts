@@ -67,14 +67,25 @@ function view(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function threads(
-  ...nodes: { resolved?: boolean; last: string | null; url: string; id?: string }[]
-) {
+interface Thread {
+  resolved?: boolean
+  last: string | null
+  url: string
+  id?: string
+}
+
+/** The GraphQL reading: the review threads, and when the PR was last marked ready. */
+function threads(...nodes: Thread[]) {
+  return threadsReadyAt(null, ...nodes)
+}
+
+function threadsReadyAt(ready: string | null, ...nodes: Thread[]) {
   return {
     data: {
       viewer: { login: 'me' },
       repository: {
         pullRequest: {
+          timelineItems: { nodes: ready === null ? [] : [{ createdAt: ready }] },
           reviewThreads: {
             nodes: nodes.map(({ resolved = false, last, url, id = '1' }) => ({
               isResolved: resolved,
@@ -91,19 +102,22 @@ function threads(
   }
 }
 
+const pushed = (offset: number) => [{ after: HEAD, timestamp: iso(offset) }]
+
 /** Every reading that makes a PR pass. */
 const GREEN: Github = {
   view: view(),
   headAfter: { headRefOid: HEAD },
   checks: [check('build', 'pass'), check('docs', 'skipping')],
   threads: threads(),
+  activity: pushed(-20 * MINUTE),
 }
 
 const NO_CHECKS: Github = {
   view: view({ statusCheckRollup: [] }),
   checks: null,
   workflows: { total_count: 0 },
-  activity: [{ after: HEAD, timestamp: iso(-11 * MINUTE) }],
+  activity: pushed(-11 * MINUTE),
 }
 
 it.each(['_common.sh', 'pipeline-eligibility.sh'])(
@@ -315,14 +329,47 @@ describe('ship-it pipeline-eligibility.sh', { timeout: 30_000 }, () => {
 
     for (const override of [
       { workflows: { total_count: 1 } },
-      { activity: [{ after: HEAD, timestamp: iso(-9 * MINUTE) }] },
-      { activity: [{ after: 'b'.repeat(40), timestamp: iso(-60 * MINUTE) }] },
+      { activity: pushed(-9 * MINUTE) },
+      { threads: threadsReadyAt(iso(-9 * MINUTE)) },
       { view: view({ statusCheckRollup: [], mergeable: 'UNKNOWN' }) },
     ]) {
       expect(pipeline({ 0: { ...NO_CHECKS, ...override } }).eligibility()).toMatchObject({
         result: 'settling',
         no_ci: false,
         conditions: { checks: { status: 'settling' } },
+      })
+    }
+  })
+
+  it('trusts no check result until three minutes after the push or the ready flip', () => {
+    const failed = { checks: [check('build', 'fail')] }
+    for (const recent of [
+      { activity: pushed(-2 * MINUTE) },
+      { threads: threadsReadyAt(iso(-2 * MINUTE)) },
+      { ...failed, threads: threadsReadyAt(iso(-2 * MINUTE)) },
+    ]) {
+      expect(pipeline({ 0: recent }).eligibility()).toMatchObject({
+        result: 'settling',
+        conditions: { checks: { status: 'settling', detail: { reason: 'recent' } } },
+      })
+    }
+    expect(
+      pipeline({ 0: { threads: threadsReadyAt(iso(-3 * MINUTE)) } }).eligibility(),
+    ).toMatchObject({ result: 'pass' })
+  })
+
+  it('says when checks are overdue, since their report may already have come', () => {
+    const checksDetail = (github: Github) => pipeline({ 0: github }).eligibility()
+    const pending = { checks: [check('build', 'pending')] }
+    const noChecks = { ...NO_CHECKS, workflows: { total_count: 1 } }
+    for (const [github, reason, overdue] of [
+      [{ ...pending, activity: pushed(-29 * MINUTE) }, 'pending', false],
+      [{ ...pending, activity: pushed(-30 * MINUTE) }, 'pending', true],
+      [{ ...noChecks, activity: pushed(-9 * MINUTE) }, 'none', false],
+      [{ ...noChecks, activity: pushed(-10 * MINUTE) }, 'none', true],
+    ] as const) {
+      expect(checksDetail(github)).toMatchObject({
+        conditions: { checks: { status: 'settling', detail: { reason, overdue } } },
       })
     }
   })
@@ -338,7 +385,8 @@ describe('ship-it pipeline-eligibility.sh', { timeout: 30_000 }, () => {
       { threads: { data: { viewer: { login: 'me' }, repository: null } } },
       { ...NO_CHECKS, workflows: null },
       { ...NO_CHECKS, workflows: { message: 'nope' } },
-      { ...NO_CHECKS, activity: null },
+      { activity: null },
+      { activity: [{ after: 'b'.repeat(40), timestamp: iso(-60 * MINUTE) }] },
     ]
     for (const failure of failures) {
       const result = pipeline({ 0: failure }).run()

@@ -241,11 +241,11 @@ the moment humans and full CI start reading the PR.
    line. Write it to a file, check
    `test -s <file>`, then `gh pr edit <url> --body-file <file>` — an empty file silently blanks the
    PR — and read it back with `gh pr view <url> --json body`.
-2. `gh pr ready <url>`, then append `> NOTE <iso> — orchestrator: PR flipped to ready`. That
-   `<iso>` tells results from before the flip apart from the ones that count.
-
-Start nothing to wait on CI: the watch sees the flip and reports once the runs that ready triggers
-are done (`event-routing.md` § Checks outcomes).
+2. `gh pr ready <url>`, then append `> NOTE <iso> — orchestrator: PR flipped to ready`.
+3. Run step 7. Normally it finds the checks too recent to trust, and the watch wakes you when the
+   runs that ready triggers are done (`event-routing.md` § Checks outcomes). But if someone had
+   already marked the PR ready, that report may have come and gone during the gate, and this is what
+   picks it up.
 
 ### 6. Watch
 
@@ -263,31 +263,23 @@ Route each external reviewer report:
 - `pr merged` / `pr closed` → § Finish / § Abort.
 - `; clean <head-sha>` on either of the first two → step 7.
 
-After every fix round, run step 7. A round that pushed nothing brings no checks outcome to prompt it,
-and one that pushed may have had its outcome arrive while the implementer was still working.
+Whenever a report leaves no worker running and nothing to dispatch, run step 7, `clean` or not. A
+checks outcome that arrived during the round was held back, and a round that pushed nothing brings no
+new one.
 
 ### 7. Merge eligibility
 
 You alone decide this and you alone merge, because merge is the one irreversible act in the
-pipeline. Run it on each trigger — a checks outcome, a reviewer reporting `clean <head-sha>`, or a
-fix round ending — since the PR may have moved between them:
+pipeline. Run it on each trigger — a checks outcome, the ready flip, or a round ending — since the PR
+may have moved between them:
 
 ```bash
 ${SKILLDIR}/scripts/pipeline-eligibility.sh --worktree <abs> --branch <name>
 ```
 
-Two things the script can't see come first:
-
-- **A worker is mid-round** → act on nothing. The round can still push or raise a finding, and its
-  report leads back here.
-- **The checks haven't reported at `head`**: `workflow.md` has no `checks reported at <head>` note
-  (`event-routing.md` § Checks outcomes) → the PR isn't eligible, even on `pass`, and `checks` needs
-  no response yet. Just after a push or the ready flip, the checks that show are the fastest ones or
-  the draft's, and they can all pass before the rest have started. The outcome that writes the note
-  leads back here.
-
-With neither in the way, the PR is eligible when `result` is `pass`. An exit 2 is a failed reading,
-never a pass; run it again, and tell the user if it persists.
+The script can't see a worker mid-round. While one is, act on nothing: the round can still push or
+raise a finding, and its report leads back here. Otherwise the PR is eligible when `result` is
+`pass`. An exit 2 is a failed reading, never a pass; run it again, and tell the user if it persists.
 
 - **`action`** → act on each condition that needs it:
   - **`pr`** → merged is § Finish and closed is § Abort. A draft goes back to wherever the pre-ready
@@ -299,8 +291,9 @@ never a pass; run it again, and tell the user if it persists.
   - **`threads`** → an external reviewer with `${DIGEST}` `none`. Classifying the comment is what
     clears it, reply or not. Threads we declined stay open so the decline is visible on the PR, not
     to hold the merge.
-  - **`checks`** → page the user with the names, including a check §5 records as deferred. A digest
-    has already taken each failure to a reviewer, so what is left is one that didn't get fixed, or a
+  - **`checks`** → a failure no reviewer has classified at this head → an external reviewer with
+    `${DIGEST}` `none`; its digest may still be on the way. Otherwise page the user with the names:
+    what is left is a failure that didn't get fixed, including one §5 records as deferred, or a
     cancelled check, which reaches no reviewer.
 
   If a condition is still there after its response ran — a reviewer came back `nothing-new`, say —
@@ -308,10 +301,13 @@ never a pass; run it again, and tell the user if it persists.
 
 - **`settling`** → end your turn; don't re-run the script on a timer. What wakes you depends on the
   condition:
-  - **`checks`**, or **`head`** → the outcome for that head. If it has already come and `checks`
-    still isn't ok, no other is due: tell the user what is missing. That covers a check the watch
-    ignores, and checks that never appeared — ask about those rather than assume the repo has no
-    CI, since guessing wrong either merges untested code or waits forever.
+  - **`checks`**, or **`head`** → the next checks outcome. It is still to come even if an earlier one
+    was lost, because the watch never reports a set before the script would accept it. In two cases
+    it may not come, so tell the user what is missing, once per head:
+    - `overdue` is true: the report that says so may already have come. For no checks, ask rather
+      than assume the repo has no CI, since guessing wrong either merges untested code or waits
+      forever.
+    - The only `pending` checks are ones the watch ignores (`PR watch ignores check` notes).
   - **`merge_state`** `BLOCKED` → once `checks` is ok, tell the user what protection is waiting on.
     An approval arrives as a digest and leads here through the reviewer's `clean`; ask them to tell
     you about anything else they clear, because no digest reports it.
@@ -425,17 +421,17 @@ fresh one, which rebuilds from the run files. Reach one with `SendMessage` to it
 Close each `open_escalations[]` entry as in § Escalations (for an external reviewer, `${EVENT_FILE}`
 is the escalation's `**Artifact:**`). Then re-enter from the status JSON, by stage title:
 
-| State                                      | Re-entry                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `status` `completed` or `aborted`          | Nothing to resume; say so.                                                                                                                                                                                                                                                                                                                                                               |
-| before `Internal review`                   | The implementer in `initial` mode.                                                                                                                                                                                                                                                                                                                                                       |
-| `Internal review`                          | A reviewer; first the implementer, if the last round's `fix` findings have no fix-round section.                                                                                                                                                                                                                                                                                         |
-| `Finish`, PR `MERGED` / `CLOSED`           | § Finish / § Abort — both safe to repeat.                                                                                                                                                                                                                                                                                                                                                |
-| `Finish`, otherwise — first                | Re-run `garden watch` as in step 4 unless the `opted out` note exists (it is idempotent), adding `--ignore-check <name>` for each `PR watch ignores check` note in `workflow.md` not followed by a matching `unignores` note. Record any limitation in the last clean round's `## Summary` that `decisions.md` lacks.                                                                    |
-| then `review_loop.outcome` `pending`       | Start the review loop as in step 4.                                                                                                                                                                                                                                                                                                                                                      |
-| `running`                                  | The review-loop worker. If `phase` is `awaiting-rereview`, also start a backstop for the saved `bot` and `trigger_ts`.                                                                                                                                                                                                                                                                   |
-| `skipped`, `passed` or `blocked`, PR draft | Append the outcome NOTE if missing (the external reviewer reads it as the loop's boundary), then step 5 — or, on `blocked`, the user page.                                                                                                                                                                                                                                               |
-| any outcome, PR ready                      | An `events[]` entry of kind `activity` with `classified: false` → external reviewer with it as `${EVENT_FILE}`; `fix_findings > 0` with no fix round → an implementer fix round, subject to the round cap. Then, in a new session, one external reviewer with `${DIGEST}` `none` — activity while nobody watched reached no digest. Then step 7; the new watch reports the checks again. |
+| State                                      | Re-entry                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `status` `completed` or `aborted`          | Nothing to resume; say so.                                                                                                                                                                                                                                                                                                                       |
+| before `Internal review`                   | The implementer in `initial` mode.                                                                                                                                                                                                                                                                                                               |
+| `Internal review`                          | A reviewer; first the implementer, if the last round's `fix` findings have no fix-round section.                                                                                                                                                                                                                                                 |
+| `Finish`, PR `MERGED` / `CLOSED`           | § Finish / § Abort — both safe to repeat.                                                                                                                                                                                                                                                                                                        |
+| `Finish`, otherwise — first                | Re-run `garden watch` as in step 4 unless the `opted out` note exists (it is idempotent), adding `--ignore-check <name>` for each `PR watch ignores check` note in `workflow.md` not followed by a matching `unignores` note. Record any limitation in the last clean round's `## Summary` that `decisions.md` lacks.                            |
+| then `review_loop.outcome` `pending`       | Start the review loop as in step 4.                                                                                                                                                                                                                                                                                                              |
+| `running`                                  | The review-loop worker. If `phase` is `awaiting-rereview`, also start a backstop for the saved `bot` and `trigger_ts`.                                                                                                                                                                                                                           |
+| `skipped`, `passed` or `blocked`, PR draft | Append the outcome NOTE if missing (the external reviewer reads it as the loop's boundary), then step 5 — or, on `blocked`, the user page.                                                                                                                                                                                                       |
+| any outcome, PR ready                      | An `events[]` entry of kind `activity` with `classified: false` → external reviewer with it as `${EVENT_FILE}`; `fix_findings > 0` with no fix round → an implementer fix round, subject to the round cap. Then, in a new session, one external reviewer with `${DIGEST}` `none` — activity while nobody watched reached no digest. Then step 7. |
 
 Route each report as usual before starting the next item.
 

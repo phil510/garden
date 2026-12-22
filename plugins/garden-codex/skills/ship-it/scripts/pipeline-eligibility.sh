@@ -20,8 +20,7 @@ a minute of retries while GitHub computes mergeability.
 
 result is `action` if any condition needs action, else `settling` if any is
 still settling, else `pass`. It covers only the conditions below. It can't
-see a worker that is mid-round, or a check that hasn't registered yet, so
-`pass` alone doesn't clear the merge.
+see a worker that is mid-round, so `pass` alone doesn't clear the merge.
 
 Each condition has a status (ok | settling | action) and a detail (null when
 ok):
@@ -39,12 +38,17 @@ ok):
                under Observed IDs in a classified event). detail lists
                those comments' URLs. A declined thread that ends with our
                reply doesn't count.
-  checks       every check passed or was skipped. No checks at all is
-               settling, unless no_ci.
+  checks       every check passed or was skipped. For 3 minutes after the head
+               was pushed or the PR was marked ready, whichever is later, it
+               is settling whatever the checks say: some may not have
+               registered, and the rest may be left from the draft. After
+               that, pending checks are settling, and so are no checks at all
+               unless no_ci. detail is {reason: recent | pending | none,
+               pending[], overdue}; overdue means pending for 30 minutes, or
+               none for 10, since that same time.
 
-no_ci is true when a mergeable PR has no checks, the repo has no Actions
-workflows, and the head was pushed at least 10 minutes ago; checks is then
-ok, with no CI behind it.
+no_ci is true when a mergeable PR has no checks 10 minutes after that time and
+the repo has no Actions workflows; checks is then ok, with no CI behind it.
 
 A gh or parse failure exits 2 with no JSON.
 EOT
@@ -119,28 +123,45 @@ read_view() {
 # shellcheck disable=SC2016  # GraphQL variables, not shell ones
 THREADS_QUERY='query($o:String!,$r:String!,$n:Int!,$endCursor:String){
   viewer{login}
-  repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100,after:$endCursor){
+  repository(owner:$o,name:$r){pullRequest(number:$n){
+    timelineItems(last:1,itemTypes:[READY_FOR_REVIEW_EVENT]){nodes{... on ReadyForReviewEvent{createdAt}}}
+    reviewThreads(first:100,after:$endCursor){
     pageInfo{hasNextPage endCursor}
     nodes{isResolved comments(last:1){nodes{author{login} url fullDatabaseId}}}}}}}'
 
-# Set NO_CI. Having no checks yet looks the same as having no CI, and guessing wrong either merges
-# untested code or waits forever.
-read_no_ci() {
-  local head workflows pushes pushed
-  NO_CI='false'
-  jq -e '.mergeable == "MERGEABLE"' <<< "$VIEW" > /dev/null || return 0
-  [ "$(jq -r '.state' <<< "$CHECKS")" = 'none' ] || return 0
-  workflows=$(gh_read api "repos/$PR_OWNER/$PR_REPO/actions/workflows" | jq -e '.total_count | numbers') \
-    || die 'could not count Actions workflows'
-  [ "$workflows" -eq 0 ] || return 0
+# Set AGE: the seconds since the head was pushed or the PR was marked ready, whichever is later. Both
+# start checks, and the PR watch counts from no earlier, so a reading too recent to trust is always
+# followed by the watch's report.
+read_age() {
+  local head pushes pushed ready
   head=$(jq -r '.headRefOid' <<< "$VIEW")
   pushes=$(gh_read api -X GET "repos/$PR_OWNER/$PR_REPO/activity" \
     -f "ref=refs/heads/$(jq -r '.headRefName' <<< "$VIEW")") || die 'could not read the branch activity'
   pushed=$(jq -r --arg head "$head" '[.[] | select(.after == $head) | .timestamp] | max // empty' <<< "$pushes") \
     || die 'could not parse the branch activity'
-  [ -n "$pushed" ] || return 0
   pushed=$(iso_to_epoch "$pushed")
-  if [ -n "$pushed" ] && [ $(($(date +%s) - pushed)) -ge 600 ]; then NO_CI='true'; fi
+  [ -n "$pushed" ] || die "no push of $head in the branch activity"
+  ready=$(jq -rs '[.[].data.repository.pullRequest.timelineItems.nodes[].createdAt] | max // empty' <<< "$THREADS") \
+    || die 'could not parse the ready-for-review events'
+  if [ -n "$ready" ]; then
+    ready=$(iso_to_epoch "$ready")
+    [ -n "$ready" ] || die 'could not parse the ready-for-review time'
+    if [ "$ready" -gt "$pushed" ]; then pushed=$ready; fi
+  fi
+  AGE=$(($(date +%s) - pushed))
+}
+
+# Set NO_CI. Having no checks yet looks the same as having no CI, and guessing wrong either merges
+# untested code or waits forever.
+read_no_ci() {
+  local workflows
+  NO_CI='false'
+  jq -e '.mergeable == "MERGEABLE"' <<< "$VIEW" > /dev/null || return 0
+  [ "$(jq -r '.state' <<< "$CHECKS")" = 'none' ] || return 0
+  [ "$AGE" -ge 600 ] || return 0
+  workflows=$(gh_read api "repos/$PR_OWNER/$PR_REPO/actions/workflows" | jq -e '.total_count | numbers') \
+    || die 'could not count Actions workflows'
+  if [ "$workflows" -eq 0 ]; then NO_CI='true'; fi
 }
 
 # Print a JSON array of the review-comment ids recorded in classified event files.
@@ -157,22 +178,23 @@ resolve_pipeline "$WORKTREE" "$BRANCH_ARG"
 resolve_pr
 read_view
 read_checks
-read_no_ci
 pipeline=$("$HERE/pipeline-status.sh" --worktree "$WORKTREE" --branch "$BRANCH") \
   || die 'pipeline-status.sh failed'
-threads=$(gh_read api graphql --paginate -F "o=$PR_OWNER" -F "r=$PR_REPO" -F "n=$PR_NUMBER" \
+THREADS=$(gh_read api graphql --paginate -F "o=$PR_OWNER" -F "r=$PR_REPO" -F "n=$PR_NUMBER" \
   -f "query=$THREADS_QUERY") || die 'could not read the review threads'
+read_age
+read_no_ci
 handled=$(handled_comments) || die 'could not read the event files'
 threads=$(jq -cs --argjson handled "$handled" 'if length == 0 then error("no response") else
     [ .[] | .data.viewer.login as $me
       | .data.repository.pullRequest.reviewThreads.nodes[]
       | select(.isResolved | not) | .comments.nodes[0]
       | select(.author.login != $me)
-      | select((.fullDatabaseId | tostring) as $id | $handled | index($id) | not) | .url ] end' <<< "$threads") \
+      | select((.fullDatabaseId | tostring) as $id | $handled | index($id) | not) | .url ] end' <<< "$THREADS") \
   || die 'could not parse the review threads'
 head_after=$(gh_read pr view "$PR_URL" --json headRefOid) || die "gh pr view failed for $PR_URL"
 
-result=$(jq -cn --argjson v "$VIEW" --argjson checks "$CHECKS" --argjson no_ci "$NO_CI" \
+result=$(jq -cn --argjson v "$VIEW" --argjson checks "$CHECKS" --argjson no_ci "$NO_CI" --argjson age "$AGE" \
   --argjson p "$pipeline" --argjson threads "$threads" --argjson after "$head_after" '
   def ok: {status: "ok", detail: null};
   def settling($d): {status: "settling", detail: $d};
@@ -195,9 +217,11 @@ result=$(jq -cn --argjson v "$VIEW" --argjson checks "$CHECKS" --argjson no_ci "
         ($p.events[] | select(.fix_findings > 0 and (.has_fix_round | not)) | "fix findings with no fix round: \(.file)") ]
       | if . == [] then ok else action(.) end),
     threads: ($threads | if . == [] then ok else action(.) end),
-    checks: (if $checks.state == "passed" or $no_ci then ok
-      elif $checks.state == "none" then settling("no checks reported")
-      elif $checks.state == "pending" then settling({pending: $checks.pending})
+    checks: ({none: 600, pending: 1800}[$checks.state] as $limit
+      | {pending: $checks.pending, overdue: ($limit != null and $age >= $limit)} as $wait
+      | if $age < 180 then settling({reason: "recent"} + $wait)
+      elif $checks.state == "passed" or $no_ci then ok
+      elif $limit != null then settling({reason: $checks.state} + $wait)
       else action({failed: $checks.failed, cancelled: $checks.cancelled}) end)
   } as $c
   | [$c[].status] as $s
