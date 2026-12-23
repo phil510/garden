@@ -27,8 +27,8 @@ difference, because the name that addresses it is assigned by that process and
 cannot be derived from anything you hold. Only in-process subagents and
 teammates arrive with names you already have; those you message directly.
 
-First check that the message is worth sending. Sending then has three parts: get
-a valid address, write a note that stands on its own, then call `SendMessage`. The address step is the one that silently goes
+Sending has three parts: get a valid address, write a note that stands on its
+own, then call `SendMessage`. The address step is the one that silently goes
 wrong, so it is mechanical here.
 
 ## Decide whether to send
@@ -36,7 +36,7 @@ wrong, so it is mechanical here.
 Send a message only if it changes what the recipient does next. Each one takes a
 turn from that session and stays in its context for the rest of the run, so a
 stream of short ones costs more than it tells and buries the one that needed a
-decision. Briefs, answers and findings the recipient needs pass easily. So do:
+decision. Briefs, answers and findings the recipient needs meet that test. So do:
 
 - **A handoff**: a result the recipient can now use, review or merge, or a
   completion or cleanup it is waiting on to reuse or close you. Send one report,
@@ -45,13 +45,14 @@ decision. Briefs, answers and findings the recipient needs pass easily. So do:
   is stopped until it answers. A failure you can fix yourself isn't one unless it
   changes the plan.
 - **A failure that undoes something you handed over**, such as main's CI breaking
-  after a merge. The recipient is building on a result that no longer holds.
+  after a merge. The recipient is building on a result that no longer holds, even
+  if you are already fixing it.
 - **Anything asked for**: a message your user tells you to send, or progress or
   a delivery confirmation the recipient requested.
 
-Starting work, pushing, CI starting or passing, and acknowledging a message don't
-pass on their own. Put what a later reader would need in your notes, where it can be
-looked up. The same test applies to what arrives: a duplicate, or news about a
+Starting work, pushing, CI starting or passing, and acknowledging a message
+don't meet the test on their own. Put what a later reader would need in your
+notes. The same test applies to what arrives: a duplicate, or news about a
 revision already replaced, needs no reply and no mention to your user.
 
 ## 1. Resolve the address

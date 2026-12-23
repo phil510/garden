@@ -84,26 +84,27 @@ session that owns a larger workstream becomes a sub-orchestrator that spawns its
 that in its brief. This governs new assignments; don't restructure sessions already running. Reusing a
 peer means updating the task line that opens its member file.
 
-**Name the handoffs in the brief.** Tell the peer to message you when its work is ready for the next
-step, when it is blocked or needs a decision, and when it has cleaned up, with a pointer, its state,
-and what it needs from you. Give it your full Garden UUID (your `GARDEN_SESSION_ID`); the peer
-cannot derive it. Without that contract a peer goes silent on completion or reports every step.
-Include the run folder's absolute path too, and point the brief at `run.md`'s `## Standing rules` so
-it carries only the task and its deltas: rules retyped into each brief drift between copies, and a
-change becomes one edit plus a short relay. Tell the peer its member file is `<its own
-$GARDEN_SESSION_ID>.md` — the id `garden new --json` just returned. It stays maintained at
-milestones (see "Write the run down" below for why the id, not a label). A _ready_ report also
-carries the current head SHA, unresolved review threads (`reviewThreads.isResolved`, paginated), the
-check rollup state and `reviewDecision` — the facts a trusted ready report gets wrong (a reply
-counted as resolution, red or pending CI, a draft PR). `message-session` covers the rest of the
-brief.
+**Name the handoffs in the brief.** Tell the peer to message you when its work is finished or ready
+for the next step, when it is blocked or needs a decision, and when it has cleaned up, with a
+pointer to the result, its state, and what it needs from you. Give it your full Garden UUID (your
+`GARDEN_SESSION_ID`); the peer cannot derive it. Without that contract a peer goes silent on
+completion or reports every step. Include the run folder's absolute path too, and point the brief at
+`run.md`'s `## Standing rules` so it carries only the task and its deltas: rules retyped into each
+brief drift between copies, and a change becomes one edit plus a short relay. Tell the peer its
+member file is `<its own $GARDEN_SESSION_ID>.md` — the id `garden new --json` just returned ("Write
+the run down" says why the id, not a label) — and to open it with a line naming its task and update
+it at milestones. A _ready_ report also carries the current head SHA, unresolved review threads
+(`reviewThreads.isResolved`, paginated), the check rollup state and `reviewDecision` — the facts a
+trusted ready report gets wrong (a reply counted as resolution, red or pending CI, a draft PR).
+`message-session` covers the rest of the brief.
 
 **Dependency handoffs go straight to the waiting peer**, since a relay through you adds a turn and
-no judgment. The owner sees only its brief, so write the duty there: which peer to message, at which
-event (normally the merge), and to list the peers it told in its next report to you. You tell any
-waiting peer missing from that list, or all of them if the owner is gone before reporting. The
-handoff says only that the result is usable. Go-aheads and changes of plan come from you, and both
-briefs say so, or a peer reads the handoff as leave to skip the wave or review order you hold.
+no judgment. The owner of the blocking work sees only its brief, so write the duty there: which peer
+to message, at which event (normally the merge), and to list the peers it told in its next report to
+you. You tell any waiting peer missing from that list, or all of them if the owner is gone before
+reporting. The handoff says only that the result is usable. Go-aheads and changes of plan come from
+you, and both briefs say so, or a peer reads the handoff as leave to skip the wave or review order
+you hold.
 
 Every peer that holds a PR watches it (`watch-pr`), so say so in the brief: a peer with no watch sleeps through reviews and CI while you assume someone is listening. Before accepting its handoff, confirm the PR is `active` in `garden watches --session <peer's id> --json`.
 

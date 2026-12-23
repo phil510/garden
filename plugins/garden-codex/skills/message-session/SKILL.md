@@ -17,7 +17,7 @@ collaboration tools exposed by this harness instead; their handles are not garde
 Send a message only if it changes what the recipient does next. Each one takes a
 turn from that session and stays in its context for the rest of the run, so a
 stream of short ones costs more than it tells and buries the one that needed a
-decision. Briefs, answers and findings the recipient needs pass easily. So do:
+decision. Briefs, answers and findings the recipient needs meet that test. So do:
 
 - **A handoff**: a result the recipient can now use, review or merge, or a
   completion or cleanup it is waiting on to reuse or close you. Send one report,
@@ -26,13 +26,14 @@ decision. Briefs, answers and findings the recipient needs pass easily. So do:
   is stopped until it answers. A failure you can fix yourself isn't one unless it
   changes the plan.
 - **A failure that undoes something you handed over**, such as main's CI breaking
-  after a merge. The recipient is building on a result that no longer holds.
+  after a merge. The recipient is building on a result that no longer holds, even
+  if you are already fixing it.
 - **Anything asked for**: a message your user tells you to send, or progress or
   a delivery confirmation the recipient requested.
 
-Starting work, pushing, CI starting or passing, and acknowledging a message don't
-pass on their own. Put what a later reader would need in your notes, where it can be
-looked up. The same test applies to what arrives: a duplicate, or news about a
+Starting work, pushing, CI starting or passing, and acknowledging a message
+don't meet the test on their own. Put what a later reader would need in your
+notes. The same test applies to what arrives: a duplicate, or news about a
 revision already replaced, needs no reply and no mention to your user.
 
 ## Resolve the recipient
