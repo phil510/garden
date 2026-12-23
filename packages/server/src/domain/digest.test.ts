@@ -33,6 +33,7 @@ const none: Activity = {
 }
 const observe = (activity: Partial<Activity> = {}): Observation => ({
   activity: { ...none, ...activity },
+  currentChecks: null,
   tracking: emptyTracking(),
 })
 let itemId = 0
@@ -239,6 +240,67 @@ describe('quiet window and coalescing', () => {
 
     expect(seen.pendingDigest).toBeNull()
     expect(ready.pendingDigest?.line).toBe('#7 acme/widgets: [digest d1] merge conflict')
+  })
+})
+
+describe('checks:finished', () => {
+  const observeHead = (
+    headSha: string,
+    result: 'failed' | 'pending',
+    activity: Partial<Activity> = {},
+  ): Observation => {
+    const tracking = emptyTracking()
+    return {
+      activity: { ...none, ...activity },
+      currentChecks: [{ name: 'build', result, key: `${headSha}:${result}` }],
+      tracking: { ...tracking, pr: { ...tracking.pr, headSha } },
+    }
+  }
+  const finishing = watch({ kinds: ['comment', 'checks:finished', 'closed'] })
+
+  it('sends waiting activity along and records the outcome on the detail', () => {
+    const seen = applyObservation(finishing, observeHead('a', 'pending'), settings, T0, mint)
+    const at = T0 + 5 * MIN
+    const next = applyObservation(
+      seen,
+      observeHead('a', 'failed', { issueComments: [comment('a', at)] }),
+      settings,
+      at,
+      mint,
+    )
+
+    expect(next.pendingDigest?.line).toBe(
+      '#7 acme/widgets: [digest d1] 1 comment, checks finished: failed (build)',
+    )
+    expect(next.pendingDigest?.detail?.checksOutcome).toEqual({
+      state: 'finished',
+      failed: ['build'],
+      cancelled: [],
+      pending: [],
+      headSha: 'a',
+    })
+  })
+
+  it('does not carry an undelivered outcome into a digest for a newer head', () => {
+    const seen = applyObservation(finishing, observeHead('a', 'failed'), settings, T0, mint)
+    const reported = applyObservation(
+      seen,
+      observeHead('a', 'failed'),
+      settings,
+      T0 + 5 * MIN,
+      mint,
+    )
+    expect(reported.pendingDigest?.line).toContain('checks finished: failed (build)')
+
+    const next = applyObservation(
+      reported,
+      observeHead('b', 'pending', { issueComments: [comment('a', T0)] }),
+      settings,
+      T0 + 10 * MIN,
+      mint,
+    )
+    expect(next.pendingDigest?.line).toBe('#7 acme/widgets: [digest d2] 1 comment')
+    expect(next.pendingDigest?.detail).not.toHaveProperty('checksOutcome')
   })
 })
 
@@ -476,6 +538,7 @@ describe('digest detail', () => {
     const tracking = emptyTracking()
     const observation: Observation = {
       activity: { ...none, conflict: { headSha: 'abc' } },
+      currentChecks: null,
       tracking: { ...tracking, pr: { ...tracking.pr, headSha: 'abc', mergeable: false } },
     }
 

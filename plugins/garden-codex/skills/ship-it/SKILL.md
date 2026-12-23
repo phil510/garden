@@ -73,7 +73,7 @@ There is **no auto-rollback** — bad commits stay, and the user decides cleanup
 | Deriving the brief, the triage gate, conventions, mid-pipeline edits, user concerns  | `references/brief.md`                        |
 | The autonomy ladder — decide-and-log versus hard stop; default §5 bounds             | `references/autonomy.md`                     |
 | Spawn shape, naming, the live-worker ledger, stopping a worker, permission mode      | `references/spawn-details.md`                |
-| Digest routing, the checks wait, dispositions, sequencing, stop barrier, event files | `references/event-routing.md`                |
+| Digest routing, checks outcomes, dispositions, sequencing, stop barrier, event files | `references/event-routing.md`                |
 | Escalation protocol and event shape, churn, edge cases                               | `references/escalate-resume.md`              |
 | Message mechanisms, review-loop payloads, what each user page says                   | `references/communication.md`                |
 | Placeholder vocabulary, annotation grammar                                           | `references/placeholders-and-annotations.md` |
@@ -82,12 +82,12 @@ All under `${SKILLDIR}`. `worker-protocol.md` is the workers', not yours.
 
 ## Personas
 
-| Persona                                       | Lifetime        | Key responsibility                                                                                                                                                                                                                                         |
-| --------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Orchestrator** (you)                        | the session     | Derive the brief, spawn and stop workers, route signals, run the pre-ready gate, flip ready, check merge eligibility, merge per §7, finish. Never does stage work.                                                                                         |
-| **Implementer**                               | long-lived      | Owns the change. Initial: implements the brief, opens the draft PR, then idles. Fix-round, woken by your message: one commit per `fix` finding, push, reply and resolve where the finding came from a PR thread. Reports mergeability.                     |
-| **Reviewer** (internal review + every digest) | fresh per round | Internal: review rounds → `review-round-<k>.md`, a clean one ticks `Internal review`, cap 3 rounds (1 on `Size: small`) then `review_cap`. External: records new PR activity in `events/`, classifies it, reports `clean <head-sha>` when nothing is open. |
-| **Review-loop** (pre-ready gate)              | long-lived      | Runs the skill the brief's `Review loop` names to drive review-bot feedback to zero on the draft PR. Spawned only when that field isn't `none`. Ends `passed` or `blocked`.                                                                                |
+| Persona                                       | Lifetime        | Key responsibility                                                                                                                                                                                                                     |
+| --------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Orchestrator** (you)                        | the session     | Derive the brief, spawn and stop workers, route signals, run the pre-ready gate, flip ready, check merge eligibility, merge per §7, finish. Never does stage work.                                                                     |
+| **Implementer**                               | long-lived      | Owns the change. Initial: implements the brief, opens the draft PR, then idles. Fix-round, woken by your message: one commit per `fix` finding, push, reply and resolve where the finding came from a PR thread. Reports mergeability. |
+| **Reviewer** (internal review + every digest) | fresh per round | Internal: review rounds → `review-round-<k>.md`, a clean one ticks `Internal review`, cap 3 rounds (1 on `Size: small`) then `review_cap`. External: records new PR activity in `events/` and classifies it.                           |
+| **Review-loop** (pre-ready gate)              | long-lived      | Runs the skill the brief's `Review loop` names to drive review-bot feedback to zero on the draft PR. Spawned only when that field isn't `none`. Ends `passed` or `blocked`.                                                            |
 
 The lifetimes differ on purpose: a fix is cheaper and better from the worker that wrote the code,
 while a review is worth more from one that didn't. Every worker defaults to **Sol**: pass Sol
@@ -125,14 +125,15 @@ stay active and collect its report (§ Active progress); route it and take the n
 
 ## Scripts
 
-Deterministic state transitions are scripted so they cost no judgment. Each prints one JSON object
-on stdout, errors on stderr, and explains itself with `--help`. Exit codes: 1 usage, 2 state error,
-3 lock conflict.
+Deterministic state transitions and PR readings are scripted so they cost no judgment. Each prints
+one JSON object on stdout, errors on stderr, and explains itself with `--help`. Exit codes: 1 usage,
+2 state error, 3 lock conflict.
 
 ```
 ${SKILLDIR}/scripts/pipeline-init.sh   --worktree <abs> --branch <name> [--repo <owner/repo>] [--brief-file <path>]
 ${SKILLDIR}/scripts/pipeline-status.sh --worktree <abs> [--branch <name>] [--annotations <n>]
 ${SKILLDIR}/scripts/pipeline-finish.sh --worktree <abs> [--branch <name>] --status completed|aborted [--note <text>]
+${SKILLDIR}/scripts/pipeline-eligibility.sh --worktree <abs> [--branch <name>]
 ```
 
 - **init** takes the `active` lock, scaffolds `${SHIPITDIR}`, writes `workflow.md` around the brief
@@ -143,8 +144,10 @@ ${SKILLDIR}/scripts/pipeline-finish.sh --worktree <abs> [--branch <name>] --stat
   `review_loop{phase,outcome}`, per-event routing state, recent annotations.
 - **finish** flips `Status`, annotates, releases the lock, and returns the summary numbers,
   including `decisions_entries` and the derived `unrouted_candidates`.
+- **eligibility** evaluates the merge conditions that GitHub and `${SHIPITDIR}` can show (step 7).
 
-The scripts own scaffolding only; the brief's content is your judgment.
+The scripts own scaffolding and readings only; the brief's content, and what to do about a reading,
+are your judgment.
 
 ## Orchestrator workflow
 
@@ -188,14 +191,23 @@ Internal rounds and every decide-and-log call within them run under `autonomy.md
 
 Start the transport and PR watch now — earlier, it would only report work still in progress.
 First establish the owned forwarder per `event-routing.md` § Codex transport ownership, retaining
-its process handle and recording ownership in the ledger and existing workflow annotations:
-`garden watch <pr-number> --repo <owner/repo>` (the `**Repo:**` header; default kinds), confirm
-`garden watches --json` lists it `active` and this session has `pipeConnected: true` in
-`garden ls --json`, then append `> NOTE <iso> — orchestrator: PR watch started`.
+its process handle and recording ownership in the ledger and existing workflow annotations. Then:
+
+```bash
+garden watch <pr-number> --repo <owner/repo> --on review,comment,checks,checks:finished,conflict,closed
+```
+
+`--repo` is the `**Repo:**` header. `--on` replaces the default kinds, so it lists every one you
+need; `checks:finished` is the one that says CI is done. If garden rejects it, its server is older
+than this plugin: ask the user to update and restart garden, and don't fall back to the default
+kinds, because then nothing would wake you when the PR goes green. Confirm `garden watches --json`
+lists the watch `active` and this session has `pipeConnected: true` in `garden ls --json`, then
+append `> NOTE <iso> — orchestrator: PR watch started`.
 The watch stays on through merge; it is what tells you about reviews, failures and the merge itself.
 If the user asks to drop it, `garden unwatch <pr-number>` and append
 `> NOTE <iso> — orchestrator: PR watch opted out by user` — resume looks for that note — after which
-the pipeline is user-driven: they tell you when the PR merges or closes. Release this run's
+the pipeline is user-driven: no digest will wake you, so ask them to tell you when CI finishes, a
+review lands, or the PR merges or closes. Release this run's
 forwarder only under the transport ownership rules; other watches may still need it.
 
 If the brief asks you to pause before the review loop, stop here and wait for the sender's go-ahead,
@@ -241,16 +253,17 @@ the moment humans and full CI start reading the PR.
    line. Write it to a file, check
    `test -s <file>`, then `gh pr edit <url> --body-file <file>` — an empty file silently blanks the
    PR — and read it back with `gh pr view <url> --json body`.
-2. `gh pr ready <url>`, then append `> NOTE <iso> — orchestrator: PR flipped to ready`. That
-   `<iso>` is the flip time the next step needs.
-3. Start a checks wait with the flip time as its `since` (`event-routing.md` § Checks wait): checks
-   that already finished while the PR was draft can pass before the runs ready triggers have
-   registered.
+2. `gh pr ready <url>`, then append `> NOTE <iso> — orchestrator: PR flipped to ready`.
+3. Run step 7. Normally it finds the checks too recent to trust, and the watch wakes you when the
+   runs that ready triggers are done (`event-routing.md` § Checks outcomes). But if someone had
+   already marked the PR ready, that report may have come and gone during the gate, and this is what
+   picks it up.
 
 ### 6. Watch
 
 Route each digest per `event-routing.md` § Digest routing — `merged` → § Finish, `closed` → § Abort,
-both at once; anything else to a fresh external reviewer with the line as `${DIGEST}`. You don't
+both at once; one that carries only a checks outcome or a failure §5 defers → `event-routing.md`
+§ Checks outcomes; anything else to a fresh external reviewer with the line as `${DIGEST}`. You don't
 read GitHub to interpret a digest; whoever gets the line does.
 
 Route each external reviewer report:
@@ -260,60 +273,83 @@ Route each external reviewer report:
   dispatch. Otherwise the event's `fix` findings go to the implementer as one fix round with
   `${EVENT_FILE}`, subject to the round cap (`event-routing.md` § Dispositions, Round cap).
 - `pr merged` / `pr closed` → § Finish / § Abort.
-- `; clean <head-sha>` on either of the first two → step 7.
 
-After every fix round, pushed or not, start a checks wait; a new one supersedes a running one. The
-implementer's mergeability line never reports `CONFLICTING` — it merges the base first — but an
-`UNKNOWN` it couldn't settle is for the checks wait's own mergeability check to retry.
+Whenever a report leaves no worker running and nothing to dispatch, run step 7. A checks
+outcome that arrived during the round was held back, and a round that pushed nothing brings no new
+one.
 
 ### 7. Merge eligibility
 
 You alone decide this and you alone merge, because merge is the one irreversible act in the
-pipeline. Run it on each trigger — a checks wait or re-check wait ending, or a reviewer reporting
-`clean <head-sha>` — since the PR may have moved between them. Take every reading at one head:
+pipeline. Run it on each trigger — a checks outcome, the ready flip, or a round ending — since the PR
+may have moved between them:
 
 ```bash
-gh pr view <url> --json state,isDraft,mergeable,mergeStateStatus,headRefOid
+${SKILLDIR}/scripts/pipeline-eligibility.sh --worktree <abs> --branch <name>
 ```
 
-Eligible when all of these hold at `headRefOid`:
+The script can't see a worker mid-round. While one is, act on nothing: the round can still push or
+raise a finding, and its report leads back here. Otherwise the PR is eligible when every condition is
+`ok` (`result` is `pass`) or accepted. An exit 2 is a failed reading, never a pass; run it again, and
+tell the user if it persists.
 
-- **`mergeStateStatus` is `CLEAN`.** Anything else isn't eligible: `DIRTY` is a conflict (fix
-  round), `BLOCKED` is branch protection waiting on something (name it to the user), `UNSTABLE`
-  is a failing non-required check, `UNKNOWN` is GitHub still computing — re-query under a bound.
-  Where protection requires approval, `CLEAN` already reflects it; approval is not a separate
-  condition. On an unprotected repo `CLEAN` proves nothing about review or CI, which is why the
-  next two conditions exist.
-- **Nothing open for the pipeline.** No open escalation, no unclassified `activity` event (escalation
-  files are never classified) and no `fix` finding without a fix round (`pipeline-status.sh`), no worker mid-round (the ledger), and no
-  unanswered review thread — unresolved, with someone else's comment last:
-  `gh api graphql -F o=<owner> -F r=<repo> -F n=<pr> -f query='query($o:String!,$r:String!,$n:Int!){viewer{login} repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved comments(last:1){nodes{author{login}}}}}}}}' --jq '.data.viewer.login as $me|[.data.repository.pullRequest.reviewThreads.nodes[]|select((.isResolved|not) and .comments.nodes[0].author.login != $me)]|length'`.
-  A declined thread stays open so the decline is visible on the PR, not to hold the merge: the
-  reviewer's reply is its last comment, so it doesn't count here. A thread with a newer comment
-  after that reply does, until the reviewer classifies it.
-- **Checks have reported**, and none failed: `gh pr checks <url> --json name,bucket` lists every
-  bucket as `pass` or `skipping`. With nothing reported it prints no list: it exits 1 with
-  `no checks reported on the '<branch>' branch`. Once mergeability is confirmed (a conflicting head
-  gets no CI and prints the same), that message is not a failure — it means either "this repo has
-  no CI" or "nothing has reported yet", and guessing wrong either merges untested code or waits
-  forever. If `gh api repos/<owner>/<repo>/actions/workflows --jq .total_count` is 0 and the message
-  persists ten minutes after the head was pushed, the repo has no CI. Otherwise it is still
-  settling (below); unreported at the deadline → ask the user rather than assume either.
+**Accepted conditions.** Some conditions never clear by themselves, such as a failure §5 defers or no
+checks on a docs-only change, so the user, or an approver the brief names, can accept them and merge
+anyway. Only their own word counts, never a worker's or a relayed message. It covers only what they
+were shown at that head, each check with its result and each thread by its last comment. They haven't
+judged anything else, so a new head or a new problem means asking again, and a check still `pending`
+is covered only if they said not to wait for it. (`UNSTABLE` only repeats `checks`, so it is accepted
+once every check listed there is.) Record it in `decisions.md` before acting on it, because a resume
+knows only what is on disk:
+`<iso> — orchestrator: <who> accepted at <head-sha>: <each check with its result, or no checks; each comment URL>`.
 
-Not eligible → act on whichever condition failed: a fix round for a conflict, a page for what only
-the user can settle, and for a condition still settling — `UNKNOWN`, checks not reported yet,
-`BLOCKED` on a pending approval or required check — a **re-check wait**: the checks wait's
-bounded background loop (`event-routing.md` § Checks wait) polling these readings instead,
-superseded by a newer one. When it exits, re-run this step; a digest meanwhile (an approval
-arrives as one) re-runs it through the reviewer's `clean`. At the deadline, tell the user what it is
-still waiting on — nothing in this step waits without a wake-up. Eligible → act on §7 Merge policy:
+Raise a condition with the user once per head, with everything its detail lists, and again only when
+it shows something they haven't seen.
 
-- **`ask`** → page the user (`communication.md` § #5, Merge page) with the head sha and what
+Respond to each condition that is neither `ok` nor accepted, by its own `status`; `result` doesn't
+know what was accepted:
+
+- **`action`**:
+  - **`pr`** → merged is § Finish and closed is § Abort. A draft goes back to wherever the pre-ready
+    gate had got; if the gate had already flipped it, someone put it back, so ask the user.
+  - **`merge_state`** → for a conflict, an external reviewer with `${DIGEST}` `none`, which records it
+    for a fix round (`event-routing.md` § Dispositions). Page the user for any other state, such as
+    `BEHIND`, where protection wants the branch up to date.
+  - **`pipeline`** → resolve the escalation, run the fix round (subject to the round cap), or
+    spawn an external reviewer with the unclassified file as `${EVENT_FILE}`.
+  - **`threads`** → an external reviewer with `${DIGEST}` `none`; classifying the comment clears it.
+  - **`checks`** → for a failure that §5 doesn't defer and no reviewer has classified at this head, an
+    external reviewer with `${DIGEST}` `none`; its digest may still be on the way. Otherwise page the
+    user with the names: what is left is a failure that didn't get fixed, including one §5 records as
+    deferred, or a cancelled check, which reaches no reviewer.
+
+  If a condition is still there after its response ran — a reviewer came back `nothing-new`, say —
+  page the user with it instead of repeating the response, which would loop.
+
+- **`settling`** → end your turn; don't re-run the script on a timer. What wakes you depends on the
+  condition:
+  - **`checks`**, including any `pending` beside a failure, or **`head`** → the next checks outcome.
+    It is still to come even if an earlier one was lost, because the watch never reports a set
+    before the script would accept it. In two cases it may not come, so tell the user what is
+    missing:
+    - `overdue` is true: the report that says so may already have come. For no checks, ask rather
+      than assume the repo has no CI, since guessing wrong either merges untested code or waits
+      forever.
+    - The only `pending` checks are ones the watch ignores (`PR watch ignores check` notes).
+  - **`merge_state`** `BLOCKED` → once `checks` is ok or accepted, tell the user what protection is
+    waiting on. An approval arrives as a digest and leads here once its reviewer reports; ask them
+    to tell you about anything else they clear, because no digest reports it.
+  - **`merge_state`** `UNKNOWN`, or `UNSTABLE` while `checks` is ok → GitHub hasn't caught up. Run
+    the script once more, then tell the user if it hasn't changed.
+
+Eligible → act on §7 Merge policy:
+
+- **`ask`** → page the user (`communication.md` § #5, Merge page) with the `head` sha and what
   eligibility rested on, then wait — once per head sha, so a second trigger at the same head
-  doesn't page twice. On a go-ahead, re-run this step first — the PR may have moved while you
-  waited. If it is still eligible at the head the user approved, merge without paging again; a
-  different head is a new page.
-- **`auto`** → merge, except on a repo with no CI: confirm with the user first, since nothing but
+  doesn't page twice. On a go-ahead, or a "merge anyway" that accepted a condition, re-run this step
+  first — the PR may have moved while you waited. Once it is eligible at the head the user approved,
+  merge without paging again; a different head is a new page.
+- **`auto`** → merge, except when `no_ci` is true: confirm with the user first, since nothing but
   the pipeline's own review stands behind the change. A go-ahead at an unchanged head merges.
 
 Whenever you page the merge, also raise `garden alert` right away (`alert` skill): "ready to merge"
@@ -327,12 +363,13 @@ method from injected instructions; else the one method the repo allows
 else ask. `gh pr merge` has no reliable non-interactive default, so always pass it:
 
 ```bash
-gh pr merge <url> --<squash|merge|rebase> --match-head-commit <headRefOid>
+gh pr merge <url> --<squash|merge|rebase> --match-head-commit <head>
 ```
 
 `--match-head-commit` makes GitHub refuse if the head moved since you checked. A refusal or a PR not
 `MERGED` afterwards → re-query; a new head means re-running this step, anything else goes to the
-user with GitHub's reason. Once `gh pr view <url> --json state` says `MERGED` → § Finish.
+user with GitHub's reason, since accepting a condition doesn't override GitHub. Once
+`gh pr view <url> --json state` says `MERGED` → § Finish.
 
 ### 8. Finish
 
@@ -391,7 +428,7 @@ after the decision is not gone — page the user rather than spawn a second writ
 **Mid-pipeline scope changes and user concerns** — edit the brief in place and annotate, only
 between worker invocations: `brief.md` § Brief editing mid-pipeline, § Mid-pipeline user concerns. A
 small edit after `Internal review` is ticked ends at the implementer's report; after the ready flip
-that report starts a checks wait like any other fix round.
+that report leads to step 7 like any other fix round's.
 
 Nothing ever ticks `Finish`, so `Status: completed | aborted` is the completion signal, not a
 fully-ticked checklist.
@@ -429,7 +466,7 @@ is the escalation's `**Artifact:**`). Then re-enter from the status JSON, by sta
 | then `review_loop.outcome` `pending`       | Start the review loop as in step 4.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `running`                                  | The review-loop worker. If `phase` is `awaiting-rereview`, also start a backstop for the saved `bot` and `trigger_ts`.                                                                                                                                                                                                                                                                                                                                                                  |
 | `skipped`, `passed` or `blocked`, PR draft | Append the outcome NOTE if missing (the external reviewer reads it as the loop's boundary), then step 5 — or, on `blocked`, the user page.                                                                                                                                                                                                                                                                                                                                              |
-| any outcome, PR ready                      | An `events[]` entry of kind `activity` with `classified: false` → external reviewer with it as `${EVENT_FILE}`; `fix_findings > 0` with no fix round → an implementer fix round, subject to the round cap. Then, in a new session, one external reviewer with `${DIGEST}` `none` — activity while nobody watched reached no digest — and a checks wait.                                                                                                                                 |
+| any outcome, PR ready                      | An `events[]` entry of kind `activity` with `classified: false` → external reviewer with it as `${EVENT_FILE}`; `fix_findings > 0` with no fix round → an implementer fix round, subject to the round cap. Then, in a new session, one external reviewer with `${DIGEST}` `none` — activity while nobody watched reached no digest. Then step 7.                                                                                                                                        |
 
 Route each report as usual before starting the next item.
 
@@ -481,7 +518,7 @@ changing every reader.
     active                    single-pipeline lock; one line: the branch
     <branch>/
       workflow.md             header + brief + stage checklist + annotations
-      decisions.md            append-only log of auto-resolved gates and accepted limitations
+      decisions.md            append-only log of auto-resolved gates, accepted limitations and conditions
       review-round-N.md       internal review output, one per round
       review-loop-state.json  review-loop position and outcome (absent until the loop starts)
       review-loop.log         review-loop worker's log; human-only
@@ -605,10 +642,6 @@ report operation (`spawn-details.md` § Report return). The orchestrator routes 
   `gh pr view --json mergeable,mergeStateStatus,headRefOid` after the last push. The implementer
   never reports `CONFLICTING`: it merges the base, re-runs verify, pushes, and checks again.
   `UNKNOWN` is retried under a bound and reported as-is if it never settles.
-- **`clean <head-sha>`** (reviewer, external): `nothing-new`, or a classification with zero `fix`
-  and zero `escalate`, gains `; clean <head-sha>` — the pipeline has nothing open at that head. It
-  is a prompt for the orchestrator's merge-eligibility check, not a verdict on merge readiness; the
-  reviewer reads no merge state and no review decision.
 
 ### Ownership
 

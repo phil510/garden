@@ -369,7 +369,7 @@ Observed IDs` and under any actor's `### Generated IDs` section (`implementer`, 
    When `${EVENT_FILE}` is already classified, you are here to apply a decision to it: its reviewer
    escalated and is gone, or the user answered the external round cap. The latest escalation event
    whose `**Artifact:**` names this file carries the decision in its `## Resolution` block. Skip
-   intake entirely — its IDs are recorded, so intake would find nothing new — and go to step 13.
+   intake entirely — its IDs are recorded, so intake would find nothing new — and go to step 12.
 
 2. **Read the digest and the PR's state:**
 
@@ -420,7 +420,7 @@ Observed IDs` and under any actor's `### Generated IDs` section (`implementer`, 
 
    **Nothing new** — every ID already in the step 1 set, as with a repeated digest or activity that
    is only the pipeline's own recorded replies and commits — means no event file and no annotation.
-   Go to step 10, then report `nothing-new` and stop. An adopted file (step 1) is never
+   Report `nothing-new` and stop. An adopted file (step 1) is never
    nothing-new: its activity is still waiting on you.
 
 4. **Write the event file** `${SHIPITDIR}/events/<iso>-activity.md` (atomic rename; `<iso>` per the
@@ -569,21 +569,7 @@ Observed IDs` and under any actor's `### Generated IDs` section (`implementer`, 
    d. Tone floor: brief, professional, factual. State why (decline) or that the matter is being
    routed (escalate). No apologies, filler, or emoji.
 
-10. **Clean check.** Skip it when you're about to report any `fix` or `escalate` finding — the PR is
-    about to change, or is waiting on a decision. Otherwise the pipeline has nothing open at the
-    head you classified, which the orchestrator needs to know to run its merge-eligibility check —
-    no digest will tell it, since passing checks and a quiet PR raise none. Read the head again:
-
-    ```bash
-    gh pr view ${PR_URL} --json headRefOid
-    ```
-
-    If it still equals the head you read in step 2, your report gains `; clean <head-sha>`. If it
-    moved, someone pushed after you looked; omit it — the push brings its own digest and a fresh
-    reviewer. That is the whole check: you read no merge state and no review decision, because
-    merge eligibility is the orchestrator's call and `clean` only prompts it.
-
-11. **If any finding is `escalate`:** write the escalation event with `**Stage:** review`,
+10. **If any finding is `escalate`:** write the escalation event with `**Stage:** review`,
     `**Reason:** ambiguity`, and `**Artifact:**` the event file, so the user can read the full
     classification. Any ack `reply_id` from step 9b goes inside the escalation event's
     `### Generated IDs (reviewer)` section — not in the header; an escalation on a check or
@@ -593,10 +579,10 @@ Observed IDs` and under any actor's `### Generated IDs` section (`implementer`, 
     > ESCALATED <iso> — reviewer: ambiguity; see events/<iso>-escalation.md
     ```
 
-    Send your `ESCALATING` message and wait for the decision (step 13) without dispatching anything
+    Send your `ESCALATING` message and wait for the decision (step 12) without dispatching anything
     else.
 
-12. **Otherwise** (`fix`, `decline`, or no findings): append the note, then send your report and
+11. **Otherwise** (`fix`, `decline`, or no findings): append the note, then send your report and
     stop. The orchestrator sends any `fix` findings to the implementer.
 
     ```
@@ -606,12 +592,12 @@ Observed IDs` and under any actor's `### Generated IDs` section (`implementer`, 
     No partial dispatch: an event with even one `escalate` finding does not dispatch any `fix`
     findings until the user resolves the escalation.
 
-13. **On the decision** — a message from the orchestrator, or the Resolution block you were spawned
+12. **On the decision** — a message from the orchestrator, or the Resolution block you were spawned
     against: read the escalation event's `## Resolution` block, which is authoritative over the
     message. Re-classify each finding the decision covers in the event file as it directs, editing
     its `**Disposition:**` in place (atomic rename) so the event still has one classification. Post
-    the reply a new `decline` owes (step 9a) and record its id, then run step 10 and finish through
-    step 12 as for any clean classification.
+    the reply a new `decline` owes (step 9a) and record its id, then finish through step 11 as for
+    any other classification.
 
 ---
 
@@ -623,8 +609,6 @@ Observed IDs` and under any actor's `### Generated IDs` section (`implementer`, 
 - **External, nothing new:** `nothing-new` (no event file written)
 - **External, PR already done:** `pr merged` or `pr closed` (nothing written)
 - **External classification:** `event <event-file> classified — <P> fix, <Q> decline, <R> escalate`
-- Either of the two external reports above it gains `; clean <head-sha>` when § Mode: external
-  step 10 says so.
 - **Escalating:** `ESCALATING — see events/<iso>-escalation.md, decision needed on <X>`
 
 Before you report, stop every process you started: local servers, background commands, one-off
@@ -644,7 +628,7 @@ Do not message the implementer; the orchestrator dispatches every fix round.
 - **Not in dialogue with the user.** The orchestrator reads your artifact and decides what to do.
   Escalations are how you raise a question; the user answers via the orchestrator.
 - **Not the merge gate.** You never flip the PR to ready or merge it, and you don't judge whether
-  it is mergeable — `clean` says only that the pipeline has nothing open at a head.
+  it is mergeable.
 - **The PR's threads are yours.** The orchestrator keeps its context for routing, so it leaves
   thread replies to workers and touches the PR only for the ready flip, the curated decisions in
   the PR body, and the merge. You own the reviewer side of the threads (decline replies and

@@ -6,8 +6,9 @@ digest line naming what changed since the last poll — `#241 o/r: [digest 3f9a1
 `closed` when the PR is done. The line is a pointer, never content, and may arrive twice; the
 `watch-pr` skill covers the mechanism.
 
-Two things a digest never tells you: that checks have **passed**, and that the PR has become
-mergeable. The watch's default kinds don't report passing checks. That's why § Checks wait exists.
+The watch opts into `checks:finished`, so a digest also tells you when CI is done (§ Checks
+outcomes). It never tells you that the PR has become mergeable; SKILL.md's merge-eligibility step
+decides that.
 
 ## Codex transport ownership
 
@@ -23,7 +24,7 @@ here or reused) in the live ledger and an ordinary `> NOTE <iso> — orchestrato
 in `workflow.md`; record replacement or stopping the same way. This uses the existing run file,
 not a new state format. A saved handle is a recovery hint, not proof that its process still exists.
 
-Register the watch with the existing ship-it default kinds, then confirm both that
+Register the watch as SKILL.md's pre-ready gate gives it, then confirm both that
 `garden watches --json` lists it active and that this session has `pipeConnected: true` in
 `garden ls --json`. Only then report the watch started and enter the ready/watch stages. If the
 transport cannot be kept alive or its ownership is uncertain, report the block and retain the
@@ -50,19 +51,20 @@ outside the worktree before removal; otherwise keep the worktree. Never stop unr
 Route off the line alone. Reading the PR to decide what the digest means is the job of whoever you
 hand it to, and doing it yourself spends your context on text that worker is about to read anyway.
 
-| Digest                                  | Action                                                                                                                                                                  |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ends in `merged`                        | SKILL.md's finish step, at once, even with a round in flight. Barrier — no further routing.                                                                             |
-| ends in `closed`                        | SKILL.md's abort path (`--status aborted`), at once; leave branch, worktree, commits and PR intact. Barrier — no further routing.                                       |
-| anything else, while a review loop runs | Wake with the native follow-up operation, delivering the line verbatim to that pipeline's review-loop worker, and defer what it doesn't own (§ During the review loop). |
-| anything else, otherwise                | Fresh reviewer in external mode with `${PR_URL}` and the line as `${DIGEST}`.                                                                                           |
+| Digest                                                      | Action                                                                                                                                                                  |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ends in `merged`                                            | SKILL.md's finish step, at once, even with a round in flight. Barrier — no further routing.                                                                             |
+| ends in `closed`                                            | SKILL.md's abort path (`--status aborted`), at once; leave branch, worktree, commits and PR intact. Barrier — no further routing.                                       |
+| carries only a checks outcome, a failure §5 defers, or both | § Checks outcomes. No reviewer: there is nothing to classify.                                                                                                           |
+| anything else, while a review loop runs                     | Wake with the native follow-up operation, delivering the line verbatim to that pipeline's review-loop worker, and defer what it doesn't own (§ During the review loop). |
+| anything else, otherwise                                    | Fresh reviewer in external mode with `${PR_URL}` and the line as `${DIGEST}`.                                                                                           |
 
 "While a review loop runs" means the brief names a loop and `pipeline-status.sh` reports
-`review_loop.outcome` as `pending` or `running`. With the loop `skipped`, every non-terminal digest
+`review_loop.outcome` as `pending` or `running`. With the loop `skipped`, every other digest
 goes to a reviewer from the start.
 
 Non-terminal digests are routed one at a time. One that arrives while a review or fix round
-is in flight waits until that round has reported, then gets a fresh reviewer like any other. The
+is in flight waits until that round has reported, then is routed by the table. The
 reviewer diffs against everything already in `events/`, so a queued digest whose activity a later
 round absorbed comes back `nothing-new`.
 
@@ -77,18 +79,13 @@ The reviewer reads the items behind the digest with `garden digest`, skips any a
 - `pr merged` / `pr closed` — the PR was already done when the reviewer read it (most often on a
   resume). Finish or abort, as for the matching digest.
 
-Either of the first two may end `; clean <head-sha>` (Contract § Worker reports): nothing is open
-for the pipeline at that head. Go to SKILL.md's merge-eligibility step. The reviewer doesn't judge
-merge readiness — it reads no merge state and no review decision — so `clean` is a prompt to check,
-not a verdict.
-
 ## During the review loop
 
 While the loop runs, the review-loop worker owns the bot's threads, and a reviewer classifying the
-same comments would be a second writer on them. So the worker gets every non-terminal digest and
-acts only on the bot's review; the rest of the line waits. For each `checks failed` or
-merge-conflict segment, and each review by an author other than the bot's login (the worker's
-`triggered` names it), append
+same comments would be a second writer on them. So the worker gets every non-terminal digest
+except those the table sends to § Checks outcomes, and acts only on the bot's review; the rest of the
+line waits. For each `checks failed` or merge-conflict segment, and each review by an author other
+than the bot's login (the worker's `triggered` names it), append
 `> NOTE <iso> — orchestrator: deferred to post-loop triage: <segment> (digest <id>)`.
 
 When the loop ends — `passed` or `blocked` — and `workflow.md` has any such note, spawn one external
@@ -97,70 +94,36 @@ digest, because the loop's own commits may already have cleared a failure. Comme
 on the line, so a human comment during the loop is seen only if something else prompts that read —
 accepted, since nobody is asked to review a draft.
 
-## Checks wait
+## Checks outcomes
 
-Run one after the ready flip and after every later fix round, even one that pushed nothing. It's what
-notices a PR going green — without it, a PR whose last check passes with no other activity sits
-mergeable and nobody acts.
+A checks outcome is one of three segments. Each comes once per set of runs on a head, within a few
+minutes of their finishing; a push, the ready flip or a re-run starts a new set.
 
-Check mergeability first (`gh pr view <url> --json mergeable`): a conflicting PR often gets no CI
-run at all, so `gh pr checks` reports "no checks" and a wait on it either stalls or misreads the
-repo as having no CI. `CONFLICTING` is a fix round (§ Dispositions), not a wait. `UNKNOWN` means
-GitHub is still computing; re-query under a bound.
+- `checks finished: passed`, or `failed (…)` and `cancelled (…)` with the names
+- `no checks after 10 minutes`
+- `checks still pending after 30 minutes: …`
 
-Then run the bounded loop below with the shell tool and retain its process handle. Continue it
-with the tool's wait operation until completion, checking worker messages and digests between
-waits (`spawn-details.md` § Process waits). `gh pr checks` has no timeout flag and `timeout`
-isn't on stock macOS, so the deadline is a loop of its own. `gh pr checks` exits 8 while pending.
+An outcome is a wake-up, not a record. The merge-eligibility step reads the checks itself, so an
+outcome that was lost, repeated or held back costs nothing as long as that step runs afterwards.
 
-After the ready flip, set `since` to the flip time. The head hasn't moved, so `gh pr checks` still
-shows the runs that finished while the PR was draft — often all passing or skipped — and would exit
-0 before the runs that ready triggers have registered. The first loop waits, up to three minutes,
-for a check started after the flip; if none appears, the draft-time results are the CI this head
-gets. After a fix round, leave `since` empty.
+Before the ready flip, ignore it: full CI may only run once the PR is ready, and the flip ends in
+that step anyway. After it:
 
-```bash
-since=''   # the flip time after the ready flip; empty after a fix round
-end=$(( $(date +%s) + 1800 )); grace=$(( $(date +%s) + 180 ))
-while [ -n "$since" ] && [ "$(date +%s)" -lt "$grace" ]; do
-  gh pr checks <url> --json startedAt --jq "any(.[]; .startedAt >= \"$since\")" 2>/dev/null \
-    | grep -q true && break
-  sleep 15
-done
-while :; do
-  gh pr checks <url> > /dev/null 2>&1; rc=$?
-  [ "$rc" -ne 8 ] && break
-  [ "$(date +%s)" -ge "$end" ] && { rc=timeout; break; }
-  sleep 30
-done
-echo "checks-wait rc=$rc"; gh pr checks <url> --json name,bucket 2>&1 || true
-```
+- **finished, or no checks** → the merge-eligibility step, whatever the outcome: it decides what a
+  failed, cancelled or missing check needs.
+- **still pending** → tell the user which checks. The finished outcome still follows.
+- **only a deferred failure** → nothing yet. The finished outcome still follows.
 
-When it exits, read the result:
-
-- **rc 0** — every check passed. Go to SKILL.md's merge-eligibility step.
-- **rc 1 with failing checks** — a digest reporting the failure will reach a reviewer anyway; don't
-  dispatch from the wait as well. A check §5 records as deferred by the user is already decided and
-  needs no fix round. If the last fix round left the failure alone, its digest has already come and
-  no other will: tell the user which check is still failing.
-- **rc 1 with `no checks reported on the '<branch>' branch`** — not a failure: either the repo has
-  no CI or nothing has reported yet. The merge-eligibility step tells those apart; don't conclude
-  either here.
-- **`timeout`** — checks still pending at the deadline. Tell the user which are still pending rather
-  than waiting silently.
-
-A new wait supersedes a running one: ignore the old one's result.
-
-The merge-eligibility step's **re-check wait** is this loop with a different probe: re-read
-`gh pr view <url> --json mergeStateStatus` and `gh pr checks` each pass, and exit once neither is
-still settling (`UNKNOWN`, `BLOCKED`, or no checks reported) or at the deadline.
+When the line carries anything else too, route it by the table's last two rows; the merge-eligibility
+step runs once that round has reported.
 
 ## Dispositions
 
 Bot and human comments get the same dispositions:
 
 - `fix` → wake the implementer in `fix-round` mode with the event file; it commits, replies, and
-  resolves the conversation. The round's end starts a checks wait. Subject to the **Round cap** below.
+  resolves the conversation. The round's end leads to the merge-eligibility step. Subject to the
+  **Round cap** below.
 - `decline` → nothing to dispatch: the reviewer has already replied with the reason and left the
   conversation open for visibility. An open declined thread doesn't hold the merge.
 - `escalate` → the reviewer annotates and sends `ESCALATING`; resolve it (`escalate-resume.md`),
@@ -173,14 +136,14 @@ On a stacked PR whose brief records the base as on hold, don't dispatch that mer
 about to change, so the resolution would be against code that may not land. Note the conflict and
 wait for the hold to lift.
 
-A conflict you found yourself, in a checks wait or the merge-eligibility step, has no event file
+A conflict you found yourself, in the merge-eligibility step, has no event file
 yet. Spawn an external reviewer with `${DIGEST}` `none` to record and classify it, so the fix is
 counted and audited like any other.
 
 `fix | escalate` is for undecided failures. A check the brief records as deferred by the user is
-already decided: a digest whose only failure is that check needs no reviewer, and a reviewer that
-meets it alongside other activity records it as deferred without escalating again. To stop the
-wakes themselves, add `--ignore-check <name>` to the watch (`watch-pr` covers it) and append
+already decided: on its own it needs no reviewer (§ Digest routing), and a reviewer that meets it
+alongside other activity records it as deferred without escalating again. To stop the wakes
+themselves, add `--ignore-check <name>` to the watch (`watch-pr` covers it) and append
 `> NOTE <iso> — orchestrator: PR watch ignores check <name>` — a watch re-created on resume starts
 with no ignores, and that note is the only record of them. An `--unignore-check` gets a matching
 `PR watch unignores check <name>` note.

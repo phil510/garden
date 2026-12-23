@@ -6,8 +6,8 @@ direction. Worker agents reference them by number.
 ## #1 — Filesystem artifacts (worker ↔ worker, worker ↔ orchestrator)
 
 - `workflow.md` — header, brief, stage checklist, append-only annotations.
-- `decisions.md` — append-only log of auto-resolved gates and accepted limitations; the orchestrator
-  curates what reaches the PR body.
+- `decisions.md` — append-only log of auto-resolved gates and accepted limitations and merge
+  conditions; the orchestrator curates what reaches the PR body.
 - `review-round-<k>.md` — internal review output, implementer input (fix-round mode).
 - `events/<iso>-<kind>.md` — external event lifecycle, grown in place (`event-routing.md` § Event
   file lifecycle), and escalations.
@@ -182,6 +182,3 @@ own session to the PR with `garden watch`, and garden delivers one digest line p
 a pointer: the orchestrator routes off it without reading GitHub, and whoever gets the line does the
 reading — the review-loop worker while the loop runs, a fresh reviewer otherwise. Routing:
 `event-routing.md` § Digest routing. Mechanics: the `watch-pr` skill.
-
-The watch's default kinds don't report checks that pass, so a digest never says "the PR is now
-mergeable". That is what the checks wait in `event-routing.md` is for.

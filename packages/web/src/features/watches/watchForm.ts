@@ -8,6 +8,7 @@ export interface WatchForm {
   repo: string
   kinds: Record<FormKind, boolean>
   checksAll: boolean
+  checksFinished: boolean
 }
 
 export function initialWatchForm(): WatchForm {
@@ -16,6 +17,7 @@ export function initialWatchForm(): WatchForm {
     repo: '',
     kinds: { review: true, comment: true, checks: true, conflict: true },
     checksAll: false,
+    checksFinished: false,
   }
 }
 
@@ -38,6 +40,7 @@ export function toAddWatchRequest(form: WatchForm): WatchFormResult {
   const kinds: WatchKind[] = FORM_KINDS.filter((kind) => form.kinds[kind]).map((kind) =>
     kind === 'checks' && form.checksAll ? 'checks:all' : kind,
   )
+  if (form.checksFinished) kinds.push('checks:finished')
   kinds.push('closed')
 
   return { ok: true, body: { pr, ...(repo === '' ? {} : { repo }), kinds } }

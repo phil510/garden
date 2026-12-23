@@ -28,14 +28,25 @@ garden watch <pr> [--repo <owner/name>] [--on <kinds>] [--ignore-check <name>]..
 
 `--repo` defaults to the `origin` of your working directory, so it is only needed for a PR in
 another repo. The default kinds cover reviews, comments, failing checks, conflicts and the PR
-closing; pass `--on` only to narrow or widen them (for example `checks:all` to hear about passing
-checks too). Re-running `garden watch` for a watch that still exists changes only what you pass:
-without `--on` it keeps the kinds, without the ignore flags it keeps the ignores. But `/clear` ends
-a session's watches, and a re-run after that creates a fresh watch with the default kinds and no
-ignores, which silently drops a `checks:all` or an ignored check. So when unsure the watch
-survived, repeat every flag you passed (`--on` and each `--ignore-check`); there is no need to
-check first. `references/cli.md` in the
-`orchestrate-sessions` skill has the flags and the kinds.
+closing. `--on` replaces them, so name every kind you still want.
+
+The defaults never say that CI passed. When your next step waits on CI finishing, add
+`checks:finished`: one digest when every check on the head is done, whatever the result.
+
+```
+garden watch <pr> --on review,comment,checks,checks:finished,conflict,closed
+```
+
+If garden rejects the kind, its server is older than this plugin; ask the user to update and
+restart it. `checks:all` instead reports each passing check as it lands, which wakes you many times
+and never says that was the last one.
+
+Re-running `garden watch` for a watch that still exists changes only what you pass: without `--on`
+it keeps the kinds, without the ignore flags it keeps the ignores. But `/clear` ends a session's
+watches, and a re-run after that creates a fresh watch with the default kinds and no ignores, which
+silently drops a `checks:finished` or an ignored check. So when unsure the watch survived, repeat
+every flag you passed (`--on` and each `--ignore-check`); there is no need to check first.
+`references/cli.md` in the `orchestrate-sessions` skill has the flags and the kinds.
 
 Confirm it took with `garden watches`: your PR should be listed with status `active`. Status `error`
 means garden cannot reach GitHub or the repo; `garden watches --json` shows the entry's `errorReason`.
@@ -43,12 +54,19 @@ means garden cannot reach GitHub or the repo; `garden watches --json` shows the 
 ## React: a digest is a pointer, not the content
 
 A digest line says that something changed, never what it says. Only the segments that apply
-appear, in this order: reviews, comments, failed checks, passed checks (`checks:all` only), merge
-conflict, then `merged` or `closed`. The digest id follows the colon:
+appear, in this order: reviews, comments, failed checks, passed checks (`checks:all` only), how the
+checks ended (`checks:finished` only), merge conflict, then `merged` or `closed`. The digest id
+follows the colon:
 
 ```
 #241 acme/widgets: [digest 3f9a1c0b7d2e] 2 reviews (coderabbitai[bot], alice), 3 comments, checks failed: build
 ```
+
+The `checks:finished` segment is one of `checks finished: passed`, `checks finished: failed (…),
+cancelled (…)`, `no checks after 10 minutes` or `checks still pending after 30 minutes: …`. The last
+two mean CI may be stuck or may not run here; if the checks finish later, that is still reported.
+Each set of runs is reported once, within a few minutes of ending, and a push, a draft marked ready or
+a re-run starts a new one.
 
 `garden digest <id> --json` returns the ids and metadata of exactly the items the line counted
 (review, comment and check-run ids, authors, times, head sha), so you can fetch those with `gh`
@@ -68,8 +86,9 @@ Treat it as a prompt to look, then act on what you find:
    later (a deferred CVE scan, say), keeps minting a digest each time. Once they have decided,
    mute it with `--ignore-check '<name>'`, the exact check run name or commit status context,
    case-sensitive. Never ignore a check to make a failure go away before that decision. It mutes
-   passing and failing runs alike until you `--unignore-check` it or the watch ends, and
-   unignoring does not replay what was muted. `garden watches` lists a watch's ignored checks.
+   passing and failing runs alike until you `--unignore-check` it or the watch ends, and leaves the
+   check out of `checks:finished`, so `passed` doesn't cover it. Unignoring does not replay what was
+   muted. `garden watches` lists a watch's ignored checks.
 3. Decide from what you read. A digest can be a duplicate — delivery is at least once, so a line
    can arrive again after a reconnect. If a reread shows nothing new since you last acted, go back
    to what you were doing, or idle.

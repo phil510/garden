@@ -165,6 +165,14 @@ export function WatchPopover({ x, y, sessionId, sessionTitle, onClose }: WatchPo
               )}
             </label>
           ))}
+          <label className="wf-kind">
+            <input
+              type="checkbox"
+              checked={form.checksFinished}
+              onChange={() => setForm({ ...form, checksFinished: !form.checksFinished })}
+            />
+            checks finished
+          </label>
           <label className="wf-kind locked">
             <input type="checkbox" checked disabled />
             closed

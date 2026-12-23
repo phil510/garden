@@ -290,11 +290,13 @@ export const WATCH_KINDS = [
   'comment',
   'checks',
   'checks:all',
+  'checks:finished',
   'conflict',
   'closed',
 ] as const
-/** What a watch reports on. `checks:all` also reports passing checks (and implies `checks`);
- *  `closed` is always on. */
+/** What a watch reports on. `checks` reports each failing check and `checks:all` each passing one
+ *  too (it implies `checks`). `checks:finished` reports once, when every check on the head has
+ *  finished or they are overdue. `closed` is always on. */
 export type WatchKind = (typeof WATCH_KINDS)[number]
 export function isWatchKind(value: unknown): value is WatchKind {
   return typeof value === 'string' && (WATCH_KINDS as readonly string[]).includes(value)
@@ -343,6 +345,16 @@ export interface DigestItems {
   conflicts: { headSha: string | null; seenAt: string }[]
 }
 
+/** How the checks on a PR's head stand once they are worth reporting: all of them `finished`,
+ *  `none` appeared, or some are still `pending`. The lists hold check names. */
+export interface ChecksOutcome {
+  state: 'finished' | 'none' | 'pending'
+  failed: string[]
+  cancelled: string[]
+  pending: string[]
+  headSha: string | null
+}
+
 /** What one digest counted. `atMint` is the PR as of the poll that minted it; after a fold an
  *  earlier item may have been seen on a different sha, so each check, status and conflict item
  *  carries its own. `replaces` names the digest this one superseded, whose items it includes. */
@@ -355,6 +367,8 @@ export interface DigestDetail {
   replaces: string | null
   atMint: { headSha: string | null; mergeable: boolean | null }
   closed: { merged: boolean } | null
+  /** Present when the digest reports `checks:finished`. */
+  checksOutcome?: ChecksOutcome
   items: DigestItems
 }
 

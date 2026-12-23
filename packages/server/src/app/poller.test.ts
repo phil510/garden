@@ -373,7 +373,7 @@ describe('fetchWatch', () => {
 })
 
 function cursorAfter(observation: Observation): Cursor {
-  return { ...observation.tracking, written: emptyTally(), fresh: emptyTally() }
+  return { ...observation.tracking, written: emptyTally(), fresh: emptyTally(), checkRound: null }
 }
 
 const MIN = 60_000
@@ -389,10 +389,17 @@ const emptyOverlay: OverlayState = {
   reviews: { links: {} },
 }
 
-/** A real projection over an in-memory store, a fake GitHub and an injected clock. */
-function setupPoller(watches: readonly Watch[] = [watch]) {
+function quietGh() {
   const github = fakeGh()
   seedQuiet(github)
+  return github
+}
+
+/** A real projection over an in-memory store, a fake GitHub and an injected clock. */
+function setupPoller(
+  watches: readonly Watch[] = [watch],
+  { github = quietGh(), quietWindowMinutes = DEFAULT_CONFIG_FILE.quietWindowMinutes } = {},
+) {
   let overlay: OverlayState = { ...emptyOverlay, watches }
   let writes = 0
   const store: StorePort = {
@@ -406,7 +413,7 @@ function setupPoller(watches: readonly Watch[] = [watch]) {
   projection.dispatch({ type: 'session-registered', id: 's1', tmuxName: 's1', cwd: '/work/s1' })
   const watchDeps = { projection, git: { remoteUrl: () => Promise.resolve(null) } }
   replayWatches(watchDeps, T0)
-  const config: ConfigFile = { ...DEFAULT_CONFIG_FILE }
+  const config: ConfigFile = { ...DEFAULT_CONFIG_FILE, quietWindowMinutes }
   const log: string[] = []
   let clock = T0
   let ids = 0
@@ -508,6 +515,109 @@ describe('createPoller', () => {
       await t.poller.tick()
 
       expect(t.stored()[0]?.pendingDigest).toBeNull()
+    })
+  })
+
+  describe('checks:finished', () => {
+    const RUNS = page('repos/acme/widgets/commits/sha1/check-runs', 1)
+    const STATUS = 'repos/acme/widgets/commits/sha1/status?per_page=100'
+    const finishing: Watch = { ...watch, kinds: ['checks', 'checks:finished', 'closed'] }
+    const run = (name: string, id: number, conclusion: string | null) => ({
+      id,
+      name,
+      status: conclusion === null ? 'in_progress' : 'completed',
+      conclusion,
+      completed_at: conclusion === null ? null : iso(T0 + id),
+    })
+    /** Polls at `minute`, takes the pending digest as a connected session would, and returns its
+     *  line without the prefix. */
+    async function pollAt(t: ReturnType<typeof setupPoller>, minute: number) {
+      t.at(T0 + minute * MIN)
+      await t.poller.tick()
+      const line = t.stored()[0]?.pendingDigest?.line ?? null
+      updateWatches(t.watchDeps, (ws) => ws.map((w) => ({ ...w, pendingDigest: null })), T0)
+      return line?.replace(/^.*\] /, '') ?? null
+    }
+    /** A second server reading the state the first one wrote. */
+    function restarted(t: ReturnType<typeof setupPoller>) {
+      return setupPoller(JSON.parse(JSON.stringify(t.stored())) as Watch[], { github: t.github })
+    }
+
+    it('reports how a set of checks and statuses ended, without the quiet window', async () => {
+      const t = setupPoller([finishing], { quietWindowMinutes: 60 })
+      t.github.set(RUNS, { check_runs: [run('build', 1, null), run('lint', 2, 'skipped')] })
+      expect(await pollAt(t, 0)).toBeNull()
+      t.github.set(RUNS, { check_runs: [run('build', 1, 'success'), run('lint', 2, 'skipped')] })
+      t.github.set(STATUS, {
+        statuses: [{ context: 'ci/x', state: 'pending', updated_at: iso(T0) }],
+      })
+      expect(await pollAt(t, 5)).toBeNull()
+      t.github.set(STATUS, {
+        statuses: [{ context: 'ci/x', state: 'success', updated_at: iso(T0 + 1) }],
+      })
+      expect(await pollAt(t, 10)).toBe('checks finished: passed')
+      expect(await pollAt(t, 15)).toBeNull()
+    })
+
+    it('puts a failure and the finish it belongs to in one digest', async () => {
+      const t = setupPoller([finishing])
+      t.github.set(RUNS, { check_runs: [run('build', 1, null)] })
+      await pollAt(t, 0)
+      t.github.set(RUNS, { check_runs: [run('build', 1, 'failure')] })
+      expect(await pollAt(t, 5)).toBe('checks failed: build, checks finished: failed (build)')
+    })
+
+    it('does not repeat a report after a restart, and still sees the next set finish', async () => {
+      const first = setupPoller([finishing])
+      first.github.set(RUNS, { check_runs: [run('build', 1, 'success')] })
+      await pollAt(first, 0)
+      expect(await pollAt(first, 5)).toBe('checks finished: passed')
+
+      const t = restarted(first)
+      expect(await pollAt(t, 10)).toBeNull()
+      t.github.set(RUNS, { check_runs: [run('build', 2, 'success')] })
+      expect(await pollAt(t, 15)).toBe('checks finished: passed')
+    })
+
+    it('counts a timeout from before a restart', async () => {
+      const first = setupPoller([finishing])
+      first.github.set(RUNS, { check_runs: [run('build', 1, null)] })
+      expect(await pollAt(first, 0)).toBeNull()
+
+      const t = restarted(first)
+      expect(await pollAt(t, 30)).toBe('checks still pending after 30 minutes: build')
+      expect(await pollAt(t, 35)).toBeNull()
+    })
+
+    it('holds draft results after the ready flip, even across a restart', async () => {
+      const first = setupPoller([finishing])
+      first.github.set(PR, pr({ draft: true }))
+      first.github.set(RUNS, { check_runs: [run('build', 1, 'success')] })
+      await pollAt(first, 0)
+      expect(await pollAt(first, 5)).toBe('checks finished: passed')
+
+      const t = restarted(first)
+      t.github.set(PR, pr({ draft: false }))
+      expect(await pollAt(t, 10)).toBeNull()
+      expect(await pollAt(t, 15)).toBe('checks finished: passed')
+    })
+
+    it('neither waits for an ignored check nor names it', async () => {
+      const t = setupPoller([{ ...finishing, ignoredChecks: ['cve', 'slow'] }])
+      t.github.set(RUNS, {
+        check_runs: [run('cve', 1, 'failure'), run('slow', 2, null), run('build', 3, 'success')],
+      })
+      await pollAt(t, 0)
+      expect(await pollAt(t, 5)).toBe('checks finished: passed')
+    })
+
+    it('reports a set that finished before the kind was added to a running watch', async () => {
+      const t = setupPoller()
+      t.github.set(RUNS, { check_runs: [run('build', 1, 'success')] })
+      await pollAt(t, 0)
+      updateWatches(t.watchDeps, (ws) => ws.map((w) => ({ ...w, kinds: finishing.kinds })), T0)
+      await pollAt(t, 5)
+      expect(await pollAt(t, 10)).toBe('checks finished: passed')
     })
   })
 

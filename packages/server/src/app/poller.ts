@@ -5,6 +5,8 @@ import {
   newListItems,
   statusTransitions,
 } from '../domain/pollCursor.js'
+import { currentChecks } from '../domain/checksFinished.js'
+import type { CurrentCheck } from '../domain/checksFinished.js'
 import type { Activity, Cursor, ListCursor, Observation, Tracking } from '../domain/pollCursor.js'
 import {
   parseCheckRuns,
@@ -72,7 +74,9 @@ async function fetchPages<T>(
  * first call that is not a normal answer and returns it as the failure.
  *
  * The three lists are read even when the PR has closed, so a review that landed just before the
- * merge reaches the final digest. Check runs and statuses are read only for an open PR.
+ * merge reaches the final digest. Check runs and statuses are read only for an open PR. A watch
+ * that reports `checks:finished` needs every check rather than the changes, and a 304 has no body,
+ * so its check reads send no ETag.
  */
 export async function fetchWatch(
   gh: GhPort,
@@ -140,6 +144,8 @@ export async function fetchWatch(
     reviewCommentAt,
   )
 
+  const readAllChecks = watch.kinds.includes('checks:finished')
+  let allChecks: CurrentCheck[] | null = null
   let checkRuns = previous.checkRuns
   let status = previous.status
   const checks: Activity['checks'][number][] = []
@@ -148,7 +154,7 @@ export async function fetchWatch(
     const runs = await fetchPages(
       gh,
       `${base}/commits/${pr.headSha ?? ''}/check-runs`,
-      sameSha ? previous.checkRuns.etags : [],
+      sameSha && !readAllChecks ? previous.checkRuns.etags : [],
       parseCheckRuns,
     )
     if (!('items' in runs)) return runs
@@ -163,7 +169,10 @@ export async function fetchWatch(
 
     const sameStatusSha = previous.status.sha === pr.headSha
     const statusPath = `${base}/commits/${pr.headSha ?? ''}/status?per_page=${String(PAGE_SIZE)}`
-    const statusResult = await gh.get(statusPath, sameStatusSha ? previous.status.etag : null)
+    const statusResult = await gh.get(
+      statusPath,
+      sameStatusSha && !readAllChecks ? previous.status.etag : null,
+    )
     if (isFailure(statusResult)) return statusResult
     status = {
       sha: pr.headSha,
@@ -171,12 +180,9 @@ export async function fetchWatch(
       reported: sameStatusSha ? previous.status.reported : {},
     }
     if (statusResult.kind === 'ok') {
-      const transitions = statusTransitions(
-        parseStatuses(statusResult.body).items,
-        status.reported,
-        watch.createdAt,
-        pr.headSha,
-      )
+      const statuses = parseStatuses(statusResult.body).items
+      if (readAllChecks) allChecks = currentChecks(runs.items, statuses)
+      const transitions = statusTransitions(statuses, status.reported, watch.createdAt, pr.headSha)
       checks.push(...transitions.transitions)
       status = { sha: pr.headSha, etag: statusResult.etag, reported: transitions.reported }
     }
@@ -225,7 +231,7 @@ export async function fetchWatch(
     conflict: conflict.fires ? { headSha: pr.headSha } : null,
     closed: pr.open ? null : { merged: pr.merged },
   }
-  return { kind: 'observed', observation: { activity, tracking } }
+  return { kind: 'observed', observation: { activity, currentChecks: allChecks, tracking } }
 }
 
 /** The slice of `adapters/logger.ts`'s `Logger` the poller needs. */
