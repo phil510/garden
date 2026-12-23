@@ -86,17 +86,24 @@ peer means updating the task line that opens its member file.
 
 **Name the handoffs in the brief.** Tell the peer to message you when its work is ready for the next
 step, when it is blocked or needs a decision, and when it has cleaned up, with a pointer, its state,
-and what it needs from you. Name any peer waiting on its result too. Give it your full Garden UUID
-(your `GARDEN_SESSION_ID`); the peer cannot derive it. Without that contract a peer goes silent on
-completion or reports every step. Include the run folder's absolute path too, and point the brief at
-`run.md`'s `## Standing rules` so it carries only the task and its deltas: rules retyped into each
-brief drift between copies, and a change becomes one edit plus a short relay. Tell the peer its
-member file is `<its own $GARDEN_SESSION_ID>.md` — the id `garden new --json` just returned. It
-opens with a line naming the peer's task and stays maintained at milestones (see "Write the run
-down" below for why the id, not a label). A _ready_ report also carries the current head SHA,
-unresolved review threads (`reviewThreads.isResolved`, paginated), the check rollup state and
-`reviewDecision` — the facts a trusted ready report gets wrong (a reply counted as resolution, red
-or pending CI, a draft PR). `message-session` covers the rest of the brief.
+and what it needs from you. Give it your full Garden UUID (your `GARDEN_SESSION_ID`); the peer
+cannot derive it. Without that contract a peer goes silent on completion or reports every step.
+Include the run folder's absolute path too, and point the brief at `run.md`'s `## Standing rules` so
+it carries only the task and its deltas: rules retyped into each brief drift between copies, and a
+change becomes one edit plus a short relay. Tell the peer its member file is `<its own
+$GARDEN_SESSION_ID>.md` — the id `garden new --json` just returned. It stays maintained at
+milestones (see "Write the run down" below for why the id, not a label). A _ready_ report also
+carries the current head SHA, unresolved review threads (`reviewThreads.isResolved`, paginated), the
+check rollup state and `reviewDecision` — the facts a trusted ready report gets wrong (a reply
+counted as resolution, red or pending CI, a draft PR). `message-session` covers the rest of the
+brief.
+
+**Dependency handoffs go straight to the waiting peer**, since a relay through you adds a turn and
+no judgment. The owner sees only its brief, so write the duty there: which peer to message, at which
+event (normally the merge), and to list the peers it told in its next report to you. You tell any
+waiting peer missing from that list, or all of them if the owner is gone before reporting. The
+handoff says only that the result is usable. Go-aheads and changes of plan come from you, and both
+briefs say so, or a peer reads the handoff as leave to skip the wave or review order you hold.
 
 Every peer that holds a PR watches it (`watch-pr`), so say so in the brief: a peer with no watch sleeps through reviews and CI while you assume someone is listening. Before accepting its handoff, confirm the PR is `active` in `garden watches --session <peer's id> --json`.
 
@@ -107,9 +114,8 @@ branch when safe, and reports `cleaned`. Tell it how: from the main checkout,
 up in the worktree moves back first, or the removal leaves it in a deleted cwd. If cleanup is
 blocked, the peer reports what remains.
 
-When a peer reports `done` or `cleaned` and its assigned work and any required cleanup are
-complete, act in that turn. Reuse the peer for its next task or close it as described in
-"Winding down".
+When a peer reports `done` or `cleaned` and its assigned work and any required cleanup are complete,
+act in that turn. Reuse the peer or close it ("Winding down").
 
 Tell a peer working in a stack or a wave to pause at its draft PR ("Pace a large swarm in waves"
 below says why). In a swarm paced in waves, the brief also names the peer's wave, and the member
@@ -298,13 +304,13 @@ the peer hasn't been told" and "peer has it and is working" look alike in a stat
 three different things from you — and the entry goes when the event fires. A wave not yet
 open is a Blocked entry like any other, its event the merge of all its blockers.
 
-When a blocker merges, the work it was blocking resumes right away, even while your user is away.
-Its owner tells the peers its brief named; you tell any others still drafting on it, in whatever
-wave, so each hears once and keeps drafting on what landed. A peer already paused at its draft PR is
-in the merge queue, so it is brought up to date only when its loop or merge comes up next ("Trust
-the peer's pipeline" says why). That is machine work, so it needs no one's say-so. The next wave
-still opens only when its last blocker has merged and the two-wave limit allows, because opening it
-puts its asks in front of your user.
+When a blocker merges, the work it was blocking resumes right away, even while your user is away:
+every peer still drafting on it, in whatever wave, hears once ("Dependency handoffs" says from whom)
+and keeps drafting on what landed. A peer already paused at its draft PR is in the merge queue, so
+it is brought up to date only when its loop or merge comes up next ("Trust the peer's pipeline" says
+why). That is machine work, so it needs no one's say-so. The next wave still opens only when its
+last blocker has merged and the two-wave limit allows, because opening it puts its asks in front of
+your user.
 
 A decision that comes up while your user is away, or for a wave not yet open, is sorted by what it
 costs to reverse, and that call is yours. One that is cheap to reverse proceeds on a stated
@@ -329,16 +335,14 @@ standing-rule change, and not otherwise: that keeps it small enough that updatin
 task of its own, and means a change to it says something.
 
 `<session-id>.md` belongs to one member and no one else writes it, named for the member's own
-`$GARDEN_SESSION_ID`. Garden assigns the UUID at creation and retains it as the peer's native
-Codex thread changes, so the id outlives a kill-then-resume and a conversation reset. You already have it — from
-`garden new --json`'s `id` field or `garden ls --json` before adoption — so there's
-nothing to assign or check for collisions. Open the file with a line naming the member's task, so
-a folder of ids stays readable. It's a short snapshot of that member's goal, decisions, state, and
-next step — updated at milestones (assignment accepted, a material decision, a blocker,
-completion), not every turn.
+`$GARDEN_SESSION_ID`. Garden assigns the UUID at creation and retains it as the peer's native Codex
+thread changes, so the id outlives a kill-then-resume and a conversation reset. You already have it
+— from `garden new --json`'s `id` field or `garden ls --json` before adoption. Open the file with a
+line naming the member's task, so a folder of ids stays readable. It's a short snapshot of that
+member's goal, decisions, state, and next step — updated at milestones (assignment accepted, a
+material decision, a blocker, completion), not every turn.
 
-After a compaction, reread `run.md` and every member's file before acting — they're the head start
-that survived what your own context didn't.
+After a compaction, reread `run.md` and every member's file before acting.
 
 ## Keep the traffic small
 
@@ -438,11 +442,6 @@ user.
 Sessions running the same kind of work hit the same obstacles, and each one rediscovering a stale
 path or a broken assumption costs a full debugging round. When one peer finds something the others
 will hit, send them three lines about it.
-
-**Dependency handoffs** go straight from the peer that finished to the one waiting; a relay through
-you adds a turn and no judgment. They say only that the result is usable. Go-aheads and changes of
-plan still come from you, and both briefs say so, or a peer reads the handoff as leave to skip the
-wave or review order you hold.
 
 **Stacked PRs.** Relay an upstream decision to the downstream peers promptly, but don't have them
 merge it down until the upstream head is settled and validated; then sync in dependency order and
