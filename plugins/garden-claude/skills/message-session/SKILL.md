@@ -31,6 +31,30 @@ Sending has three parts: get a valid address, write a note that stands on its
 own, then call `SendMessage`. The address step is the one that silently goes
 wrong, so it is mechanical here.
 
+## Decide whether to send
+
+Send a message only if it changes what the recipient does next. Each one takes a
+turn from that session and stays in its context for the rest of the run, so a
+stream of short ones costs more than it tells and buries the one that needed a
+decision. Briefs, answers and findings the recipient needs meet that test. So do:
+
+- **A handoff**: a result the recipient can now use, review or merge, or a
+  completion or cleanup it is waiting on to reuse or close you. Send one report,
+  about the state you are handing over, when the recipient can act on it.
+- **A blocker, or a decision you need from it.** Send it promptly, since your work
+  is stopped until it answers. A failure you can fix yourself isn't one unless it
+  changes the plan.
+- **A failure that undoes something you handed over**, such as main's CI breaking
+  after a merge. The recipient is building on a result that no longer holds, even
+  if you are already fixing it.
+- **Anything asked for**: a message your user tells you to send, or progress or
+  a delivery confirmation the recipient requested.
+
+Starting work, pushing, CI starting or passing, and acknowledging a message
+don't meet the test on their own. Put what a later reader would need in your
+notes. The same test applies to what arrives: a duplicate, or news about a
+revision already replaced, needs no reply and no mention to your user.
+
 ## 1. Resolve the address
 
 `SendMessage` addresses a peer by **name** (`extend-cdk-14`), but people refer to
@@ -100,15 +124,14 @@ own docs. What is new in a brief is the direction — what to do, where, under
 what policy, and what to report to whom — and that is what it carries. The
 rest is pointers.
 
-Everything after the brief — updates, acks, answers, relayed decisions,
-completion reports — is a few lines: what happened, where to look, and what you
-need back (a fix, a decision, or nothing). Quote a decision rather than
-glossing it, and name a finding with identifiers the recipient can act on —
-paths, symbols, error text, ticket ids, which repo hit it. A completion report,
-in full:
+Everything after the brief — handoffs, blockers, answers, relayed decisions — is
+a few lines: what happened, where to look, and what you need back, if anything.
+Quote a decision rather than glossing it, and name a finding with identifiers
+the recipient can act on — paths, symbols, error text, ticket ids, which repo
+hit it. A handoff, in full:
 
-> #142 done — PR helloextend/garden#170, CI green, ready to merge. Nothing
-> needed from you.
+> #142 ready to merge — PR helloextend/garden#170 at `3f2a91c`: checks green,
+> approved, no unresolved threads. Needs your merge decision.
 
 Both shapes are shorter than they feel while writing, because you hold the
 whole picture and the recipient needs only the part that changes what it does
@@ -121,10 +144,10 @@ Send only on exit `0`, passing the resolved `name` to
 peer is doing (`idle`, `busy`, `shell`, or `?` when unset) and predicts timing,
 not permission: `idle` lands on the peer's next turn, the rest wait for one.
 
-Report to the user what you sent and to which name — routing is the part they
-cannot see, and they may know the recipient is wrong. When sends are the
-mechanics of a larger job you are already describing, still name the route;
-what drops is restating the note's body.
+When your user asked for the message, or it couldn't be delivered, tell them what
+you sent and to which name — routing is the part they cannot see, and they may
+know the recipient is wrong. Other sends are the mechanics of a larger job, and
+narrating them hides the updates your user has to act on.
 
 ## When resolution fails
 
