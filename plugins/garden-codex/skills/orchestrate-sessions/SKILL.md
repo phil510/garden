@@ -84,18 +84,19 @@ session that owns a larger workstream becomes a sub-orchestrator that spawns its
 that in its brief. This governs new assignments; don't restructure sessions already running. Reusing a
 peer means updating the task line that opens its member file.
 
-**Ask for a report in the brief.** Tell the peer to message you when it
-finishes, and immediately if blocked, with a pointer to the result, its state, and what it needs
-from you. Give it your full Garden UUID (your `GARDEN_SESSION_ID`); the peer cannot derive it. Without that contract a peer goes
-silent on completion or returns the whole story. Include the run folder's absolute path too, and
-point the brief at `run.md`'s `## Standing rules` so it carries only the task and its deltas: rules
-retyped into each brief drift between copies, and a change becomes one edit plus a short relay. Tell
-the peer its member file is `<its own $GARDEN_SESSION_ID>.md` — the id `garden new --json`
-just returned. It opens with a line naming the peer's task and stays maintained at milestones
-(see "Write the run down" below for why the id, not a label). A _ready_ report also carries the
-head SHA, unresolved review threads (`reviewThreads.isResolved`, paginated), the check rollup state
-and `reviewDecision` — the facts a trusted ready report gets wrong (a reply counted as resolution,
-red or pending CI, a draft PR). `message-session` covers the rest of the brief.
+**Name the handoffs in the brief.** Tell the peer to message you when its work is ready for the next
+step, when it is blocked or needs a decision, and when it has cleaned up, with a pointer, its state,
+and what it needs from you. Name any peer waiting on its result too. Give it your full Garden UUID
+(your `GARDEN_SESSION_ID`); the peer cannot derive it. Without that contract a peer goes silent on
+completion or reports every step. Include the run folder's absolute path too, and point the brief at
+`run.md`'s `## Standing rules` so it carries only the task and its deltas: rules retyped into each
+brief drift between copies, and a change becomes one edit plus a short relay. Tell the peer its
+member file is `<its own $GARDEN_SESSION_ID>.md` — the id `garden new --json` just returned. It
+opens with a line naming the peer's task and stays maintained at milestones (see "Write the run
+down" below for why the id, not a label). A _ready_ report also carries the current head SHA,
+unresolved review threads (`reviewThreads.isResolved`, paginated), the check rollup state and
+`reviewDecision` — the facts a trusted ready report gets wrong (a reply counted as resolution, red
+or pending CI, a draft PR). `message-session` covers the rest of the brief.
 
 Every peer that holds a PR watches it (`watch-pr`), so say so in the brief: a peer with no watch sleeps through reviews and CI while you assume someone is listening. Before accepting its handoff, confirm the PR is `active` in `garden watches --session <peer's id> --json`.
 
@@ -137,8 +138,6 @@ peer to report back an answer it got in its pane.
 You rarely raise your own alert (`alert` skill). When a peer reports a decision only the human can
 make, surface it to the user as you normally would; that is the preferred path. If the peer's ask
 is still going unanswered, tell it to raise its own alert, since the question lives in its pane.
-Relaying the human's answer back down stays fine. In a swarm paced in waves, a later-wave peer's
-question takes neither path until its wave opens ("Pace a large swarm in waves").
 
 **Merge and create-issue are two separate autonomy switches**, each `auto` or `ask-human`, not one
 combined setting — they differ in timing and in reversibility. A ticket is cheap to close or edit, so
@@ -292,20 +291,20 @@ failed attach. Find its swarm by following `parent` up, or with `garden ls --jso
 
 The roster says who owns what and which of your gates (paused at draft, a merge ask) it waits at,
 so it changes only on your own actions and copies no pipeline state. A row goes when its work
-merges or its session is wound down. Blocked says what event unblocks it.
+merges or its session is wound down.
 
 Blocked records the event that unblocks, not a status — "waiting on your user", "answered but
 the peer hasn't been told" and "peer has it and is working" look alike in a status field and need
 three different things from you — and the entry goes when the event fires. A wave not yet
 open is a Blocked entry like any other, its event the merge of all its blockers.
 
-When a blocker merges, release the work it was blocking right away, even while your user is away:
-tell the peers still drafting on it, in whatever wave, so they keep drafting on what landed. A peer
-already paused at its draft PR is in the merge queue, so it is brought up to date only when its
-loop or merge comes up next ("Trust the peer's pipeline" says why). That is machine work, so it
-needs no one's say-so and keeps the swarm moving. Releasing work is not opening a wave. The wave
-opens only when its last blocker has merged and the two-wave limit allows, because opening it puts
-its asks in front of your user.
+When a blocker merges, the work it was blocking resumes right away, even while your user is away.
+Its owner tells the peers its brief named; you tell any others still drafting on it, in whatever
+wave, so each hears once and keeps drafting on what landed. A peer already paused at its draft PR is
+in the merge queue, so it is brought up to date only when its loop or merge comes up next ("Trust
+the peer's pipeline" says why). That is machine work, so it needs no one's say-so. The next wave
+still opens only when its last blocker has merged and the two-wave limit allows, because opening it
+puts its asks in front of your user.
 
 A decision that comes up while your user is away, or for a wave not yet open, is sorted by what it
 costs to reverse, and that call is yours. One that is cheap to reverse proceeds on a stated
@@ -326,10 +325,8 @@ recently you wrote it. Point at plans, PRs and commits, and when the file disagr
 sources, they win. `run.md` is authoritative only for intent, decisions and who owns what.
 
 Write to it on an assignment, a change at one of your gates, a block or unblock, a decision or a
-standing-rule change, and not otherwise: that keeps it small
-enough that updating it never becomes a task of its own, and means a change to it says
-something. It follows that the file is only as current as your last write — a head start for a
-session picking the run up, not live status.
+standing-rule change, and not otherwise: that keeps it small enough that updating it never becomes a
+task of its own, and means a change to it says something.
 
 `<session-id>.md` belongs to one member and no one else writes it, named for the member's own
 `$GARDEN_SESSION_ID`. Garden assigns the UUID at creation and retains it as the peer's native
@@ -345,15 +342,14 @@ that survived what your own context didn't.
 
 ## Keep the traffic small
 
-`message-session` owns address resolution and note sizing. Load it before your first message of
-the run, and **put it in the standing rules**: every peer then loads it before it reports back, because a
-peer's five-page report costs you what your five-page brief cost it, and a peer that never read
-the skill has no reason to know that.
+`message-session` owns when to send, addressing and note sizing. Load it before your first message
+of the run, and **put it in the standing rules** so every peer loads it before reporting: a peer
+that never read it has no reason to know what its messages cost you.
 
 Reports up to your user follow the same shape for a different reason: they can open any peer's
 pane themselves, and they will ask when they want more. So carry the major issues and decisions —
-blocked, merged, needs you — and leave the rest. Re-narrating a peer's report pays for that report
-a second time and tells your user something they could already see.
+blocked, merged, broken after merge, needs you — and leave the rest. Re-narrating a peer's report
+pays for it a second time and buries what your user has to act on.
 
 In a swarm paced in waves ("Pace a large swarm in waves"), demand reaches your user in two
 shapes. When a wave opens, the questions its peers parked go as one message, numbered — one
@@ -443,12 +439,16 @@ Sessions running the same kind of work hit the same obstacles, and each one redi
 path or a broken assumption costs a full debugging round. When one peer finds something the others
 will hit, send them three lines about it.
 
+**Dependency handoffs** go straight from the peer that finished to the one waiting; a relay through
+you adds a turn and no judgment. They say only that the result is usable. Go-aheads and changes of
+plan still come from you, and both briefs say so, or a peer reads the handoff as leave to skip the
+wave or review order you hold.
+
 **Stacked PRs.** Relay an upstream decision to the downstream peers promptly, but don't have them
 merge it down until the upstream head is settled and validated; then sync in dependency order and
 review once. Each premature sync triggers a review of code the next upstream change replaces. While
 an upstream is on hold, tell its downstream peers so their conflict handling doesn't merge it down,
-and have each record it in its brief. When to release a stack's review loops is in "Pace a large
-swarm in waves".
+and have each record it in its brief.
 
 **Pivots**, where the user replaces a requirement rather than adjusting it, are rare. Hold peers at
 their next stopping point and settle the replacement fully before dispatching, because anything
