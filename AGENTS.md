@@ -1,6 +1,6 @@
-# CLAUDE.md
+# Garden
 
-Runbook for Claude Code sessions working in this repo. Read this first; load other docs on demand.
+Runbook for Claude Code and Codex sessions working in this repo. Read this first; load other docs on demand.
 
 ## About this project
 
@@ -30,7 +30,6 @@ A concurrent sandbox needs its own port, tmux socket and app dir — see `docs/t
 - Commit messages: descriptive sentences, in logical chunks that each stand on their own. No conventional-commits prefixes (`feat:`, `fix:`, etc.).
 - PRs follow `.github/pull_request_template.md` and include `Closes #N`.
 - Garden PRs have no external review bot. Set ship-it’s `Review loop` to `none`.
-- Use the `gh` CLI for issues and PRs. Issue templates live in `.github/ISSUE_TEMPLATE/`.
 - The plugins live in `plugins/garden-claude/` and `plugins/garden-codex/`. Read each package
   README for its manifest and update behavior, and `plugins/maintaining.md` for parity review.
   Keep outer manifests versionless. Claude marketplace entries omit `description`; the native
@@ -54,6 +53,21 @@ A concurrent sandbox needs its own port, tmux socket and app dir — see `docs/t
   knows immediately. With nobody to ask, fix it and say so in the PR body — a reviewer can undo a
   fix they see, not a decision they never heard.
 
+## Issues and priorities
+
+Use `gh` for issues and PRs. Search for existing work first. Follow `.github/ISSUE_TEMPLATE/` even from the CLI, pairing one title prefix (`[epic]`, `[task]` or `[bug]`) with its matching `type:epic`, `type:task` or `type:bug` label.
+
+Give every task and bug one native GitHub parent. Link it as a sub-issue, then verify the parent on GitHub. Prefer an open delivery epic whose outcome includes the work. Otherwise use a `standing` epic — **Bugs** for defects, **Maintenance and technical debt** for internal work, or **Other enhancements** for features and ideas. When an enhancement splits into independently shippable pieces, promote it to a delivery epic and file the pieces underneath.
+
+Give each task and bug exactly one priority based on impact and urgency. Leave epics unprioritized.
+
+- `priority:critical` — interrupt current work.
+- `priority:high` — pick up next. Keep this shortlist small.
+- `priority:medium` — normal backlog work (default).
+- `priority:low` — revisit when there's a reason.
+
+When choosing work, check critical first, then `gh issue list --label priority:high`. Check dependencies and open PRs before starting. When a child closes, check whether the delivery epic has met its goal and close it if so. Standing epics stay open even when empty.
+
 ## Docs
 
-`docs/README.md` is the index and decides where a new doc goes. `docs/architecture.md` and `docs/testing.md` are living docs — current truth, updated in place. Specs under `docs/specs/` are frozen once merged and go stale as the code moves past them; load only the one relevant to the task. `docs/plans/` is gitignored working state.
+`docs/README.md` indexes the living docs. Go straight to a ticket for straightforward work. When a design needs discussion, agree on a local spec first, then put the decisions and acceptance criteria in the tickets so another checkout can implement them. Consult the spec for extra context when useful. Specs and plans stay local.

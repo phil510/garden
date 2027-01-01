@@ -29,7 +29,8 @@ pnpm-debug.log*
 # Run state for multi-session orchestration
 .orchestration/
 
-# Local-only implementation plans (never committed)
+# Local design specs and implementation plans
+docs/specs/
 docs/plans/
 
 # Dev screenshot tool output
