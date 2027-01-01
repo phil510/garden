@@ -1,33 +1,16 @@
 name: Epic
-description: A body of work grouped under an initiative, decomposed into sub-issue tasks.
+description: An outcome delivered across multiple issues.
 title: '[epic] '
 labels: ['type:epic']
 body:
   - type: markdown
     attributes:
       value: |
-        Tasks under this epic are tracked as native GitHub sub-issues, not as a static checklist.
-  - type: input
-    id: linked-spec
-    attributes:
-      label: Linked spec
-      description: Path to the spec doc this epic implements, if it has one. Epics small enough that a spec would cost more than the work can leave this blank.
-      placeholder: docs/specs/YYYY-MM-DD-<slug>.md
-    validations:
-      required: false
+        Link tasks and bugs as native sub-issues and prioritize each child. GitHub tracks progress from those links.
   - type: textarea
     id: summary
     attributes:
-      label: Summary
-      description: What this epic delivers. One paragraph.
+      label: Outcome
+      description: What will this deliver, and how will we know when to close it?
     validations:
       required: true
-  - type: textarea
-    id: sub-tasks
-    attributes:
-      label: Sub-tasks
-      description: Human-readable index of child work. The source of truth is GitHub's native sub-issue relationships.
-      value: |
-        Sub-issues created and linked via GitHub's native sub-issue UI or `gh api`.
-    validations:
-      required: false

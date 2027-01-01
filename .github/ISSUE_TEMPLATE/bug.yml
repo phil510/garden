@@ -1,8 +1,13 @@
 name: Bug
 description: Something is broken.
 title: '[bug] '
-labels: ['type:bug']
+labels: ['type:bug', 'priority:medium']
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Link this issue as a sub-issue of the delivery epic it belongs to. If none fits, use Bugs.
+        Verify the parent after filing. Keep medium priority or replace it with critical (interrupt), high (next) or low (later).
   - type: textarea
     id: whats-broken
     attributes:
@@ -21,8 +26,8 @@ body:
     id: reproduction
     attributes:
       label: Reproduction
-      description: Steps to reproduce.
-      value: |
+      description: Steps to reproduce, or evidence and frequency if intermittent.
+      placeholder: |
         1.
         2.
         3.
