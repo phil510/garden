@@ -101,7 +101,9 @@ A brief is where this bites hardest, because nearly everything a brief wants to
 say already exists: the issue, the plan, the acceptance criteria, the repo's
 own docs. What is new in a brief is the direction — what to do, where, under
 what policy, and what to report to whom — and that is what it carries. The
-rest is pointers.
+rest is pointers. Give the session to report to by tmux name and Garden UUID,
+even when it is you: the peer can't derive either, and the UUID still resolves
+if the name changes. `garden resolve "$GARDEN_SESSION_ID" --json` prints yours.
 
 Everything after the brief — handoffs, blockers, answers, relayed decisions — is
 a few lines: what happened, where to look, and what you need back, if anything.
