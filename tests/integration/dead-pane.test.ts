@@ -28,7 +28,12 @@ describe('a session whose command exits', () => {
 
       // The session outlived its command: that is the whole liveness model.
       expect(panes).toHaveLength(1)
-      expect(panes[0]).toEqual({ session: 'ephemeral', dead: true, exitCode: code })
+      expect(panes[0]).toEqual({
+        session: 'ephemeral',
+        dead: true,
+        exitCode: code,
+        pid: expect.any(Number) as number,
+      })
     })
   })
 })

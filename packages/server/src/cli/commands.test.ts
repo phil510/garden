@@ -1,4 +1,5 @@
 import type {
+  ResolveSessionResponse,
   CreateSessionResponse,
   DigestResponse,
   OkResponse,
@@ -17,6 +18,7 @@ import {
   runKill,
   runLs,
   runNew,
+  runResolve,
   runResume,
   runReviewsClaim,
   runReviewsList,
@@ -75,6 +77,7 @@ function throwingClient(error: Error): CliClient {
   return {
     listSessions: () => Promise.reject(error),
     createSession: () => Promise.reject(error),
+    resolveSession: () => Promise.reject(error),
     resumeSession: () => Promise.reject(error),
     killSession: () => Promise.reject(error),
     sendSessionMessage: () => Promise.reject(error),
@@ -269,13 +272,67 @@ describe('runAdopt', () => {
   })
 })
 
+describe('runResolve', () => {
+  const found: ResolveSessionResponse = {
+    id: 'abc',
+    tmuxName: 'garden-1',
+    cwd: '/repo',
+    status: 'waiting',
+    delivery: { type: 'send-message', name: 'repo-1a' },
+  }
+  const unreachable: ResolveSessionResponse = {
+    ...found,
+    delivery: { type: 'unreachable', reason: 'it is not running' },
+  }
+  const resolving = (response: ResolveSessionResponse): CliClient => ({
+    ...throwingClient(new Error('unused')),
+    resolveSession: () => Promise.resolve(response),
+  })
+
+  it('prints only the name SendMessage takes', async () => {
+    const { io, stdout } = collectingIo()
+    expect(await runResolve(io, 'garden-1', false, resolving(found))).toBe(0)
+    expect(stdout).toEqual(['repo-1a\n'])
+  })
+
+  it('points at garden send when garden carries the message', async () => {
+    const { io, stdout } = collectingIo()
+    const client = resolving({ ...found, delivery: { type: 'garden-send' } })
+    expect(await runResolve(io, 'garden-1', false, client)).toBe(0)
+    expect(stdout).toEqual(["use: garden send garden-1 '<message>'\n"])
+  })
+
+  it.each([
+    [false, []],
+    [true, [`${JSON.stringify(unreachable)}\n`]],
+  ])('exits 4 with the reason on stderr when unreachable (json: %s)', async (json, printed) => {
+    const { io, stdout, stderr } = collectingIo()
+    expect(await runResolve(io, 'garden-1', json, resolving(unreachable))).toBe(4)
+    expect(stdout).toEqual(printed)
+    expect(stderr).toEqual(['garden: cannot message garden-1: it is not running\n'])
+  })
+
+  it.each([
+    ['not found', 404, 2],
+    ['ambiguous', 409, 3],
+    ['any other failure', 500, 1],
+    ['no answer from the server', undefined, 1],
+  ])('exits distinctly for %s and prints nothing to stdout', async (_case, status, exitCode) => {
+    const { io, stdout, stderr } = collectingIo()
+    const client = throwingClient(new CliHttpError('boom', status === undefined ? {} : { status }))
+    expect(await runResolve(io, 'x', true, client)).toBe(exitCode)
+    expect(stdout).toEqual([])
+    expect(stderr).toEqual(['garden: boom\n'])
+  })
+})
+
 describe('runLs', () => {
   it('prints one line per session, most fields tab-separated', async () => {
     const { io, stdout } = collectingIo()
     const sessions: SessionsResponse = {
       sessions: [
         aSession({ sessionName: 'Scout' }),
-        aSession({ id: 'session-2', status: null, liveness: 'dead', title: null }),
+        aSession({ id: 'session-2', tmuxName: null, status: null, liveness: 'dead', title: null }),
       ],
     }
     const client: CliClient = {
@@ -287,7 +344,7 @@ describe('runLs', () => {
 
     expect(exitCode).toBe(0)
     expect(stdout).toEqual([
-      'session-1\tlive\tworking\tfix the bug\tScout\nsession-2\tdead\t-\t/repo\n',
+      'session-1\trepo\tlive\tworking\tfix the bug\tScout\nsession-2\t-\tdead\t-\t/repo\n',
     ])
   })
 

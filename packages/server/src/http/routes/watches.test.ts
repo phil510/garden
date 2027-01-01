@@ -1,6 +1,7 @@
 import { DEFAULT_UI_STATE } from '@garden/shared'
 import { aSession } from '@garden/shared/fixtures'
 import { describe, expect, it } from 'vitest'
+import { noLiveSessions } from '../../app/harness.fixture.js'
 import type { OverlayState } from '../../app/ports.js'
 import type { Projection } from '../../app/projection.js'
 import type { WatchesDeps } from '../../app/watches.js'
@@ -24,7 +25,7 @@ const unused = () => {
 
 function buildApp(remoteUrl: () => Promise<string | null>, watches: OverlayState['watches'] = []) {
   const projection: Projection = {
-    sessions: () => [aSession({ id: 's1', cwd: '/work/s1' })],
+    sessions: () => [aSession({ id: 's1', tmuxName: 'garden-1', cwd: '/work/s1' })],
     uiState: unused,
     dispatch: () => undefined,
     updateUiState: unused,
@@ -37,7 +38,7 @@ function buildApp(remoteUrl: () => Promise<string | null>, watches: OverlayState
   }
   const deps: WatchesDeps = { projection, git: { remoteUrl } }
   const app = createApp()
-  app.register((instance) => watchRoutes(instance, deps))
+  app.register((instance) => watchRoutes(instance, { ...deps, ...noLiveSessions() }))
   return app
 }
 
@@ -60,6 +61,15 @@ describe('GET /sessions/:id/watches', () => {
 })
 
 describe('POST /sessions/:id/watches', () => {
+  it('takes a tmux name as the session', async () => {
+    const response = await buildApp(origin).inject({
+      method: 'POST',
+      url: '/sessions/-/watches?target=garden-1',
+      payload: { pr: 7 },
+    })
+    expect(response.json()).toMatchObject({ watch: { repo: 'acme/widgets', pr: 7 } })
+  })
+
   it('adds a watch with the repo defaulted from origin', async () => {
     const response = await buildApp(origin).inject({
       method: 'POST',

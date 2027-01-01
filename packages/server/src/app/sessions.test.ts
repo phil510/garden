@@ -253,19 +253,19 @@ describe('session operation targets', () => {
     expect(tmux.submitMessage).not.toHaveBeenCalled()
   })
 
-  it('rejects missing, inexact and ambiguous targets without touching tmux or state', async () => {
+  it('rejects missing, inexact and ambiguous targets without changing tmux or state', async () => {
     const { deps, tmux, dispatch, updateOverlay } = fixture([
       session,
       aSession({ id: '1-competing-id', sessionName }),
     ])
-    for (const target of ['scout / review', 'Scout', tmuxName, 'Review notes']) {
+    for (const target of ['scout / review', 'Scout', tmuxName.slice(0, -1), 'Review notes']) {
       await expect(resumeSession(deps, { id: target })).rejects.toBeInstanceOf(SessionNotFoundError)
     }
     await expect(killSession(deps, { id: sessionName })).rejects.toBeInstanceOf(
       AmbiguousSessionNameError,
     )
     await expect(killSession(deps, { id: sessionName })).rejects.toThrow(
-      `Matching IDs: 1-competing-id, ${id}`,
+      new RegExp(`\\n {2}1-competing-id .*\\n {2}${id} `),
     )
     expect(tmux.listPanes).not.toHaveBeenCalled()
     expect(tmux.killSession).not.toHaveBeenCalled()

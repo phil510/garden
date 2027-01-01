@@ -566,7 +566,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
               )
             ).stdout
           expect((await cli('ls')).split('\n')).toContain(
-            [id, 'dead', '-', coldTitle, sessionName].join('\t'),
+            [id, tmuxName, 'dead', '-', coldTitle, sessionName].join('\t'),
           )
           expect(
             (JSON.parse(await cli('ls', '--json')) as SessionState[]).find((s) => s.id === id),

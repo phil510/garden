@@ -2,6 +2,7 @@ import { DEFAULT_UI_STATE } from '@garden/shared'
 import { aSession } from '@garden/shared/fixtures'
 import type { SessionState } from '@garden/shared'
 import { describe, expect, it } from 'vitest'
+import { noLiveSessions } from './harness.fixture.js'
 import type { OverlayState } from './ports.js'
 import type { Projection } from './projection.js'
 import { SessionNotFoundError } from './sessions.js'
@@ -152,40 +153,43 @@ describe('deleteSwarm', () => {
 })
 
 describe('placeSession', () => {
-  it('throws SessionNotFoundError and performs no write for an unknown sessionId', () => {
+  it('throws SessionNotFoundError and performs no write for an unknown sessionId', async () => {
     const { projection, writes } = fakeProjection(emptyOverlay)
 
-    expect(() =>
-      placeSession({ projection }, { sessionId: 'ghost', placement: { type: 'none' } }),
-    ).toThrow(SessionNotFoundError)
+    await expect(
+      placeSession(
+        { projection, ...noLiveSessions() },
+        { sessionId: 'ghost', placement: { type: 'none' } },
+      ),
+    ).rejects.toThrow(SessionNotFoundError)
     expect(writes).toEqual([])
   })
 
-  it('throws SessionNotFoundError and performs no write for an unknown parentId', () => {
+  it('throws SessionNotFoundError and performs no write for an unknown parentId', async () => {
     const { projection, writes } = fakeProjection(emptyOverlay, [aSession({ id: 'a' })])
 
-    expect(() =>
+    await expect(
       placeSession(
-        { projection },
+        { projection, ...noLiveSessions() },
         { sessionId: 'a', placement: { type: 'parent', parentId: 'ghost' } },
       ),
-    ).toThrow(SessionNotFoundError)
+    ).rejects.toThrow(SessionNotFoundError)
     expect(writes).toEqual([])
   })
 
-  it('throws SwarmNotFoundError and performs no write for an unknown swarmId', () => {
+  it('throws SwarmNotFoundError and performs no write for an unknown swarmId', async () => {
     const { projection, writes } = fakeProjection(emptyOverlay, [aSession({ id: 'a' })])
 
-    expect(() =>
+    await expect(
       placeSession(
-        { projection },
+        { projection, ...noLiveSessions() },
         { sessionId: 'a', placement: { type: 'swarm', swarmId: 'ghost' } },
       ),
-    ).toThrow(SwarmNotFoundError)
+    ).rejects.toThrow(SwarmNotFoundError)
     expect(writes).toEqual([])
   })
 
-  it('throws SwarmCycleError and performs no write for a parent cycle', () => {
+  it('throws SwarmCycleError and performs no write for a parent cycle', async () => {
     const overlay: OverlayState = {
       ...emptyOverlay,
       ui: { ...emptyOverlay.ui, placements: { child: { parent: 'a' } } },
@@ -195,55 +199,64 @@ describe('placeSession', () => {
       aSession({ id: 'child' }),
     ])
 
-    expect(() =>
+    await expect(
       placeSession(
-        { projection },
+        { projection, ...noLiveSessions() },
         { sessionId: 'a', placement: { type: 'parent', parentId: 'child' } },
       ),
-    ).toThrow(SwarmCycleError)
+    ).rejects.toThrow(SwarmCycleError)
     expect(writes).toEqual([])
   })
 
-  it('recognizes a target known only via tmuxNames (no projection.sessions() entry yet)', () => {
+  it('recognizes a target known only via tmuxNames (no projection.sessions() entry yet)', async () => {
     const overlay: OverlayState = { ...emptyOverlay, tmuxNames: { a: 'garden-a', b: 'garden-b' } }
     const { projection, current } = fakeProjection(overlay, [
       aSession({ id: 'different', sessionName: 'a' }),
     ])
 
-    placeSession({ projection }, { sessionId: 'a', placement: { type: 'parent', parentId: 'b' } })
+    await placeSession(
+      { projection, ...noLiveSessions() },
+      { sessionId: 'a', placement: { type: 'parent', parentId: 'b' } },
+    )
 
     expect(current().ui.placements).toEqual({ a: { parent: 'b' } })
   })
 
-  it('places a named child under the canonical caller and validates cycles on the resolved ID', () => {
+  it('places a named child under the canonical caller and validates cycles on the resolved ID', async () => {
     const { projection, current, writes } = fakeProjection(emptyOverlay, [
       aSession({ id: 'child', sessionName: 'Scout' }),
       aSession({ id: 'caller', sessionName: 'Leader' }),
     ])
 
     const adopt = (sessionId: string, parentId: string) =>
-      placeSession({ projection }, { sessionId, placement: { type: 'parent', parentId } })
-    expect(() => adopt('Scout', 'Leader')).toThrow(SessionNotFoundError)
-    expect(() => adopt('Scout', 'child')).toThrow(SwarmCycleError)
+      placeSession(
+        { projection, ...noLiveSessions() },
+        { sessionId, placement: { type: 'parent', parentId } },
+      )
+    await expect(adopt('Scout', 'Leader')).rejects.toThrow(SessionNotFoundError)
+    await expect(adopt('Scout', 'child')).rejects.toThrow(SwarmCycleError)
     expect(writes).toEqual([])
 
-    adopt('Scout', 'caller')
+    await adopt('Scout', 'caller')
 
     expect(current().ui.placements).toEqual({ child: { parent: 'caller' } })
     expect(writes).toHaveLength(1)
   })
 
-  it('requires an ID for placement types other than parent', () => {
+  it('requires an ID for placement types other than parent', async () => {
     const { projection, writes } = fakeProjection(emptyOverlay, [
       aSession({ id: 'child', sessionName: 'Scout' }),
     ])
-    expect(() =>
-      placeSession({ projection }, { sessionId: 'Scout', placement: { type: 'none' } }),
-    ).toThrow(SessionNotFoundError)
+    await expect(
+      placeSession(
+        { projection, ...noLiveSessions() },
+        { sessionId: 'Scout', placement: { type: 'none' } },
+      ),
+    ).rejects.toThrow(SessionNotFoundError)
     expect(writes).toEqual([])
   })
 
-  it('sets exactly the swarm placement, replacing any prior parent', () => {
+  it('sets exactly the swarm placement, replacing any prior parent', async () => {
     const overlay: OverlayState = {
       ...emptyOverlay,
       ui: {
@@ -257,7 +270,10 @@ describe('placeSession', () => {
       aSession({ id: 'orchestrator' }),
     ])
 
-    placeSession({ projection }, { sessionId: 'a', placement: { type: 'swarm', swarmId: 's1' } })
+    await placeSession(
+      { projection, ...noLiveSessions() },
+      { sessionId: 'a', placement: { type: 'swarm', swarmId: 's1' } },
+    )
 
     expect(current().ui.placements['a']).toEqual({ swarmId: 's1' })
   })

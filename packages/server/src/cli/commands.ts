@@ -5,6 +5,7 @@ import type {
   DigestResponse,
   OkResponse,
   Placement,
+  ResolveSessionResponse,
   ResumeSessionResponse,
   ReviewItem,
   ReviewQueue,
@@ -39,6 +40,7 @@ export interface CliClient {
     callerSessionId?: string,
     options?: SpawnOptions,
   ): Promise<CreateSessionResponse>
+  resolveSession(target: string): Promise<ResolveSessionResponse>
   resumeSession(id: string, options?: SpawnOptions): Promise<ResumeSessionResponse>
   killSession(id: string, callerSessionId?: string): Promise<OkResponse>
   sendSessionMessage(
@@ -168,6 +170,7 @@ export function runLs(
             .map((s) =>
               [
                 s.id,
+                s.tmuxName ?? '-',
                 s.liveness,
                 s.status ?? '-',
                 s.title ?? s.cwd,
@@ -176,6 +179,42 @@ export function runLs(
             )
             .join('\n'),
   )
+}
+
+/** `garden resolve`'s exit codes. 1 stays what it is for every command: the request failed. */
+export const RESOLVE_EXIT = { notFound: 2, ambiguous: 3, unreachable: 4 } as const
+
+/** Prints only what the caller passes on: the name for `SendMessage`, or the command to use. */
+export async function runResolve(
+  io: Io,
+  target: string,
+  json: boolean,
+  client: CliClient = defaultClient,
+): Promise<number> {
+  let resolved: ResolveSessionResponse
+  try {
+    resolved = await client.resolveSession(target)
+  } catch (error) {
+    await printError(io, error)
+    const status = error instanceof CliHttpError ? error.status : undefined
+    if (status === 404) return RESOLVE_EXIT.notFound
+    return status === 409 ? RESOLVE_EXIT.ambiguous : 1
+  }
+  const { id, tmuxName, delivery } = resolved
+  const handle = tmuxName ?? id
+  if (json) await writeAll(io.stdout, `${JSON.stringify(resolved)}\n`)
+  if (delivery.type === 'unreachable') {
+    await printError(io, new Error(`cannot message ${handle}: ${delivery.reason}`))
+    return RESOLVE_EXIT.unreachable
+  }
+  if (!json)
+    await writeAll(
+      io.stdout,
+      delivery.type === 'send-message'
+        ? `${delivery.name}\n`
+        : `use: garden send ${handle} '<message>'\n`,
+    )
+  return 0
 }
 
 export async function runResume(

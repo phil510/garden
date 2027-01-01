@@ -18,6 +18,8 @@ export interface TmuxPaneFact {
   readonly session: string
   readonly dead: boolean
   readonly exitCode: number | undefined
+  /** The process tmux started in the pane. */
+  readonly pid?: number
 }
 
 export interface TmuxNewSessionRequest {
@@ -165,6 +167,18 @@ export interface HarnessLaunch {
   registrationStatus(): ReportedStatus | undefined
 }
 
+/** A harness process running on this machine, whether or not garden started it. */
+export interface LiveHarnessSession {
+  readonly name: string
+  readonly cwd: string | undefined
+  /** The tmux session it reports running in, on whichever tmux socket. */
+  readonly tmuxName: string | undefined
+  /** Its own pid, then its parent's, up to the root. */
+  readonly processPath: readonly number[]
+  /** Whether its messaging endpoint exists. */
+  readonly reachable: boolean
+}
+
 export interface HarnessPort {
   observeStatus?(onSignal: (signal: HarnessSignal) => void): { close(): void }
   sendMessage?(id: string, message: string, submitPending: () => Promise<void>): Promise<void>
@@ -176,6 +190,9 @@ export interface HarnessPort {
   parseHook(body: unknown, gardenSessionId?: string): HarnessSignal | null
   readonly initialStatus?: ReportedStatus
   readonly transcripts: TranscriptLayout
+  /** Read fresh on every call. Only a harness that owns its session names, rather than taking
+   *  them from garden, has this. */
+  readLiveSessions?(): Promise<LiveHarnessSession[]>
   readSessionMetadata(): Promise<{
     names: Record<string, string>
     nativeTitles?: Record<string, string>

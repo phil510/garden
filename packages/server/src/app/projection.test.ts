@@ -6,6 +6,7 @@ import type { GardenEvent } from '../domain/types.js'
 import type { OverlayState, StorePort } from './ports.js'
 import { createProjection } from './projection.js'
 import { createSessionMetadataRefresh } from './sessionMetadata.js'
+import { noLiveSessions } from './harness.fixture.js'
 import { resolveSessionTarget } from './sessionTargets.js'
 
 const emptyOverlay: OverlayState = {
@@ -650,16 +651,17 @@ describe('session name snapshots', () => {
       },
     )
 
+    const resolve = (target: string) =>
+      resolveSessionTarget({ projection, ...noLiveSessions() }, target)
+
     await refresh()
-    expect(resolveSessionTarget(projection.sessions(), 'Scout').id).toBe('sid-1')
+    expect((await resolve('Scout')).id).toBe('sid-1')
     await refresh()
-    expect(() => resolveSessionTarget(projection.sessions(), 'Scout')).toThrow('no such session')
-    expect(resolveSessionTarget(projection.sessions(), 'Scout again').id).toBe('sid-1')
+    await expect(resolve('Scout')).rejects.toThrow('no such session')
+    expect((await resolve('Scout again')).id).toBe('sid-1')
     await refresh()
-    expect(() => resolveSessionTarget(projection.sessions(), 'Scout again')).toThrow(
-      'no such session',
-    )
-    expect(resolveSessionTarget(projection.sessions(), 'sid-1')).toMatchObject({
+    await expect(resolve('Scout again')).rejects.toThrow('no such session')
+    expect(await resolve('sid-1')).toMatchObject({
       sessionName: null,
       title: 'Wire the fold',
     })

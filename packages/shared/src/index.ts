@@ -242,6 +242,18 @@ export interface ResumeSessionResponse {
   /** Set when the session's directory was gone, so it resumed in its repo's main checkout. */
   cwdFallback?: { missing: string; used: string }
 }
+/** `delivery` says how to message the session now: pass `name` to Claude Code's `SendMessage`,
+ *  use `garden send`, or neither, with the reason. */
+export interface ResolveSessionResponse {
+  id: string
+  tmuxName: string | null
+  cwd: string
+  status: Status | null
+  delivery:
+    | { type: 'send-message'; name: string }
+    | { type: 'garden-send' }
+    | { type: 'unreachable'; reason: string }
+}
 export interface OkResponse {
   ok: true
 }

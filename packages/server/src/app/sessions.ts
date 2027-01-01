@@ -53,7 +53,12 @@ export interface SessionsDeps {
   readonly serverPort: number
   readonly harness: Pick<
     HarnessPort,
-    'spawnCommand' | 'resumeCommand' | 'initialStatus' | 'beforeLaunch' | 'sendMessage'
+    | 'spawnCommand'
+    | 'resumeCommand'
+    | 'initialStatus'
+    | 'beforeLaunch'
+    | 'sendMessage'
+    | 'readLiveSessions'
   >
   readonly permissionMode?: PermissionMode
 }
@@ -177,7 +182,7 @@ export async function resumeSession(
   request: ResumeSessionRequest,
 ): Promise<ResumeSessionResponse> {
   const { git, tmux, projection, serverPort, harness, permissionMode } = deps
-  const session = resolveSessionTarget(projection.sessions(), request.id)
+  const session = await resolveSessionTarget(deps, request.id)
   const { id } = session
   const cwd = await resumeDirectory(git, session)
   const launchRequest = {
@@ -232,7 +237,7 @@ export async function resumeSession(
  */
 export async function killSession(deps: SessionsDeps, request: KillSessionRequest): Promise<void> {
   const { tmux, projection } = deps
-  const session = resolveSessionTarget(projection.sessions(), request.id)
+  const session = await resolveSessionTarget(deps, request.id)
   const { id } = session
   if (request.callerSessionId !== undefined && session.parent !== request.callerSessionId)
     throw new NotCallersChildError(
@@ -266,11 +271,10 @@ export async function sendSessionMessage(
   target: string,
   request: SendSessionMessageRequest,
 ): Promise<void> {
-  const sessions = deps.projection.sessions()
-  const { id } = resolveSessionTarget(sessions, target)
+  const { id } = await resolveSessionTarget(deps, target)
   if (deps.harness.sendMessage === undefined)
     throw new SessionMessagingError('garden send is not supported by the selected harness')
-  const message = `${messageHeader(sessions, request.source)}\n\n${request.message}`
+  const message = `${messageHeader(deps.projection.sessions(), request.source)}\n\n${request.message}`
   await deps.harness.sendMessage(id, message, async () => {
     const current = findSession(deps.projection, id)
     const panes = await deps.tmux.listPanes()

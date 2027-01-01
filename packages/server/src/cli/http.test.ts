@@ -12,6 +12,7 @@ import {
   killSession,
   listSessions,
   placeSession,
+  resolveSession,
   resumeSession,
   sendSessionMessage,
   unwatch,
@@ -176,12 +177,16 @@ describe('session name transport', () => {
     await resumeSession('..')
     await sendSessionMessage('.', { message: 'hello' })
     await placeSession('..', { type: 'parent', parentId: 'caller' })
+    await resolveSession('.')
+    await watches('..')
     expect(paths).toEqual([
       `/sessions/-/kill?${new URLSearchParams({ target: longName }).toString()}`,
       '/sessions/-/kill?target=.',
       '/sessions/-/resume?target=..',
       '/sessions/-/messages?target=.',
       '/sessions/-/placement?target=..',
+      '/sessions/-/resolve?target=.',
+      '/sessions/-/watches?target=..',
     ])
   })
 })
@@ -263,7 +268,7 @@ describe('watch verbs', () => {
     let body = ''
     await startServer((request, response) => {
       expect(request.method).toBe('POST')
-      expect(request.url).toBe('/sessions/a%20b/watches')
+      expect(request.url).toBe('/sessions/-/watches?target=a+b')
       void readBody(request).then((text) => {
         body = text
         sendJson(response, 200, { watch: summary })
@@ -279,13 +284,14 @@ describe('watch verbs', () => {
       seen.push(`${request.method ?? ''} ${request.url ?? ''}`)
       sendJson(response, 200, request.method === 'GET' ? { watches: [] } : { ok: true })
     })
-    await unwatch('s1', { pr: 5, repo: 'o/n' })
-    await unwatch('s1', { pr: 6 })
-    await watches('s1')
+    const id = '8fb1bdb0-acd1-4195-9d52-88dea91f21db'
+    await unwatch('garden-1', { pr: 5, repo: 'o/n' })
+    await unwatch(id, { pr: 6 })
+    await watches(id)
     expect(seen).toEqual([
-      'DELETE /sessions/s1/watches?pr=5&repo=o%2Fn',
-      'DELETE /sessions/s1/watches?pr=6',
-      'GET /sessions/s1/watches',
+      'DELETE /sessions/-/watches?target=garden-1&pr=5&repo=o%2Fn',
+      `DELETE /sessions/${id}/watches?pr=6`,
+      `GET /sessions/${id}/watches`,
     ])
   })
 })
