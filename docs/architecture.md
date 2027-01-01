@@ -410,7 +410,8 @@ code path. It does not import `app/` or `adapters/`, and it never shells out to 
 with one carve-out: `uninstall` and `stop --all` both kill the tmux server directly, because
 each has to work with the garden server dead (`uninstall` after it stops the server itself,
 `stop --all` as the last step of the same hard stop). Both share the one `killTmuxServer` call,
-in `cli/tmux.ts`. `garden ls` is a `GET /sessions`.
+in `cli/tmux.ts`. `garden ls` is a `GET /sessions`, and `garden resolve` is a
+`GET /sessions/:id/resolve` whose exit code separates not found, ambiguous and unreachable.
 
 `garden events --follow` is the one long-lived verb. It holds a WebSocket to the pipe stream,
 reconnects for ever, and never exits on its own. Run as a Claude Code monitor, its stdout is a
@@ -423,9 +424,15 @@ Digest lines are the only thing it writes to stdout.
 `app/sessions.ts` holds the three commands. Create and resume follow §4.1's order: tmux first,
 then dispatch `session-registered`. Kill dispatches `session-unregistered` after killing tmux. The
 use cases never touch the store: `dispatch` persists the tmux name map itself, so the projection
-is its only writer. Resume, kill, adopt and Codex send accept a Garden UUID or the exact current
-projected name. The app prefers an exact ID, rejects ambiguous names with their matching IDs,
-and carries the selected ID through the operation.
+is its only writer.
+
+Every command that takes a session resolves it through `app/sessionTargets.ts`: a Garden UUID, a
+tmux name, or an exact session name. The tmux name is the short handle and the UUID the permanent
+identifier. An exact UUID wins outright; otherwise a target that fits two sessions is refused with
+the candidates, because acting on the wrong session is worse than asking. Claude Code renames
+sessions and changes their id on `/clear`, so its names come from a fresh registry read matched to
+garden's panes by tmux name and process tree, not from the projection. `garden resolve` exposes the
+same lookup with the way to message the session.
 
 - **Create** mints a Garden id and asks the selected harness for launch preparation and a
   command. Claude uses `--session-id`; Codex persists a pending alias before launch and binds

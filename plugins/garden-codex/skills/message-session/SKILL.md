@@ -2,14 +2,15 @@
 name: message-session
 description: >-
   Send a brief, question, report, or handoff to another Codex garden session, including a peer
-  you started or the session that briefed you. Use when a recipient is a garden session id,
-  when the user says "message that session", or when dispatching work after garden new.
+  you started or the session that briefed you. Use when a recipient is given as a tmux name
+  (`garden-3`), a garden session id or a session name, when the user says "message that session",
+  or when dispatching work after garden new.
 ---
 
 # Messaging another garden session
 
-A garden peer has its own conversation. Address it by garden's stable id so a `/clear` cannot
-send your note to its old Codex conversation. Native subagents in this conversation use the
+A garden peer has its own conversation. Address it through garden, which follows the peer across a
+`/clear`, rather than through its Codex conversation. Native subagents in this conversation use the
 collaboration tools exposed by this harness instead; their handles are not garden ids.
 
 ## Decide whether to send
@@ -38,18 +39,35 @@ revision already replaced, needs no reply and no mention to your user.
 
 ## Resolve the recipient
 
-Use the full `id` returned by `garden new --json`, or find it with `garden ls --json`. Confirm
-its cwd and task match the intended recipient. A title, tmux name, native Codex id, or a name
-from another harness is not an address. If several rows fit, ask which one; never choose by
-recency. Stay in the Codex instance selected by the inherited `GARDEN_*` environment.
-When replying to a peer, use the Garden UUID in the `[Message from session …]` header.
-The `[Message from external shell]` header identifies a send without a peer reply address.
+Call a session by its tmux name (`garden-3`) wherever a person or a peer will read it: it is short,
+and it stays put while the session runs. Store its Garden UUID for anything you keep, because a tmux
+name can be reused once its session is gone and a resume can assign a new one. Resolve either one
+again at each send.
 
-Cwd and recency only narrow the candidates: several live sessions usually share a repo, and two
-started minutes apart make recency a coin flip. A misrouted note is worse than an undelivered
-one — the session that needed the information never gets it, and a bystander acts on instructions
-meant for someone else — so when `garden ls` has no answer, report that instead of nominating the
-closest match.
+```sh
+garden resolve <session>          # a tmux name, Garden UUID, or exact session name
+garden resolve <session> --json   # also id, tmuxName, cwd and status
+```
+
+It confirms the session can take a message and says to use `garden send`, which accepts the same
+targets. Matching is exact. Only exit `0` permits a send:
+
+- **2 — not found.** No garden session has that exact tmux name, UUID or session name. Check it
+  against `garden ls`.
+- **3 — ambiguous.** The candidates are on stderr with their UUIDs. Ask which, or use the UUID you
+  stored; never pick one.
+- **4 — found but unreachable.** The session has exited; stderr says how to resume it.
+- **1 — anything else**, such as the garden server not running. Relay the message on stderr.
+
+A display title, a native Codex id, or a name from another harness is not a target. Stay in the
+Codex instance selected by the inherited `GARDEN_*` environment. When replying to a peer, use the
+Garden UUID in the `[Message from session …]` header. The `[Message from external shell]` header
+identifies a send without a peer reply address.
+
+A misrouted note is worse than an undelivered one: the session that needed the information never
+gets it, and a bystander acts on instructions meant for someone else. Cwd and recency only narrow
+the candidates, since several live sessions usually share a repo. So when a target doesn't resolve,
+report that instead of nominating the closest match.
 
 ## Write the note so it survives the trip
 
@@ -104,7 +122,7 @@ Pass the message as one argument, using the execution tool's argument support or
 quoting. Do not interpolate untrusted text into shell code.
 
 ```sh
-garden send <full-garden-id> '<message>'
+garden send <session> '<message>'
 ```
 
 A successful send confirms transport acceptance. A pending session uses its launch path for the
@@ -113,6 +131,6 @@ independently verified state to confirm the peer acted. A dead or unknown recipi
 unavailable server, is a failure to report and resolve. Never redirect to a nearby peer.
 
 When your user asked for the message, or it couldn't be delivered, tell them what
-you sent and to which id — routing is the part they cannot see, and they may
+you sent and to which session, by tmux name — routing is the part they cannot see, and they may
 know the recipient is wrong. Other sends are the mechanics of a larger job, and
 narrating them hides the updates your user has to act on.

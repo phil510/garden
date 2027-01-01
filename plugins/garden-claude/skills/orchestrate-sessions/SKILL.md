@@ -44,10 +44,10 @@ the PRs, not in your window.
 `garden new <dir> --json` places the new peer under you as it spawns: the CLI reads your own
 `GARDEN_SESSION_ID` and hands it to the server as the caller, which records the child's `parent`
 as you — minting you a swarm on the first dispatch if you're top-level — so the
-relationship lands in garden's own swarm data with no second call. Neither `id` nor `tmuxName` is
-the address you send messages to — see "Two naming systems" below. The id exists before the peer
-does, so a resolve that misses right after `new` means not-yet-started: retry before concluding
-anything.
+relationship lands in garden's own swarm data with no second call. Keep both `id` and
+`tmuxName` from the output — "Naming sessions" below says which to use where. Both exist before the
+peer is ready for messages, so a `garden resolve` that says it hasn't registered right after `new`
+means not-yet-started: retry before concluding anything.
 
 Start the peer in the repo's main checkout, and have its brief say to work in its worktree by
 absolute path or `git -C <worktree>` without moving the session there (no `cd` into it, no
@@ -81,16 +81,17 @@ session that owns a larger workstream becomes a sub-orchestrator that spawns its
 that in its brief. This governs new assignments; don't restructure sessions already running. Reusing a
 peer means updating the task line that opens its member file.
 
-**Name the handoffs in the brief.** Tell the peer to message `<your session name>` when its work is
-finished or ready for the next step, when it is blocked or needs a decision, and when it has cleaned
-up, with a pointer to the result, its state, and what it needs from you. Spell your own name out;
-the peer cannot derive it. Without that contract a peer goes silent on completion or reports every
-step. Include the run folder's absolute path too, and point the brief at `run.md`'s
-`## Standing rules` so it carries only the task and its deltas: rules retyped into each brief drift
-between copies, and a change becomes one edit plus a short relay. Tell the peer its member file is
-`<its own $GARDEN_SESSION_ID>.md` — the id `garden new --json` just returned ("Write the run down"
-says why the id, not a label) — and to open it with a line naming its task and update it at
-milestones. A _ready_ report also carries the current head SHA, unresolved review threads
+**Name the handoffs in the brief.** Tell the peer to message you when its work is finished or ready
+for the next step, when it is blocked or needs a decision, and when it has cleaned up, with a
+pointer to the result, its state, and what it needs from you. Spell out both your tmux name (`garden
+resolve "$GARDEN_SESSION_ID" --json` has it) and your `GARDEN_SESSION_ID`; the peer cannot derive
+them, and the UUID still finds you if the name changes. Without that contract a peer goes silent on
+completion or reports every step. Include the run folder's absolute path too, and point the brief at
+`run.md`'s `## Standing rules` so it carries only the task and its deltas: rules retyped into each
+brief drift between copies, and a change becomes one edit plus a short relay. Tell the peer its
+member file is `<its own $GARDEN_SESSION_ID>.md` — the id `garden new --json` just returned ("Write
+the run down" says why the id, not a label) — and to open it with a line naming its task and update
+it at milestones. A _ready_ report also carries the current head SHA, unresolved review threads
 (`reviewThreads.isResolved`, paginated), the check rollup state and `reviewDecision` — the facts a
 trusted ready report gets wrong (a reply counted as resolution, red or pending CI, a draft PR).
 `message-session` covers the rest of the brief.
@@ -224,32 +225,20 @@ A wave's life, in order:
 Pausing at the draft, verifying, and releasing loops along dependencies apply to any stack of PRs,
 whatever the swarm size; only splitting into waves waits for a large swarm.
 
-## Two naming systems
+## Naming sessions
 
-Garden displays the current Claude Code registry name as `sessionName`. You can pass that exact
-name to `garden resume`, `garden kill`, or `garden adopt` for a one-off command. Keep the Garden
-UUID for run members because a Claude name can change or be reused.
+Call a session by its tmux name (`garden-3`) in briefs, notes and reports: it is short, and it stays
+put while the session runs. Store its Garden UUID, the `id` from `garden new --json` or
+`garden ls --json`, in anything that outlives the moment: run files, member file names, and the
+brief's record of who to report to. A tmux name can be reused once its session is gone, and a resume
+can assign a new one; the UUID survives a `/clear`, a kill and a resume, and is the peer's own
+`GARDEN_SESSION_ID`. `message-session` resolves either one at each send.
 
-For native messaging, resolve the peer's current address through `message-session` every time.
-A remembered address can belong to a different process after resume or rename.
-
-`GARDEN_SESSION_ID` is garden's own identifier; the registry session id `message-session`'s
-`resolve_session.sh` reads from `~/.claude/sessions/<pid>.json` is Claude Code's. garden creates both
-from one UUID, so they start equal, but an in-pane `/clear` gives Claude Code a new registry session
-id while `GARDEN_SESSION_ID` stays — identify a session by the garden id, which survives that.
-
-When you report to your user, use the Claude Code name — that's what renders in the web console's
-pane header, not the garden/tmux name. The web console never shows the id itself; for that, use
-`garden ls` or `message-session`'s `resolve_session.sh`. The tmux name still answers a different
-question: which pane to attach a terminal to, and — since `ListAgents` prints it beside each
-session — which row is yours when two live sessions share a messaging name.
-
-`status` is also two words: the script prints Claude Code's registry status (`idle`, `busy`,
-`shell`), garden's column is derived from hooks (the table below). Different sources, different
-questions.
+A Claude Code session also has a name of its own, which `garden ls` shows as `sessionName`. Claude
+Code changes it as the session runs, so it is only the address of a single send.
 
 Your user reads reports across many sessions and PRs, so name each session with what it works on —
-"session `garden-d0` for PR #245", not "the session for #245" — and say whether a number is a PR or
+"session `garden-3` for PR #245", not "the session for #245" — and say whether a number is a PR or
 an issue, since the two share one sequence. Once the run spans more than one repo, write `<repo>#N`
 (`garden#245`): a bare number could belong to either. That is the user-facing form; notes between
 sessions keep `message-session`'s `owner/repo#N`.
@@ -281,13 +270,13 @@ merge: ask-human (approver: <name>) · create-issue: auto · swarm: 6f1c9e2a-3b7
 
 ## Roster
 
-- PR #170 → session `6f1c9e2a` (garden-c1) → paused at draft, awaiting your go
-- issue #160 → session `3b7d4c58` (garden-e2) → loop not yet released
+- PR #170 → session garden-4 (`6f1c9e2a-58d4-4b0e-9a63-1f7c20d5e8ab`) → paused at draft, awaiting your go
+- issue #160 → session garden-7 (`3b7d4c58-90ef-4c21-8d7a-6e4b15f3a902`) → loop not yet released
 
 ## Blocked
 
-- session `garden-c1` for issue #160 — waiting on user: which launch commands to list (asked, unanswered)
-- session `garden-e2` for issue #159 — user answered "SSM, not env"; peer not yet told
+- session `garden-4` for issue #160 — waiting on user: which launch commands to list (asked, unanswered)
+- session `garden-7` for issue #159 — user answered "SSM, not env"; peer not yet told
 - wave 2 (issues #161, #162) — opens when PR #170 merges
 
 ## Decisions
@@ -344,12 +333,11 @@ task of its own, and means a change to it says something.
 `<session-id>.md` belongs to one member and no one else writes it, named for the member's own
 `$GARDEN_SESSION_ID`. garden mints one UUID at creation for both Claude's `--session-id` and
 `GARDEN_SESSION_ID`, and `resumeSession` relaunches a killed session with `--resume <that id>`. So
-the id outlives a kill-then-resume and the `/clear`-driven identity change "Two naming systems"
-above describes, where the tmux name and the messaging name do not. You already have it — from
-`garden new --json`'s `id` field or `garden ls --json` before adoption. Open the file with a line
-naming the member's task, so a folder of ids stays readable. It's a short snapshot of that member's
-goal, decisions, state, and next step — updated at milestones (assignment accepted, a material
-decision, a blocker, completion), not every turn.
+the id outlives a `/clear` and a kill-then-resume, where the tmux name and the messaging name may
+not. You already have it — from `garden new --json`'s `id` field or `garden ls --json` before
+adoption. Open the file with a line naming the member's task, so a folder of ids stays readable.
+It's a short snapshot of that member's goal, decisions, state, and next step — updated at milestones
+(assignment accepted, a material decision, a blocker, completion), not every turn.
 
 After a compaction, reread `run.md` and every member's file before acting.
 
@@ -482,17 +470,16 @@ needs the user directly (see "Dispatch"). Where the installed garden has the fla
 
 ## Winding down
 
-The asymmetry decides it. A session is resumable, so killing one early costs a `garden resume`
-plus the turn it was mid-way through, and it comes back at a new address — re-resolve after every
-resume. An unanswered gate stalls indefinitely and nothing will tell you. So kill on evidence,
-not on ceremony: a peer that reported done is evidence, once you've decided not to reuse it, and so is your user
-saying kill it. Only
-when nothing has reported and the status is ambiguous do you read `recap` or ask.
+The asymmetry decides it. A session is resumable, so killing one early costs a `garden resume` plus
+the turn it was mid-way through. An unanswered gate stalls indefinitely and nothing will tell you.
+So kill on evidence, not on ceremony: a peer that reported done is evidence, once you've decided not
+to reuse it, and so is your user saying kill it. Only when nothing has reported and the status is
+ambiguous do you read `recap` or ask.
 
-Kill only by full garden id, since a name can pick the wrong one of your own children. `garden kill`
-refuses a session that is not your child; overriding with `--force` is your user's decision, because a
-mis-killed session's owner is never told. The check needs your `GARDEN_SESSION_ID`, so without it
-ask your user before killing a session you did not start.
+Kill only by the UUID you stored, since a name can be reused and pick the wrong one of your own
+children. `garden kill` refuses a session that is not your child; overriding with `--force` is your
+user's decision, because a mis-killed session's owner is never told. The check needs your
+`GARDEN_SESSION_ID`, so without it ask your user before killing a session you did not start.
 
 Winding down a peer leaves the run folder in place: other members still need their files, and a
 peer mid-write to its own has no way to know it just disappeared. Remove `.orchestration/<run>/`
