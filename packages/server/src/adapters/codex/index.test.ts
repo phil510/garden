@@ -51,6 +51,7 @@ function fixture() {
     codexHome: directory,
     instanceEnv,
     transcriptRoots: [rollouts],
+    manageCompaction: () => false,
     logger,
   }
   const pathA = join(rollouts, 'rollout-a.jsonl')
@@ -573,6 +574,53 @@ describe('Codex bound transcript reads', () => {
         lastPrompt: 'before binding',
         recap: 'earlier answer',
       })
+    } finally {
+      f.close()
+    }
+  })
+})
+
+describe('compaction overlay', () => {
+  const overlay = (command: readonly string[]) =>
+    launch(command).backendCommand.filter((arg) => /^(hooks\.|model_)/.test(arg))
+
+  it('follows the setting at each launch and resume', () => {
+    const f = fixture()
+    try {
+      let manageCompaction = true
+      const harness = createCodexHarness({ ...f.options, manageCompaction: () => manageCompaction })
+      const request = { id: 'garden', cwd: f.directory }
+      harness.beforeLaunch(request)
+      harness.parseHook(f.hook(), 'garden')
+      const on = overlay(harness.spawnCommand(request))
+      expect(on).toContain('model_auto_compact_token_limit=217000')
+      expect(on.join()).toContain('codex-compaction.mjs')
+      expect(overlay(harness.resumeCommand(request))).toEqual(on)
+
+      manageCompaction = false
+      const off = overlay(harness.spawnCommand(request))
+      expect(off.join()).not.toMatch(/model_|codex-compaction/)
+      expect(overlay(harness.resumeCommand(request))).toEqual(off)
+    } finally {
+      f.close()
+    }
+  })
+
+  it('keeps the status hooks first and unchanged, so switching compaction keeps their approval', () => {
+    const f = fixture()
+    try {
+      const request = { id: 'garden', cwd: f.directory }
+      const hooks = (manageCompaction: boolean) =>
+        overlay(
+          createCodexHarness({
+            ...f.options,
+            manageCompaction: () => manageCompaction,
+          }).spawnCommand(request),
+        ).filter((arg) => arg.startsWith('hooks.'))
+      const on = hooks(true)
+      const off = hooks(false)
+      expect(on).toHaveLength(off.length)
+      off.forEach((value, index) => expect(on[index]).toContain(value.slice(0, -1)))
     } finally {
       f.close()
     }

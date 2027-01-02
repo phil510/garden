@@ -1,6 +1,6 @@
 import type { SettingsRequest, SettingsResponse } from '@garden/shared'
 
-/** The modal's editable fields as the strings the inputs hold. */
+/** The modal's editable fields as the values the inputs hold. */
 export interface SettingsFields {
   harness: SettingsResponse['harness']
   launchCommand: string
@@ -8,6 +8,7 @@ export interface SettingsFields {
   ignoreAuthors: string
   quietWindowMinutes: string
   pollIntervalMinutes: string
+  manageCompaction: boolean
 }
 
 export function fieldsFromSettings(settings: SettingsResponse): SettingsFields {
@@ -18,6 +19,7 @@ export function fieldsFromSettings(settings: SettingsResponse): SettingsFields {
     ignoreAuthors: settings.ignoreAuthors.join(', '),
     quietWindowMinutes: String(settings.quietWindowMinutes),
     pollIntervalMinutes: String(settings.pollIntervalMinutes),
+    manageCompaction: settings.manageCompaction,
   }
 }
 
@@ -58,5 +60,6 @@ export function toSettingsRequest(fields: SettingsFields): SettingsRequest | nul
     ignoreAuthors: parseAuthors(fields.ignoreAuthors),
     quietWindowMinutes,
     pollIntervalMinutes,
+    manageCompaction: fields.manageCompaction,
   }
 }

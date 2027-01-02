@@ -41,6 +41,7 @@ describe('getSettings', () => {
       ignoreAuthors: [],
       quietWindowMinutes: 3,
       pollIntervalMinutes: 5,
+      manageCompaction: true,
     })
   })
 })
@@ -101,9 +102,17 @@ describe('settings round trip', () => {
         configPath: '/app/config.json',
       }
 
-      updateSettings(deps, { pollIntervalMinutes: 12, ignoreAuthors: ['bot'] })
+      updateSettings(deps, {
+        pollIntervalMinutes: 12,
+        ignoreAuthors: ['bot'],
+        manageCompaction: false,
+      })
 
-      expect(getSettings(deps)).toMatchObject({ pollIntervalMinutes: 12, ignoreAuthors: ['bot'] })
+      expect(getSettings(deps)).toMatchObject({
+        pollIntervalMinutes: 12,
+        ignoreAuthors: ['bot'],
+        manageCompaction: false,
+      })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -172,6 +181,7 @@ describe('updateSettings', () => {
     [{ pollIntervalMinutes: 2.5 }],
     [{ ignoreAuthors: ['ok', 3] }],
     [{ ignoreAuthors: 'bot' }],
+    [{ manageCompaction: 'off' }],
     [{ reviewPrompt: 123 }],
     [{ unknownKey: 1 }],
     [{}],

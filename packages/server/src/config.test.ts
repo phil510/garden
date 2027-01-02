@@ -298,6 +298,7 @@ describe('parseConfigFile watch settings', () => {
     ['pollIntervalMinutes', 1.5],
     ['ignoreAuthors', ['ok', 7]],
     ['ignoreAuthors', 'bot'],
+    ['manageCompaction', 'false'],
   ])('rejects %s of %j', (key, value) => {
     expect(() => parseConfigFile(JSON.stringify({ [key]: value }), '/c.json')).toThrow(
       new RegExp(`"${key}"`),
@@ -306,13 +307,14 @@ describe('parseConfigFile watch settings', () => {
 
   it('reads valid values and accepts a zero quiet window', () => {
     const parsed = parseConfigFile(
-      '{"ignoreAuthors": ["a", "b"], "quietWindowMinutes": 0, "pollIntervalMinutes": 7}',
+      '{"ignoreAuthors": ["a", "b"], "quietWindowMinutes": 0, "pollIntervalMinutes": 7, "manageCompaction": false}',
       '/c.json',
     )
     expect(parsed).toMatchObject({
       ignoreAuthors: ['a', 'b'],
       quietWindowMinutes: 0,
       pollIntervalMinutes: 7,
+      manageCompaction: false,
     })
   })
 })
@@ -495,12 +497,14 @@ describe('readConfigFile', () => {
           ignoreAuthors: ['dependabot'],
           quietWindowMinutes: 7,
           pollIntervalMinutes: 0,
+          manageCompaction: false,
         }),
         'utf8',
       )
       const config = readConfigFile(path)
       expect(config.ignoreAuthors).toEqual(['dependabot'])
       expect(config.quietWindowMinutes).toBe(7)
+      expect(config.manageCompaction).toBe(false)
       expect(config.pollIntervalMinutes).toBe(DEFAULT_CONFIG_FILE.pollIntervalMinutes)
     })
   })

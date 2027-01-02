@@ -22,13 +22,15 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
     ignoreAuthors: '',
     quietWindowMinutes: '',
     pollIntervalMinutes: '',
+    manageCompaction: false,
   })
   const commandName = fields.harness === 'codex' ? 'Codex' : 'Claude Code'
   const commandEnv = fields.harness === 'codex' ? 'GARDEN_CODEX_COMMAND' : 'GARDEN_CLAUDE_COMMAND'
   const request = toSettingsRequest(fields)
   const problem = settingsProblem(fields)
   const setField =
-    (key: keyof SettingsFields) => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    (key: Exclude<keyof SettingsFields, 'manageCompaction'>) =>
+    (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setFields((prev) => ({ ...prev, [key]: event.target.value }))
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -172,6 +174,26 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
               onChange={setField('pollIntervalMinutes')}
             />
           </div>
+        </div>
+        <div className="settings-check">
+          <input
+            id="settings-manage-compaction"
+            type="checkbox"
+            aria-describedby="settings-manage-compaction-help"
+            disabled={!loaded || saving}
+            checked={fields.manageCompaction}
+            onChange={(event) => {
+              const { checked } = event.target
+              setFields((prev) => ({ ...prev, manageCompaction: checked }))
+            }}
+          />
+          <label htmlFor="settings-manage-compaction">Let Garden manage compaction</label>
+        </div>
+        <div id="settings-manage-compaction-help" className="settings-note faint">
+          Sessions compact near 217K tokens, or earlier on models with smaller context windows, and
+          are asked to save a status note first. Overrides your own compaction settings
+          {loaded && fields.harness === 'claude' && ', and /autocompact has no effect'}. Applies to
+          the next new or resumed session.
         </div>
         {loaded && problem !== null && (
           <div className="settings-note settings-error">{problem}</div>

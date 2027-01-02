@@ -24,6 +24,8 @@ export interface ConfigFile {
   readonly ignoreAuthors: readonly string[]
   readonly quietWindowMinutes: number
   readonly pollIntervalMinutes: number
+  /** Whether garden sets the compaction point and runs the status-note hooks for its sessions. */
+  readonly manageCompaction: boolean
   /** First prompt for a session started from a review request; `{number}` becomes the PR number.
    *  Passed to the harness verbatim, so it uses that harness's own syntax. Absent = no prompt. */
   readonly reviewPrompt?: string
@@ -51,6 +53,7 @@ export const DEFAULT_CONFIG_FILE: ConfigFile = {
   ignoreAuthors: [],
   quietWindowMinutes: 3,
   pollIntervalMinutes: 5,
+  manageCompaction: true,
 }
 
 /** Loopback-only, and deliberately not configurable: garden is not a remote-access tool. */
@@ -95,6 +98,10 @@ export function isQuietWindowMinutes(value: unknown): value is number {
 
 export function isPollIntervalMinutes(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1
+}
+
+export function isManageCompaction(value: unknown): value is boolean {
+  return typeof value === 'boolean'
 }
 
 /** Splits a raw command string on whitespace into argv, collapsing to `undefined` when
@@ -183,6 +190,7 @@ export function parseConfigFile(
     ignoreAuthors,
     quietWindowMinutes,
     pollIntervalMinutes,
+    manageCompaction,
     reviewPrompt,
   } = raw as {
     port?: unknown
@@ -194,6 +202,7 @@ export function parseConfigFile(
     ignoreAuthors?: unknown
     quietWindowMinutes?: unknown
     pollIntervalMinutes?: unknown
+    manageCompaction?: unknown
     reviewPrompt?: unknown
   }
   if (port !== undefined && !isPort(port)) {
@@ -226,6 +235,9 @@ export function parseConfigFile(
   if (pollIntervalMinutes !== undefined && !isPollIntervalMinutes(pollIntervalMinutes)) {
     throw new Error(`${source}: "pollIntervalMinutes" must be a positive integer`)
   }
+  if (manageCompaction !== undefined && !isManageCompaction(manageCompaction)) {
+    throw new Error(`${source}: "manageCompaction" must be true or false`)
+  }
   if (reviewPrompt !== undefined && typeof reviewPrompt !== 'string') {
     throw new Error(`${source}: "reviewPrompt" must be a string`)
   }
@@ -239,6 +251,7 @@ export function parseConfigFile(
     ignoreAuthors: ignoreAuthors ?? DEFAULT_CONFIG_FILE.ignoreAuthors,
     quietWindowMinutes: quietWindowMinutes ?? DEFAULT_CONFIG_FILE.quietWindowMinutes,
     pollIntervalMinutes: pollIntervalMinutes ?? DEFAULT_CONFIG_FILE.pollIntervalMinutes,
+    manageCompaction: manageCompaction ?? DEFAULT_CONFIG_FILE.manageCompaction,
     ...(isLaunchCommand(reviewPrompt) ? { reviewPrompt } : {}),
   }
 }
@@ -336,7 +349,7 @@ export function writeConfigFile(path: string, contents: Record<string, unknown>)
  *
  *  A file that parses as JSON but fails `parseConfigFile`'s validation on some field (e.g. a
  *  hand-edited `"port"`) recovers `claudeCommand`, `codexCommand`, `ignoreAuthors`, `quietWindowMinutes`,
- *  `pollIntervalMinutes` and `reviewPrompt` individually — each keeps its on-disk value when it validates on its
+ *  `pollIntervalMinutes`, `manageCompaction` and `reviewPrompt` individually — each keeps its on-disk value when it validates on its
  *  own, and takes its default only when it is itself invalid or absent — rather than reporting
  *  defaults for values that are actually sitting on disk. Every other key falls back to its
  *  default. */
@@ -370,6 +383,7 @@ function recoverValidKeys(text: string): ConfigFile {
     ignoreAuthors,
     quietWindowMinutes,
     pollIntervalMinutes,
+    manageCompaction,
     reviewPrompt,
   } = raw as Record<string, unknown>
   return {
@@ -387,6 +401,9 @@ function recoverValidKeys(text: string): ConfigFile {
     pollIntervalMinutes: isPollIntervalMinutes(pollIntervalMinutes)
       ? pollIntervalMinutes
       : DEFAULT_CONFIG_FILE.pollIntervalMinutes,
+    manageCompaction: isManageCompaction(manageCompaction)
+      ? manageCompaction
+      : DEFAULT_CONFIG_FILE.manageCompaction,
     ...(isLaunchCommand(reviewPrompt) ? { reviewPrompt } : {}),
   }
 }

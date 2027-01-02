@@ -114,6 +114,7 @@ describe('GET /settings', () => {
         ignoreAuthors: [],
         quietWindowMinutes: 3,
         pollIntervalMinutes: 5,
+        manageCompaction: true,
       })
     } finally {
       await app.close()

@@ -288,6 +288,7 @@ export async function main(detached: boolean): Promise<void> {
     confPath,
     instanceEnv: instanceEnvironment(config),
   })
+  const manageCompaction = () => configAdapter.read().manageCompaction
   const codexHome = process.env.CODEX_HOME ?? join(home, '.codex')
   const harness: HarnessPort =
     config.harness === 'codex'
@@ -298,11 +299,13 @@ export async function main(detached: boolean): Promise<void> {
           transcriptRoots: [join(codexHome, 'sessions'), join(codexHome, 'archived_sessions')],
           logger,
           readCommand: () => resolveCodexCommand(process.env, configAdapter.read()),
+          manageCompaction,
         })
       : createClaudeHarness({
           appDir: config.appDir,
           logger,
           readCommand: readClaudeCommand(configAdapter),
+          manageCompaction,
           transcriptsDir: config.transcriptsDir,
           roots: config.roots,
           sessionsDir: config.claudeSessionsDir,

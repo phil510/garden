@@ -15,6 +15,7 @@ const valid: SettingsFields = {
   ignoreAuthors: 'dependabot, renovate',
   quietWindowMinutes: '3',
   pollIntervalMinutes: '5',
+  manageCompaction: false,
 }
 
 describe('parseAuthors', () => {
@@ -50,6 +51,7 @@ describe('toSettingsRequest', () => {
       ignoreAuthors: ['dependabot', 'renovate'],
       quietWindowMinutes: 3,
       pollIntervalMinutes: 5,
+      manageCompaction: false,
     })
   })
 
@@ -92,6 +94,7 @@ describe('fieldsFromSettings', () => {
       ignoreAuthors: ['a', 'b'],
       quietWindowMinutes: 0,
       pollIntervalMinutes: 5,
+      manageCompaction: false,
     }
     expect(toSettingsRequest(fieldsFromSettings(settings))).toEqual({
       claudeCommand: 'claude',
@@ -99,6 +102,7 @@ describe('fieldsFromSettings', () => {
       ignoreAuthors: ['a', 'b'],
       quietWindowMinutes: 0,
       pollIntervalMinutes: 5,
+      manageCompaction: false,
     })
   })
 })
@@ -116,6 +120,7 @@ describe('Codex command settings', () => {
       ignoreAuthors: [],
       quietWindowMinutes: 3,
       pollIntervalMinutes: 5,
+      manageCompaction: false,
     })
     expect(fields.launchCommand).toBe('codex wrapper')
     expect(
@@ -126,6 +131,7 @@ describe('Codex command settings', () => {
       ignoreAuthors: [],
       quietWindowMinutes: 3,
       pollIntervalMinutes: 5,
+      manageCompaction: false,
     })
   })
 })
