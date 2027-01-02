@@ -167,8 +167,13 @@ function toSessionFacts(panes: readonly TmuxPaneFact[]): TmuxSessionFact[] {
   return [...facts.values()]
 }
 
-async function dispatchTmuxSnapshot(projection: Projection, tmux: TmuxPort): Promise<void> {
+async function dispatchTmuxSnapshot(
+  projection: Pick<ReturnType<typeof createProjection>, 'dispatch' | 'prepareSessionSweep'>,
+  tmux: TmuxPort,
+): Promise<() => void> {
+  const sweepSessions = projection.prepareSessionSweep(Date.now())
   projection.dispatch({ type: 'tmux-snapshot', sessions: toSessionFacts(await tmux.listPanes()) })
+  return sweepSessions
 }
 
 function drainBindingSpool(
@@ -193,7 +198,7 @@ function drainBindingSpool(
  * adapters would emit anyway. That is why there is no reconciliation path.
  */
 async function replay(
-  projection: Projection,
+  projection: ReturnType<typeof createProjection>,
   pipes: Pipes,
   store: StorePort,
   tmux: TmuxPort,
@@ -202,7 +207,7 @@ async function replay(
   harness: HarnessPort,
   git: GitPort,
   refreshSessionMetadata: () => Promise<void>,
-): Promise<void> {
+): Promise<() => void> {
   projection.dispatch({ type: 'store-loaded', tmuxNames: { ...store.read().tmuxNames } })
   // Isolated like the steps below: unreadable watch state is not a reason to fail boot.
   try {
@@ -241,7 +246,7 @@ async function replay(
         },
       })
   }
-  await dispatchTmuxSnapshot(projection, tmux)
+  const sweepSessions = await dispatchTmuxSnapshot(projection, tmux)
   try {
     await refreshSessionMetadata()
   } catch (error) {
@@ -250,6 +255,7 @@ async function replay(
     )
   }
   await transcriptReplay.run()
+  return sweepSessions
 }
 
 /** The composition root: the one place that reads config and wires the parts together.
@@ -313,10 +319,6 @@ export async function main(detached: boolean): Promise<void> {
     projection,
   })
 
-  // Subscribed before the replay so boot's own dispatches are what drive the first resolutions.
-  const stopRepoRoots = watchRepoRoots({ git, projection })
-  const branches = createBranchSweeper({ git, projection })
-
   // Started before replay() rather than after — including before its store-loaded and
   // tmux-snapshot dispatches, not just before its transcript scan — so a write landing
   // anywhere in that window still reaches the watch instead of being lost until the next
@@ -328,7 +330,7 @@ export async function main(detached: boolean): Promise<void> {
   })
 
   drainBindingSpool(harness, projection, watcher, logger)
-  await replay(
+  const sweepSessions = await replay(
     projection,
     pipes,
     store,
@@ -354,6 +356,11 @@ export async function main(detached: boolean): Promise<void> {
     )
   }
 
+  // Placement cleanup needs the whole replay. Git lookups only need the retained cwds.
+  sweepSessions()
+  const stopRepoRoots = watchRepoRoots({ git, projection })
+  const branches = createBranchSweeper({ git, projection })
+
   // Created after the watch replay so its first tick sees the pruned watches; started once the
   // server is listening.
   const watchPoller = createPoller({
@@ -377,13 +384,19 @@ export async function main(detached: boolean): Promise<void> {
   })
   const reviewDismisser = createReviewDismisser({ gh: ghPort(), store: reviews, logger })
 
+  let tmuxPoll: Promise<void> | undefined
   const poll = setInterval(() => {
     // A hook can fail between boot replay and listen, or during a transient HTTP failure.
     drainBindingSpool(harness, projection, watcher, logger)
     // A tmux that fails mid-run leaves liveness stale until the next tick; it does not end the server.
-    dispatchTmuxSnapshot(projection, tmux).catch((error: unknown) => {
-      logger.error(`tmux poll failed: ${error instanceof Error ? error.message : String(error)}`)
-    })
+    tmuxPoll ??= dispatchTmuxSnapshot(projection, tmux)
+      .then((sweep) => sweep())
+      .catch((error: unknown) => {
+        logger.error(`tmux poll failed: ${error instanceof Error ? error.message : String(error)}`)
+      })
+      .finally(() => {
+        tmuxPoll = undefined
+      })
     // Its own try/catch, not chained onto the tmux snapshot's promise: a registry read
     // failure must not swallow that tick's liveness dispatch.
     refreshSessionMetadata().catch((error: unknown) => {

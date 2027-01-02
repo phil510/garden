@@ -137,6 +137,27 @@ describe('createBranchSweeper', () => {
     expect(sessionOf(projection, 'sid-1')?.branch).toBe('main')
   })
 
+  it('discards a late lookup and resolves a cwd again when a session returns there', async () => {
+    const cwd = '/Users/dev/repo'
+    const first = deferred<string>()
+    let calls = 0
+    const { projection, asked, sweeper } = harness(() =>
+      ++calls === 1 ? first.promise : Promise.resolve('new-branch'),
+    )
+    projection.dispatch(transcript(cwd))
+    const inFlight = sweeper.tick()
+
+    projection.prepareSessionSweep(1_700_000_000_000 + 31 * 86_400_000)()
+    projection.dispatch(transcript(cwd, 'sid-returned'))
+    first.resolve('old-branch')
+    await inFlight
+    expect(sessionOf(projection, 'sid-returned')?.branch).toBeNull()
+
+    await sweeper.tick()
+    expect(asked).toEqual([cwd, cwd])
+    expect(sessionOf(projection, 'sid-returned')?.branch).toBe('new-branch')
+  })
+
   it('resumes re-resolving a cwd once a new session goes live there, after an earlier dead one cached it', async () => {
     let current = 'main'
     const { projection, asked, sweeper } = harness(() => Promise.resolve(current))

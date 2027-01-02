@@ -488,6 +488,12 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
         expect(readdirSync(spoolDir)).toEqual([])
         const never = (await (await post(url, '/sessions', { cwd })).json()) as NamedSession
         await ready(never.tmuxName)
+        const stage = await fetch(`${url}/ui-state`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ slots: [never.id] }),
+        })
+        expect(stage.ok).toBe(true)
         await post(url, `/sessions/${never.sessionName}/kill`, {})
         expect(aliases(appDir)[never.id]?.codexId).toBeNull()
         await restart()
