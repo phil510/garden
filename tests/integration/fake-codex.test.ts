@@ -749,13 +749,20 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
   }, 40_000)
 
   it('clears the recap when a paginated rewind removes the only answer', async () => {
-    await withCodex(async ({ cwd, url, ready, send, waitForOutput, appDir }) => {
+    await withCodex(async ({ cwd, url, ready, send, waitForOutput, appDir, paneState }) => {
       const { id, tmuxName } = (await (
         await post(url, '/sessions', { cwd })
       ).json()) as NamedSession
       await ready(tmuxName)
       await send(tmuxName, 'only prompt')
       await waitForRecap(url, id, 'only prompt')
+      // The transcript can be ready before Garden's first tmux snapshot of the pane.
+      await until(
+        'Garden to observe the live pane before rewind',
+        () => rows(url),
+        (list) => list.some((row) => row.id === id && row.liveness === 'live'),
+      )
+      const pane = await paneState(tmuxName)
       const originalPath = aliases(appDir)[id]!.transcriptPath
       await send(tmuxName, '/rewind')
       await waitForOutput(tmuxName, 'REWIND PAUSED')
@@ -769,6 +776,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
           list.some((row) => row.id === id && row.recap === null && row.lastActivity > 0),
       )
       expect(result.find((row) => row.id === id)).toMatchObject({ liveness: 'live', recap: null })
+      expect(await paneState(tmuxName)).toEqual({ ...pane, dead: false })
     })
   }, 40_000)
 
