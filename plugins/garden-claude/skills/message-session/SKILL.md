@@ -60,7 +60,11 @@ Call a session by its tmux name (`garden-3`) wherever a person or a peer will re
 and it stays put while the session runs. Store its Garden UUID for anything you keep, because a tmux
 name can be reused once its session is gone and a resume can assign a new one. Resolve either one
 again at each send. Given only a description ("the CDK session"), look for it in
-`garden ls --json --live` by title, cwd and recap, and ask if more than one fits.
+`garden ls --json --live` by title, cwd and recap, and in `ListAgents`; ask if more than one fits.
+
+Only `ListAgents` shows that a session is running outside garden, such as in a plain terminal: garden
+lists it as `dead` with no tmux name, or not at all. Take its name from there, and confirm its
+directory is the one you mean.
 
 ```bash
 garden resolve <session>          # a tmux name, Garden UUID, or exact Claude session name
@@ -137,13 +141,13 @@ narrating them hides the updates your user has to act on.
 ## When resolution fails
 
 - **2 — not found.** No garden session has that exact tmux name, UUID or Claude name. Check
-  `garden ls`: a killed session stays listed without its tmux name, so resolve it by UUID. A session
-  running outside garden isn't listed; take its name from `ListAgents`, and confirm its directory is
-  the one you mean.
+  `garden ls`: a killed session stays listed without its tmux name, so resolve it by UUID. If
+  it may be running outside garden, check `ListAgents`.
 - **3 — ambiguous.** The candidates are on stderr. Ask which, or use the UUID you stored; never pick
-  one. One marked `outside garden` has no UUID; address it from `ListAgents`.
-- **4 — found but unreachable.** The session is right but that name can't reach it now; stderr says
-  why. You can still send only when another live session shares its Claude name: add the `[ref]` from
-  the `ListAgents` row showing its tmux name.
+  one. One marked `outside garden` is shown without a UUID; address it from `ListAgents`.
+- **4 — found but unreachable.** stderr says why. If it isn't running in garden, check `ListAgents`
+  before calling it exited or resuming it: resuming a session that runs outside garden leaves two
+  processes writing one transcript. If another live session shares its Claude name, send to
+  `<name> [ref]`, from the `ListAgents` row showing its tmux name.
 - **1 — anything else**, such as the garden server not running. Relay stderr. A session outside
   garden doesn't need the server; address it from `ListAgents`.
