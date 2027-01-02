@@ -37,6 +37,7 @@ describe('getSettings', () => {
       codexCommand: 'codex',
       deadSessionCap: 25,
       claudeCommand: 'ec bedrock launch claude --',
+      reviewPrompt: '',
       ignoreAuthors: [],
       quietWindowMinutes: 3,
       pollIntervalMinutes: 5,
@@ -107,6 +108,36 @@ describe('settings round trip', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('reads a configured review prompt and saves or clears it through the same config', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'garden-review-prompt-settings-'))
+    try {
+      const path = join(dir, 'config.json')
+      const deps = {
+        configPort: {
+          read: () => readConfigFile(path),
+          write: (patch: Parameters<typeof patchConfigFile>[1]) => patchConfigFile(path, patch),
+        },
+        harnessName: 'codex' as const,
+        deadSessionCap: 10,
+        roots: [],
+        configPath: path,
+      }
+      patchConfigFile(path, { reviewPrompt: '$pr-walkthrough {number}' })
+      expect(getSettings(deps).reviewPrompt).toBe('$pr-walkthrough {number}')
+
+      const updated = 'Review PR {number}\nFocus on regressions.'
+      updateSettings(deps, { reviewPrompt: updated })
+      expect(deps.configPort.read().reviewPrompt).toBe(updated)
+      expect(getSettings(deps).reviewPrompt).toBe(updated)
+
+      updateSettings(deps, { reviewPrompt: '' })
+      expect(deps.configPort.read().reviewPrompt).toBeUndefined()
+      expect(getSettings(deps).reviewPrompt).toBe('')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('updateSettings', () => {
@@ -141,6 +172,7 @@ describe('updateSettings', () => {
     [{ pollIntervalMinutes: 2.5 }],
     [{ ignoreAuthors: ['ok', 3] }],
     [{ ignoreAuthors: 'bot' }],
+    [{ reviewPrompt: 123 }],
     [{ unknownKey: 1 }],
     [{}],
   ])('rejects %j without writing', (body) => {

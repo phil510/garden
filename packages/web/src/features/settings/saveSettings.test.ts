@@ -6,6 +6,7 @@ import { saveSettings } from './saveSettings'
 
 const request = {
   claudeCommand: 'claude',
+  reviewPrompt: '',
   ignoreAuthors: [],
   quietWindowMinutes: 3,
   pollIntervalMinutes: 5,

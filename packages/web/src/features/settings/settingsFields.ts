@@ -4,6 +4,7 @@ import type { SettingsRequest, SettingsResponse } from '@garden/shared'
 export interface SettingsFields {
   harness: SettingsResponse['harness']
   launchCommand: string
+  reviewPrompt: string
   ignoreAuthors: string
   quietWindowMinutes: string
   pollIntervalMinutes: string
@@ -13,6 +14,7 @@ export function fieldsFromSettings(settings: SettingsResponse): SettingsFields {
   return {
     harness: settings.harness,
     launchCommand: settings.harness === 'codex' ? settings.codexCommand : settings.claudeCommand,
+    reviewPrompt: settings.reviewPrompt,
     ignoreAuthors: settings.ignoreAuthors.join(', '),
     quietWindowMinutes: String(settings.quietWindowMinutes),
     pollIntervalMinutes: String(settings.pollIntervalMinutes),
@@ -52,6 +54,7 @@ export function toSettingsRequest(fields: SettingsFields): SettingsRequest | nul
   if (quietWindowMinutes === null || pollIntervalMinutes === null) return null
   return {
     [fields.harness === 'codex' ? 'codexCommand' : 'claudeCommand']: fields.launchCommand,
+    reviewPrompt: fields.reviewPrompt,
     ignoreAuthors: parseAuthors(fields.ignoreAuthors),
     quietWindowMinutes,
     pollIntervalMinutes,

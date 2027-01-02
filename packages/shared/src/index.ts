@@ -267,6 +267,8 @@ export interface SettingsResponse {
   configPath: string
   claudeCommand: string
   codexCommand: string
+  /** The active harness's initial review prompt. An empty string means no prompt. */
+  reviewPrompt: string
   /** PR comment/review authors whose activity a watch does not report. */
   ignoreAuthors: string[]
   /** Minutes of PR quiet required before a digest is delivered. */
@@ -280,6 +282,7 @@ export type SettingsRequest = Partial<
     SettingsResponse,
     | 'claudeCommand'
     | 'codexCommand'
+    | 'reviewPrompt'
     | 'ignoreAuthors'
     | 'quietWindowMinutes'
     | 'pollIntervalMinutes'
