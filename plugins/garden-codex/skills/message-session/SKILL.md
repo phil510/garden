@@ -3,8 +3,8 @@ name: message-session
 description: >-
   Send a brief, question, report, or handoff to another Codex garden session, including a peer
   you started or the session that briefed you. Use when a recipient is given as a tmux name
-  (`garden-3`), a garden session id or a session name, when the user says "message that session",
-  or when dispatching work after garden new.
+  (`garden-3`) or a garden session id, when the user says "message that session", or when
+  dispatching work after garden new.
 ---
 
 # Messaging another garden session
@@ -47,8 +47,8 @@ and ask if more than one fits.
 
 A display title, a native Codex id, or a name from another harness is not a target. Stay in the
 Codex instance selected by the inherited `GARDEN_*` environment. When replying to a peer, use the
-Garden UUID in the `[Message from session …]` header. The `[Message from external shell]` header
-identifies a send without a peer reply address.
+Garden UUID in the `[Message from session <uuid>/<tmux name>]` header. The
+`[Message from external shell]` header identifies a send without a peer reply address.
 
 A misrouted note is worse than an undelivered one: the session that needed the information never
 gets it, and a bystander acts on instructions meant for someone else. Cwd and recency only narrow
@@ -113,11 +113,11 @@ quoting. Do not interpolate untrusted text into shell code.
 garden send <session> '<message>'
 ```
 
-`<session>` is a tmux name, Garden UUID or exact session name. A target that fits none or
-several is refused. So is an exited session: stderr gives the `garden resume` command to start it. A
-killed session loses its tmux name, so use its UUID; 30 days after its last activity garden drops it
-and the UUID isn't found either. A successful send means the session was handed the message, not that
-it acted; a reply or independently verified state confirms that.
+`<session>` is a tmux name or Garden UUID; a target that fits no session is refused. So is an exited
+session: stderr gives the `garden resume` command to start it. A killed session loses its tmux name,
+so use its UUID; 30 days after its last activity garden drops it and the UUID isn't found either. A
+successful send means the session was handed the message, not that it acted; a reply or independently
+verified state confirms that.
 
 When your user asked for the message, or it couldn't be delivered, tell them what
 you sent and to which session, by tmux name — routing is the part they cannot see, and they may

@@ -5,7 +5,6 @@ import { alertAgesLine } from '../alerts/allAlerts'
 import { PipeFaultBlock, WatchList } from '../watches/WatchList'
 import { computeHoverCardPosition } from './hoverCardPosition'
 import { formatRelativeTime } from './relativeTime'
-import { sessionIdentityLabel } from './sessionIdentity'
 
 interface HoverCardProps {
   title: string
@@ -16,7 +15,6 @@ interface HoverCardProps {
 
 export function HoverCard({ title, session, anchor, now }: HoverCardProps) {
   const pipeFaulted = usePipeGraceStore((state) => state.faulted.has(session.id))
-  const name = sessionIdentityLabel(session.sessionName)
   const cardRef = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null)
 
@@ -42,10 +40,10 @@ export function HoverCard({ title, session, anchor, now }: HoverCardProps) {
     >
       <div className="hc-title">{title}</div>
       <div className="hc-recap">{session.recap ?? 'No recap yet.'}</div>
-      {name !== null && (
+      {session.tmuxName !== null && (
         <div className="hc-row">
           <span className="hc-k">name</span>
-          <span className="hc-v">{name}</span>
+          <span className="hc-v">{session.tmuxName}</span>
         </div>
       )}
       <div className="hc-row">

@@ -16,7 +16,7 @@ export function fakeHarness(): HarnessPort {
 }
 
 /** What `resolveSessionTarget` needs beside a projection, for tests that only address sessions
- *  by id or by the projection's own names. */
+ *  by id or by tmux name. */
 export const noLiveSessions = (): Pick<SessionTargetDeps, 'tmux' | 'harness'> => ({
   tmux: { listPanes: () => Promise.resolve([]) },
   harness: {},

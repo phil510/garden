@@ -100,9 +100,10 @@ describe('resolveSessionTarget', () => {
     )
   })
 
-  it('matches projected names when the harness publishes no live sessions', async () => {
+  it('finds only UUIDs and tmux names when the harness publishes no live sessions', async () => {
     const deps = { ...claude([one, two], [], []), harness: {} }
-    expect((await resolveSessionTarget(deps, 'stale')).id).toBe('id-1')
+    expect((await resolveSessionTarget(deps, 'garden-1')).id).toBe('id-1')
+    await expect(resolveSessionTarget(deps, 'stale')).rejects.toBeInstanceOf(SessionNotFoundError)
   })
 })
 

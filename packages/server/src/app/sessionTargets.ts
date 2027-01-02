@@ -32,10 +32,10 @@ const describeCandidate = (session: SessionState) =>
   `${session.id}  ${session.tmuxName ?? '-'}  ${session.cwd}`
 
 /**
- * The one session `target` names: a Garden UUID, a tmux name, or a harness session name, each
- * matched exactly. A UUID is settled first and reads neither tmux nor the harness, so it keeps
- * working when those don't. Harness sessions outside garden still count as candidates: a name
- * that also means one of them isn't safe to act on.
+ * The one session `target` names: a Garden UUID, a tmux name, or the name the harness
+ * gave its own session, each matched exactly. A UUID is settled first and reads neither tmux nor
+ * the harness, so it keeps working when those don't. Harness sessions outside garden still count as
+ * candidates: a name that also means one of them isn't safe to act on.
  */
 export async function resolveSessionTarget(
   deps: SessionTargetDeps,
@@ -46,7 +46,7 @@ export async function resolveSessionTarget(
   if (target === '') throw new SessionNotFoundError('no such session: empty target')
 
   const { readLiveSessions } = deps.harness
-  let named: (session: SessionState) => boolean = (session) => session.sessionName === target
+  let named: (session: SessionState) => boolean = () => false
   let outside: readonly LiveHarnessSession[] = []
   if (readLiveSessions !== undefined) {
     const [panes, live] = await Promise.all([deps.tmux.listPanes(), readLiveSessions()])

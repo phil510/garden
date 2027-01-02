@@ -226,7 +226,7 @@ describe('POST /sessions/:id/placement', () => {
     let overlay: OverlayState = { ...emptyOverlay, tmuxNames: { caller: 'garden-caller' } }
     const app = buildApp({
       projection: fakeProjection({
-        sessions: () => [aSession({ id: 'child', sessionName: name })],
+        sessions: () => [aSession({ id: 'child', tmuxName: name })],
         updateOverlay: (mutate) => (overlay = mutate(overlay)),
       }),
     })
@@ -241,7 +241,7 @@ describe('POST /sessions/:id/placement', () => {
 
   it('rejects repeated targets before placing a session named for the placeholder', async () => {
     const app = buildApp({
-      projection: fakeProjection({ sessions: () => [aSession({ id: 'child', sessionName: '-' })] }),
+      projection: fakeProjection({ sessions: () => [aSession({ id: 'child', tmuxName: '-' })] }),
     })
     const response = await app.inject({
       method: 'POST',
@@ -255,8 +255,8 @@ describe('POST /sessions/:id/placement', () => {
     const app = buildApp({
       projection: fakeProjection({
         sessions: () => [
-          aSession({ id: 'b', sessionName: 'Scout / Review' }),
-          aSession({ id: 'a', sessionName: 'Scout / Review' }),
+          aSession({ id: 'b', tmuxName: 'Scout / Review' }),
+          aSession({ id: 'a', tmuxName: 'Scout / Review' }),
         ],
         updateOverlay: (mutate) => mutate(emptyOverlay),
       }),

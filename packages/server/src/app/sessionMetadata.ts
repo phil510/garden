@@ -23,7 +23,7 @@ export function createSessionMetadataRefresh(
       if (skipped > 0) logger.warn(`skipped ${String(skipped)} unreadable harness registry file(s)`)
       projection.dispatch({
         type: 'session-metadata-loaded',
-        names,
+        names: names ?? {},
         nativeTitles: nativeTitles ?? {},
       })
     } finally {

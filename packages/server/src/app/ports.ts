@@ -161,7 +161,6 @@ export interface TranscriptLayout {
 }
 
 export interface HarnessLaunch {
-  readonly sessionName?: string
   rollback(): void
   registrationStatus(): ReportedStatus | undefined
 }
@@ -194,7 +193,7 @@ export interface HarnessPort {
    *  them from garden, has this. */
   readLiveSessions?(): Promise<LiveHarnessSession[]>
   readSessionMetadata(): Promise<{
-    names: Record<string, string>
+    names?: Record<string, string>
     nativeTitles?: Record<string, string>
     skipped: number
   }>

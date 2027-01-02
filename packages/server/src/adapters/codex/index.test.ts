@@ -120,13 +120,10 @@ describe('Codex lifecycle persistence', () => {
     const f = fixture()
     try {
       const harness = createCodexHarness(f.options)
-      const { sessionName } = harness.beforeLaunch({ id: 'garden', cwd: f.directory })
+      harness.beforeLaunch({ id: 'garden', cwd: f.directory })
       harness.parseHook(f.hook(), 'garden')
       const index = join(f.directory, 'session_index.jsonl')
-      expect(await harness.readSessionMetadata()).toMatchObject({
-        names: { garden: sessionName },
-        nativeTitles: {},
-      })
+      expect((await harness.readSessionMetadata()).nativeTitles).toEqual({})
       const row = (id: string, thread_name: string) =>
         JSON.stringify({ id, thread_name, updated_at: new Date().toISOString() }) + '\n'
       writeFileSync(index, row(nativeA, 'Original') + row(nativeB, 'Other thread'))
@@ -137,7 +134,6 @@ describe('Codex lifecycle persistence', () => {
       })
       renameSync(index, f.pathA)
       expect(await harness.readSessionMetadata()).toMatchObject({
-        names: { garden: sessionName },
         nativeTitles: { garden: '  Renamed 🪴  ' },
       })
       writeFileSync(index, row(nativeA, 'Original') + row(nativeA, ' ') + row(nativeB, 'Forked'))
@@ -147,24 +143,23 @@ describe('Codex lifecycle persistence', () => {
         'garden',
       )
       expect(await harness.readSessionMetadata()).toMatchObject({
-        names: { garden: sessionName },
         nativeTitles: { garden: 'Forked' },
       })
     } finally {
       f.close()
     }
   })
-  it('reserves names before launch, rolls failed reservations back, and retains names across rebinding', async () => {
+  it('saves a binding before launch, removes it on rollback and keeps it across rebinding', () => {
     const f = fixture()
     try {
       const harness = createCodexHarness(f.options)
       const failed = harness.beforeLaunch({ id: 'failed', cwd: f.directory })
-      const pending = createCodexHarness(f.options)
-      expect(pending.pendingSessions()).toEqual([{ id: 'failed', cwd: f.directory }])
-      expect((await pending.readSessionMetadata()).names).toEqual({ failed: failed.sessionName })
+      expect(createCodexHarness(f.options).pendingSessions()).toEqual([
+        { id: 'failed', cwd: f.directory },
+      ])
       failed.rollback()
-      expect((await createCodexHarness(f.options).readSessionMetadata()).names).toEqual({})
-      const launched = harness.beforeLaunch({ id: 'garden', cwd: f.directory })
+      expect(createCodexHarness(f.options).pendingSessions()).toEqual([])
+      harness.beforeLaunch({ id: 'garden', cwd: f.directory })
       expect(
         launch(harness.resumeCommand({ id: 'garden', cwd: f.directory })).terminalCommand,
       ).not.toContain('resume')
@@ -176,60 +171,45 @@ describe('Codex lifecycle persistence', () => {
       )
       expect(cleared?.conversationCleared).toBe(true)
       const restarted = createCodexHarness(f.options)
-      expect(
-        launch(restarted.resumeCommand({ id: 'garden', cwd: nextCwd })).terminalCommand,
-      ).toEqual(expect.arrayContaining(['resume', nativeB]))
-      const resumed = restarted.beforeLaunch({ id: 'garden', cwd: nextCwd })
-      expect(resumed.sessionName).toBe(launched.sessionName)
-      resumed.rollback()
-      expect((await restarted.readSessionMetadata()).names).toEqual({
-        garden: launched.sessionName,
-      })
+      const resume = () =>
+        launch(restarted.resumeCommand({ id: 'garden', cwd: nextCwd })).terminalCommand
+      expect(resume()).toEqual(expect.arrayContaining(['resume', nativeB]))
+      restarted.beforeLaunch({ id: 'garden', cwd: nextCwd }).rollback()
+      expect(resume()).toEqual(expect.arrayContaining(['resume', nativeB]))
       expect(restarted.pendingSessions()).toEqual([])
     } finally {
       f.close()
     }
   })
 
-  it('backfills version-1 pending and bound names without reclaiming an existing reservation', async () => {
+  it('loads and resumes sessions stored with a name, and drops the names on the next save', () => {
     const f = fixture()
     try {
-      const pending = {
-        cwd: join(f.directory, 'Build Scripts!'),
-        codexId: null,
-        transcriptPath: null,
-      }
-      const bound = {
-        cwd: join(f.directory, 'Data Tools'),
-        codexId: nativeA,
-        transcriptPath: f.pathA,
-      }
-      const candidate = createCodexHarness(f.options).beforeLaunch({
-        id: 'pending',
-        cwd: pending.cwd,
-      })
+      const pending = { cwd: f.directory, codexId: null, transcriptPath: null }
+      const bound = { cwd: f.directory, codexId: nativeA, transcriptPath: f.pathA }
+      mkdirSync(f.appDir)
       const aliasPath = join(f.appDir, 'codex-aliases.json')
-      const reserved = { ...pending, name: candidate.sessionName }
       writeFileSync(
         aliasPath,
-        JSON.stringify({ version: 1, sessions: { pending, bound, reserved } }),
+        JSON.stringify({
+          version: 1,
+          sessions: {
+            pending: { ...pending, name: 'scripts-3fa9c1' },
+            bound: { ...bound, name: 'tools-b20e77' },
+          },
+        }),
       )
 
       const harness = createCodexHarness(f.options)
-      const { names } = await harness.readSessionMetadata()
-      expect(names['pending']).toMatch(/^build-scripts-/)
-      expect(names['bound']).toMatch(/^data-tools-/)
-      expect(names['reserved']).toBe(candidate.sessionName)
-      expect(new Set(Object.values(names)).size).toBe(3)
+      expect(harness.pendingSessions()).toEqual([{ id: 'pending', cwd: f.directory }])
+      expect(
+        launch(harness.resumeCommand({ id: 'bound', cwd: f.directory })).terminalCommand,
+      ).toEqual(expect.arrayContaining(['resume', nativeA]))
+      harness.beforeLaunch({ id: 'new', cwd: f.directory })
       expect(JSON.parse(readFileSync(aliasPath, 'utf8'))).toEqual({
         version: 1,
-        sessions: {
-          pending: { ...pending, name: names['pending'] },
-          bound: { ...bound, name: names['bound'] },
-          reserved,
-        },
+        sessions: { pending, bound, new: pending },
       })
-      expect((await createCodexHarness(f.options).readSessionMetadata()).names).toEqual(names)
     } finally {
       f.close()
     }
@@ -318,7 +298,7 @@ describe('Codex lifecycle persistence', () => {
     const f = fixture()
     try {
       const harness = createCodexHarness(f.options)
-      const { sessionName } = harness.beforeLaunch({ id: 'garden', cwd: f.directory })
+      harness.beforeLaunch({ id: 'garden', cwd: f.directory })
       f.publishEndpoint('original')
       harness.parseHook(f.hook({ _garden_generation: 'original', _garden_order: '12' }), 'garden')
       f.publishEndpoint('resumed')
@@ -353,7 +333,6 @@ describe('Codex lifecycle persistence', () => {
         sessions: {
           garden: {
             codexId: nativeA,
-            name: sessionName,
             transcriptPath: replacement,
             bindingOrder: '13',
             backendGeneration: 'resumed',
@@ -424,7 +403,7 @@ describe('Codex bound transcript reads', () => {
           return readFileSync(path, 'utf8')
         },
       })
-      const { sessionName } = harness.beforeLaunch({ id: 'garden', cwd: f.directory })
+      harness.beforeLaunch({ id: 'garden', cwd: f.directory })
       f.publishEndpoint('live')
       const oldHook = f.hook({
         source: 'resume',
@@ -466,7 +445,6 @@ describe('Codex bound transcript reads', () => {
         sessions: {
           garden: {
             cwd: f.directory,
-            name: sessionName,
             codexId: nativeA,
             transcriptPath: f.pathB,
             bindingOrder: '12',

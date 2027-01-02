@@ -1,39 +1,20 @@
 import { aSession } from '@garden/shared/fixtures'
 import { describe, expect, it } from 'vitest'
-import { metaLineSegmentClassName, metaLineSegments, sessionIdentityLabel } from './sessionIdentity'
-
-describe('sessionIdentityLabel', () => {
-  it('passes a real name through unchanged', () => {
-    expect(sessionIdentityLabel('scout')).toBe('scout')
-  })
-
-  it('treats null as absent', () => {
-    expect(sessionIdentityLabel(null)).toBe(null)
-  })
-
-  it('treats an empty string as absent', () => {
-    expect(sessionIdentityLabel('')).toBe(null)
-  })
-})
+import { metaLineSegmentClassName, metaLineSegments } from './sessionIdentity'
 
 describe('metaLineSegments', () => {
   const now = 1_000_000
 
-  it('includes the name segment when sessionName is present', () => {
-    const session = aSession({ sessionName: 'scout', lastActivity: now })
+  it('names a session by its tmux name, not by the name its harness gave it', () => {
+    const session = aSession({ tmuxName: 'repo-3', sessionName: 'Scout', lastActivity: now })
     expect(metaLineSegments(session, now)).toEqual([
-      { key: 'name', text: 'scout' },
+      { key: 'name', text: 'repo-3' },
       { key: 'time', text: 'just now' },
     ])
   })
 
-  it('leaves only the time segment when sessionName is null', () => {
-    const session = aSession({ sessionName: null, lastActivity: now })
-    expect(metaLineSegments(session, now)).toEqual([{ key: 'time', text: 'just now' }])
-  })
-
-  it('leaves only the time segment when sessionName is an empty string', () => {
-    const session = aSession({ sessionName: '', lastActivity: now })
+  it('leaves only the time segment when the session has no tmux name', () => {
+    const session = aSession({ tmuxName: null, sessionName: 'Scout', lastActivity: now })
     expect(metaLineSegments(session, now)).toEqual([{ key: 'time', text: 'just now' }])
   })
 })

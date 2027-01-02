@@ -51,7 +51,7 @@ function parseArgs(argv: string[]): Options {
     else if (flag === '--height') opts.height = Number(value)
     else if (flag === '--wait') opts.wait = Number(value)
     else if (flag === '--stage') {
-      if (!value.trim() || value.startsWith('--')) fail('--stage needs a session name or ID')
+      if (!value.trim() || value.startsWith('--')) fail('--stage needs a tmux name or Garden ID')
       opts.stage = value
     } else if (flag === '--drag') opts.drag = value
     else if (flag === '--drag-by') {
@@ -88,18 +88,8 @@ async function resolveStageSession(opts: Options): Promise<string | undefined> {
   const exactId = sessions.find((session) => session.id === opts.stage)
   if (exactId) return exactId.id
 
-  const matches = sessions.filter((session) => session.sessionName === opts.stage)
-  const match = matches[0]
+  const match = sessions.find((session) => session.tmuxName === opts.stage)
   if (!match) throw new Error(`No live session matches ${JSON.stringify(opts.stage)}`)
-  if (matches.length > 1) {
-    const ids = matches
-      .map((session) => session.id)
-      .sort()
-      .join(', ')
-    throw new Error(
-      `Session name ${JSON.stringify(opts.stage)} is ambiguous. Use a Garden ID (${ids}).`,
-    )
-  }
   return match.id
 }
 

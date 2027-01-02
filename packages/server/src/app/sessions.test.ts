@@ -42,7 +42,6 @@ describe('createSession harness boundary', () => {
           ...fakeHarness(),
           spawnCommand,
           beforeLaunch: () => ({
-            sessionName: 'repo-abc123',
             rollback: vi.fn(),
             registrationStatus: () => ({ status: 'waiting', reason: 'starting' }),
           }),
@@ -64,13 +63,11 @@ describe('createSession harness boundary', () => {
     expect(newSession.mock.calls[0]![0]).toMatchObject({ command })
     finishLaunch!()
     const result = await pending
-    expect(result.sessionName).toBe('repo-abc123')
     expect(dispatch).toHaveBeenCalledWith({
       type: 'session-registered',
       id: result.id,
       tmuxName: result.tmuxName,
       cwd: '/repo',
-      sessionName: 'repo-abc123',
       reported: { status: 'waiting', reason: 'starting' },
     })
   })
@@ -117,7 +114,6 @@ describe('createSession harness boundary', () => {
           harness: {
             ...fakeHarness(),
             beforeLaunch: () => ({
-              sessionName: 'repo-abc123',
               rollback,
               registrationStatus: () => undefined,
             }),
@@ -248,9 +244,8 @@ describe('session operation during retention', () => {
 
 describe('session operation targets', () => {
   const id = 'c8567654-97b1-45d1-ab73-854fda26e1e5'
-  const sessionName = 'Scout / Review'
   const tmuxName = 'repo-pane'
-  const session = aSession({ id, sessionName, tmuxName, cwd: tmpdir(), title: 'Review notes' })
+  const session = aSession({ id, tmuxName, cwd: tmpdir(), title: 'Review notes' })
 
   function fixture(rows = [session]) {
     const dispatch = vi.fn()
@@ -278,10 +273,10 @@ describe('session operation targets', () => {
     return { deps, tmux, harness, dispatch, placementOf, updateOverlay }
   }
 
-  it('resumes the selected UUID when called with its exact name', async () => {
+  it('resumes the selected UUID when called with its exact tmux name', async () => {
     const { deps, tmux, harness, dispatch, placementOf } = fixture()
     tmux.listPanes.mockResolvedValue([])
-    const result = await resumeSession(deps, { id: sessionName })
+    const result = await resumeSession(deps, { id: tmuxName })
     expect(result.id).toBe(id)
     expect(harness.resumeCommand).toHaveBeenCalledWith({ id, cwd: tmpdir() })
     expect(tmux.newSession).toHaveBeenCalledWith(expect.objectContaining({ sessionId: id }))
@@ -291,25 +286,22 @@ describe('session operation targets', () => {
     expect(placementOf).toHaveBeenCalledWith(id)
   })
 
-  it.each([sessionName, id])(
-    'kills the selected UUID and clears its alert for %s',
-    async (target) => {
-      const { deps, tmux, dispatch, updateOverlay } = fixture([
-        aSession({ id: 'different', sessionName: id, tmuxName: 'wrong-pane' }),
-        { ...session, alert: { text: 'look', raisedAt: 1, updatedAt: 1 } },
-      ])
-      await killSession(deps, { id: target })
-      expect(tmux.killSession).toHaveBeenCalledExactlyOnceWith(tmuxName)
-      expect(dispatch.mock.calls).toEqual([
-        [{ type: 'session-unregistered', id }],
-        [{ type: 'alert-changed', sessionId: id, alert: null }],
-      ])
-      expect(updateOverlay).toHaveBeenCalledOnce()
-    },
-  )
+  it.each([tmuxName, id])('kills the selected UUID and clears its alert for %s', async (target) => {
+    const { deps, tmux, dispatch, updateOverlay } = fixture([
+      aSession({ id: 'different', tmuxName: id }),
+      { ...session, alert: { text: 'look', raisedAt: 1, updatedAt: 1 } },
+    ])
+    await killSession(deps, { id: target })
+    expect(tmux.killSession).toHaveBeenCalledExactlyOnceWith(tmuxName)
+    expect(dispatch.mock.calls).toEqual([
+      [{ type: 'session-unregistered', id }],
+      [{ type: 'alert-changed', sessionId: id, alert: null }],
+    ])
+    expect(updateOverlay).toHaveBeenCalledOnce()
+  })
 
   const callerId = '8fb1bdb0-acd1-4195-9d52-88dea91f21db'
-  const unnamedCallerId = 'e70efe68-2546-4c22-8003-ea7b457dbea1'
+  const killedCallerId = 'e70efe68-2546-4c22-8003-ea7b457dbea1'
   const callerName = 'upstream-work'
   const cases = [
     [
@@ -317,8 +309,8 @@ describe('session operation targets', () => {
       `[Message from session ${callerId}/${callerName}]`,
     ],
     [
-      { type: 'session', callerSessionId: unnamedCallerId },
-      `[Message from session ${unnamedCallerId}]`,
+      { type: 'session', callerSessionId: killedCallerId },
+      `[Message from session ${killedCallerId}]`,
     ],
     [{ type: 'session', callerSessionId: callerName }, '[Message from external shell]'],
     [
@@ -331,14 +323,14 @@ describe('session operation targets', () => {
 
   it.each(cases)('formats source %j and preserves every body character', async (source, header) => {
     const { deps } = fixture([
-      aSession({ id: 'lookalike', sessionName: callerId }),
-      aSession({ id: callerId, sessionName: callerName, title: 'native-conversation-id' }),
-      aSession({ id: unnamedCallerId }),
+      aSession({ id: 'lookalike', tmuxName: callerId }),
+      aSession({ id: callerId, tmuxName: callerName, title: 'native-conversation-id' }),
+      aSession({ id: killedCallerId, tmuxName: null }),
       session,
     ])
     const sendMessage = vi.fn().mockResolvedValue(undefined)
     const message = '  hi\n\t second line  \n'
-    await sendSessionMessage({ ...deps, harness: { ...deps.harness, sendMessage } }, sessionName, {
+    await sendSessionMessage({ ...deps, harness: { ...deps.harness, sendMessage } }, tmuxName, {
       message,
       ...(source === undefined ? {} : { source }),
     })
@@ -356,15 +348,15 @@ describe('session operation targets', () => {
   it('rejects missing, inexact and ambiguous targets without changing tmux or state', async () => {
     const { deps, tmux, dispatch, updateOverlay } = fixture([
       session,
-      aSession({ id: '1-competing-id', sessionName }),
+      aSession({ id: '1-competing-id', tmuxName }),
     ])
-    for (const target of ['scout / review', 'Scout', tmuxName.slice(0, -1), 'Review notes']) {
+    for (const target of [tmuxName.toUpperCase(), tmuxName.slice(0, -1), 'Review notes']) {
       await expect(resumeSession(deps, { id: target })).rejects.toBeInstanceOf(SessionNotFoundError)
     }
-    await expect(killSession(deps, { id: sessionName })).rejects.toBeInstanceOf(
+    await expect(killSession(deps, { id: tmuxName })).rejects.toBeInstanceOf(
       AmbiguousSessionNameError,
     )
-    await expect(killSession(deps, { id: sessionName })).rejects.toThrow(
+    await expect(killSession(deps, { id: tmuxName })).rejects.toThrow(
       new RegExp(`\\n {2}1-competing-id .*\\n {2}${id} `),
     )
     expect(tmux.listPanes).not.toHaveBeenCalled()

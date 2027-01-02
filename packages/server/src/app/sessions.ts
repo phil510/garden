@@ -29,7 +29,6 @@ export interface CreateSessionRequest {
 export interface CreateSessionResult {
   readonly id: string
   readonly tmuxName: string
-  readonly sessionName?: string
   /** Set when `callerSessionId` was forwarded but doesn't name a session garden knows
    *  about. */
   readonly unknownCaller?: boolean
@@ -113,7 +112,6 @@ export async function createSession(
     ...(permissionMode === undefined ? {} : { permissionMode }),
   }
   const release = projection.retainSession(id)
-  let name: { sessionName?: string }
   try {
     const command = harness.spawnCommand(launchRequest)
     const launch = harness.beforeLaunch?.(launchRequest)
@@ -130,21 +128,19 @@ export async function createSession(
       throw error
     }
     const reported = launch === undefined ? harness.initialStatus : launch.registrationStatus()
-    name = launch?.sessionName === undefined ? {} : { sessionName: launch.sessionName }
 
     projection.dispatch({
       type: 'session-registered',
       id,
       tmuxName,
       cwd: request.cwd,
-      ...name,
       ...(reported === undefined ? {} : { reported }),
     })
   } finally {
     release()
   }
 
-  const result = { id, tmuxName, ...name }
+  const result = { id, tmuxName }
   if (request.callerSessionId === undefined) return result
 
   const callerTitle =
@@ -218,13 +214,11 @@ export async function resumeSession(
       throw error
     }
     const reported = launch === undefined ? harness.initialStatus : launch.registrationStatus()
-    const name = launch?.sessionName === undefined ? {} : { sessionName: launch.sessionName }
     projection.dispatch({
       type: 'session-registered',
       id,
       tmuxName,
       cwd,
-      ...name,
       ...(reported === undefined ? {} : { reported }),
     })
     unarchiveResumedSwarm(deps, id)
@@ -267,7 +261,7 @@ function messageHeader(
       ? sessions.find((session) => session.id === source.callerSessionId)
       : undefined
   if (sender === undefined) return '[Message from external shell]'
-  const name = sender.sessionName ? `/${sender.sessionName}` : ''
+  const name = sender.tmuxName === null ? '' : `/${sender.tmuxName}`
   return `[Message from session ${sender.id}${name}]`
 }
 

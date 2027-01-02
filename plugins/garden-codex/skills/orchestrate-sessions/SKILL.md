@@ -237,9 +237,8 @@ brief's record of who to report to. A tmux name can be reused once its session i
 can assign a new one; the UUID survives a `/clear`, a kill and a resume, until garden drops a
 session dead and idle for 30 days. It is the peer's own `GARDEN_SESSION_ID`. `garden send` accepts either one.
 
-A session also has a display title and a `sessionName`, and its Codex thread has a native id. A
-title can change or be shared, and the native id changes on `/clear`, so don't identify a peer by
-them.
+A session also has a display title, and its Codex thread has a native id. A title can change or be
+shared, and the native id changes on `/clear`, so don't identify a peer by either.
 
 Your user reads reports across many sessions and PRs, so name each session with what it works on —
 "session `garden-3` for PR #245", not "the session for #245" — and say whether a number is a PR or

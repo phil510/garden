@@ -72,7 +72,7 @@ merges them; nothing else computes a session fact.
 | status, reason                | harness-neutral signals or launch registration (harness adapters hold the native event-to-status mappings)                                                  |
 | branch                        | a live git lookup by cwd (`app/branches.ts`), re-asked each tick for live sessions                                                                          |
 | repo root                     | `git rev-parse --git-common-dir` on the cwd, or on its nearest existing parent once it is gone (`app/repoRoots.ts`), so worktrees fold into their main repo |
-| Session name                  | Claude registry snapshot or Garden handle persisted in the Codex alias store                                                                                |
+| Session name                  | Claude registry snapshot; Codex sessions have none                                                                                                          |
 | watches                       | the watch records in `state.json`, projected onto the session by a `watches-changed` event                                                                  |
 | alert                         | `garden alert` or the web Dismiss, persisted in `state.json` and projected by an `alert-changed` event                                                      |
 | pipe connected                | the registry in `app/pipes.ts` (open pipe streams), projected onto the session by a `pipe-changed` event                                                    |
@@ -235,10 +235,10 @@ and delegates validation to the harness.
 
 Garden's id remains the primary key. The Codex adapter persists pending and bound aliases
 under the app directory. Pending aliases preserve never-prompted sessions. Bound aliases
-keep the native thread id, rollout path and backend generation across Garden restarts, and
-retain the Garden handle across native bindings. `SessionStart` binds the thread on launch,
-clear or fork. On Resume it can update the rollout path for the same thread and records the
-new backend generation. Spool replay recovers bindings posted while Garden was down.
+keep the native thread id, rollout path and backend generation across Garden restarts.
+`SessionStart` binds the thread on launch, clear or fork. On Resume it can update the rollout
+path for the same thread and records the new backend generation. Spool replay recovers bindings
+posted while Garden was down.
 
 A rewind can leave the native thread id intact and replace its rollout path. The observer for
 the current backend reconnects on a matching `thread/reverted` and reads the bound thread
@@ -437,9 +437,9 @@ use cases never touch the store: `dispatch` persists the tmux name map itself, s
 is its only writer.
 
 Every command that takes a session resolves it through `app/sessionTargets.ts`: a Garden UUID, a
-tmux name, or an exact session name. The tmux name is the short handle and the UUID the permanent
-identifier. An exact UUID wins outright; otherwise a target that fits two sessions is refused with
-the candidates, because acting on the wrong session is worse than asking. Claude Code renames
+tmux name, or an exact Claude Code session name. The tmux name is the short handle and the UUID the
+permanent identifier. An exact UUID wins outright; otherwise a target that fits two sessions is
+refused with the candidates, because acting on the wrong session is worse than asking. Claude Code renames
 sessions and changes their id on `/clear`, so its names come from a fresh registry read matched to
 garden's panes by tmux name and process tree, not from the projection. `garden resolve` exposes the
 same lookup with the way to message the session.

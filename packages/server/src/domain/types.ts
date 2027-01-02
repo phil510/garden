@@ -42,7 +42,6 @@ export type GardenEvent =
       tmuxName: string
       cwd: string
       reported?: ReportedStatus
-      sessionName?: string
     }
   | { type: 'session-unregistered'; id: string }
   | { type: 'transcript-changed'; path: string; record: TranscriptRecord }
@@ -87,7 +86,7 @@ export interface GardenState {
   ended: Record<string, boolean>
   /** The latest status-bearing hook per session, by session id. */
   reported: Record<string, ReportedStatus>
-  /** The latest Claude registry names or Codex handles, by Garden session id. */
+  /** The latest Claude registry names, by Garden session id. */
   sessionNames: Record<string, string>
   /** The last title or prompt from each conversation's transcript, by Garden session id. */
   transcriptTitles: Record<string, string>

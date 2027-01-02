@@ -217,14 +217,7 @@ export function StagePane(props: IDockviewPanelProps) {
             <span className="pane-title-text">{paneTitle(session)}</span>
           </div>
           <MetaRow label="branch" value={session.branch} />
-          <MetaRow
-            label="session"
-            value={
-              session.sessionName === null || session.sessionName === ''
-                ? 'No name yet.'
-                : session.sessionName
-            }
-          />
+          <MetaRow label="session" value={session.tmuxName} />
         </div>
         {live && session.status !== null && (
           <StatusPill status={displayStatus(session.status, session.alert)} />

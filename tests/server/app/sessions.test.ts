@@ -904,7 +904,7 @@ describe('resumeSession', () => {
       aSession({ id: 'caller', tmuxName: 'caller' }),
       aSession({ id: 'child', tmuxName: 'child', parent: 'caller' }),
       aSession({ id: 'grandchild', tmuxName: 'grandchild', parent: 'child' }),
-      aSession({ id: 'other', tmuxName: 'other', sessionName: 'other-name' }),
+      aSession({ id: 'other', tmuxName: 'other-name' }),
     ])
     const tmux = fakeTmux({
       killSession: (name) => {
@@ -945,7 +945,7 @@ describe('resumeSession', () => {
 
     await result
 
-    expect(killed).toEqual(['other'])
+    expect(killed).toEqual(['other-name'])
   })
 })
 

@@ -132,8 +132,7 @@ export async function runNew(
     io,
     json,
     async () => (created = await client.createSession(absoluteDir, callerSessionId, options)),
-    ({ id, tmuxName, sessionName }) =>
-      [id, tmuxName, ...(sessionName === undefined ? [] : [sessionName])].join('\t'),
+    ({ id, tmuxName }) => `${id}\t${tmuxName}`,
   )
   if (created !== undefined) await warnIfNoParent(io, created, callerSessionId)
   return exitCode

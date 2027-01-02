@@ -67,8 +67,8 @@ export interface SessionState {
   /** The last timestamped transcript line, in epoch ms. Display, sorting and filtering only;
    *  liveness never reads it. */
   lastActivity: number
-  /** The Claude-side addressable name (e.g. `garden-7a`) read from the Claude session
-   *  registry. Null when the registry carries no entry for this session's id. */
+  /** The name Claude Code gave the session, read from its session registry. Null when the
+   *  registry has no entry for the session, and always null on Codex. */
   sessionName: string | null
   /** The session's PR watches, derived from the overlay by `reduce` so a change reaches clients
    *  as an ordinary session delta. Empty when the session has none. */
@@ -233,7 +233,6 @@ export interface KillSessionRequest {
 export interface CreateSessionResponse {
   id: string
   tmuxName: string
-  sessionName?: string
   /** The `callerSessionId` sent with a create names no session here, so no parent was recorded. */
   unknownCaller?: boolean
 }

@@ -164,12 +164,11 @@ describe('runNew', () => {
     expect(sent).toEqual([process.cwd(), resolve(process.cwd(), 'sub/dir'), '/repo'])
   })
 
-  it('prints the minted id, tmux name and available handle on success', async () => {
+  it('prints the minted id and tmux name on success', async () => {
     const { io, stdout, stderr } = collectingIo()
     const response: CreateSessionResponse = {
       id: 'abc',
       tmuxName: 'repo',
-      sessionName: 'repo-abc123',
     }
     const client: CliClient = {
       ...throwingClient(new Error('unused')),
@@ -179,7 +178,7 @@ describe('runNew', () => {
     const exitCode = await runNew(io, '/repo', false, client, {}, 'caller-1')
 
     expect(exitCode).toBe(0)
-    expect(stdout).toEqual(['abc\trepo\trepo-abc123\n'])
+    expect(stdout).toEqual(['abc\trepo\n'])
     expect(stderr).toEqual([])
   })
 
