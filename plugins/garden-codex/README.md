@@ -2,13 +2,13 @@
 
 The Codex plugin for garden ships six skills. `orchestrate-sessions` manages sessions through the
 Garden CLI, `alert` tells an agent when to raise `garden alert` for the human, `message-session`
-addresses another Garden session, `review-queue` reads and acts on review requests with
-`garden reviews`, and `watch-pr` starts, handles and stops PR watches. `ship-it` implements
-a scoped change, opens a draft PR, runs internal review and any configured bot loop, then marks the
-PR ready, watches it through merge and cleans up. In a Codex Garden session, ask Codex to run
-`garden-codex:ship-it <ref | free text>`. The implementer, reviewer and review-loop workers
-run as native Codex subagents, each reading its bundled role prompt in its own context. The parent
-waits for their reports and advances each run through the authorized stages.
+messages another Garden session with `garden send`, which resolves the target itself, `review-queue`
+reads and acts on review requests with `garden reviews`, and `watch-pr` starts, handles and stops PR
+watches. `ship-it` implements a scoped change, opens a draft PR, runs internal review and any
+configured bot loop, then marks the PR ready, watches it through merge and cleans up. In a Codex
+Garden session, ask Codex to run `garden-codex:ship-it <ref | free text>`. The implementer, reviewer
+and review-loop workers run as native Codex subagents, each reading its bundled role prompt in its
+own context. The parent waits for their reports and advances each run through the authorized stages.
 
 The plugin also ships compaction hooks that require Node 22. The first tool completion, prompt
 submission or end of turn that sees context reach 175K tokens asks the agent to write a continuity

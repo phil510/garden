@@ -235,7 +235,7 @@ put while the session runs. Store its Garden UUID, the `id` from `garden new --j
 `garden ls --json`, in anything that outlives the moment: run files, member file names, and the
 brief's record of who to report to. A tmux name can be reused once its session is gone, and a resume
 can assign a new one; the UUID survives a `/clear`, a kill and a resume, and is the peer's own
-`GARDEN_SESSION_ID`. `message-session` resolves either one at each send.
+`GARDEN_SESSION_ID`. `garden send` accepts either one.
 
 A session also has a display title, and its Codex thread has a native id. A title can change or be
 shared, and the native id changes on `/clear`, so don't identify a peer by either.

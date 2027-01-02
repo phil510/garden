@@ -399,8 +399,9 @@ peer whose next idle or exit means something.
 
 A subscription buys one notice, delivered when that session next ends a turn with nothing queued
 — the same moment that sets `status` to `waiting` — or exits, which sets it to `null` instead.
-`SendMessage({to: "<name>", notify_when_idle: true})` with `message` omitted subscribes without
-delivering anything; include one to do both at once. Properties that decide when to use it:
+`SendMessage({to: "<name>", notify_when_idle: true})`, with `<name>` from `garden resolve` and no
+`message`, subscribes without delivering anything; include one to do both at once. Properties that
+decide when to use it:
 
 - **It is one-shot, and fires on the next idle or exit, whichever comes first.** A peer that ends
   a turn at every internal handoff — any pipeline — fires it within minutes with nothing to say,

@@ -37,27 +37,13 @@ don't meet the test on their own. Put what a later reader would need in your
 notes. The same test applies to what arrives: a duplicate, or news about a
 revision already replaced, needs no reply and no mention to your user.
 
-## Resolve the recipient
+## Address the recipient
 
 Call a session by its tmux name (`garden-3`) wherever a person or a peer will read it: it is short,
 and it stays put while the session runs. Store its Garden UUID for anything you keep, because a tmux
-name can be reused once its session is gone and a resume can assign a new one. Resolve either one
-again at each send.
-
-```sh
-garden resolve <session>          # a tmux name or Garden UUID
-garden resolve <session> --json   # also id, tmuxName, cwd and status
-```
-
-It confirms the session can take a message and says to use `garden send`, which accepts the same
-targets. Matching is exact. Only exit `0` permits a send:
-
-- **2 — not found.** No garden session has that exact tmux name or UUID. Check it against
-  `garden ls`.
-- **3 — ambiguous.** The candidates are on stderr with their UUIDs. Ask which, or use the UUID you
-  stored; never pick one.
-- **4 — found but unreachable.** The session has exited; stderr says how to resume it.
-- **1 — anything else**, such as the garden server not running. Relay the message on stderr.
+name can be reused once its session is gone and a resume can assign a new one. Given only a
+description ("the CDK session"), look for it in `garden ls --json --live` by title, cwd and recap,
+and ask if more than one fits.
 
 A display title, a native Codex id, or a name from another harness is not a target. Stay in the
 Codex instance selected by the inherited `GARDEN_*` environment. When replying to a peer, use the
@@ -66,8 +52,8 @@ Garden UUID in the `[Message from session <uuid>/<tmux name>]` header. The
 
 A misrouted note is worse than an undelivered one: the session that needed the information never
 gets it, and a bystander acts on instructions meant for someone else. Cwd and recency only narrow
-the candidates, since several live sessions usually share a repo. So when a target doesn't resolve,
-report that instead of nominating the closest match.
+the candidates, since several live sessions usually share a repo. So when `garden send` refuses a
+target, report what stderr says instead of nominating the closest match.
 
 ## Write the note so it survives the trip
 
@@ -127,10 +113,10 @@ quoting. Do not interpolate untrusted text into shell code.
 garden send <session> '<message>'
 ```
 
-A successful send confirms transport acceptance. A pending session uses its launch path for the
-first prompt and a bound session enqueues against its current conversation. Use a reply or
-independently verified state to confirm the peer acted. A dead or unknown recipient, or an
-unavailable server, is a failure to report and resolve. Never redirect to a nearby peer.
+`<session>` is a tmux name, Garden UUID or exact session name. A target that fits none or
+several is refused. So is an exited session: stderr gives the `garden resume` command to start it. A
+killed session loses its tmux name, so use its UUID. A successful send means the session was handed
+the message, not that it acted; a reply or independently verified state confirms that.
 
 When your user asked for the message, or it couldn't be delivered, tell them what
 you sent and to which session, by tmux name — routing is the part they cannot see, and they may

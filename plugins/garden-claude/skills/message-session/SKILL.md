@@ -14,8 +14,8 @@ description: >
   It carries what a note must say to be actionable cold, and what belongs in a
   file the recipient can open instead. Resolve the address with `garden resolve`
   before calling SendMessage rather than reusing a name you remember — Claude
-  Code renames sessions as they run, and a stale or guessed name can deliver to
-  a real but unintended session with no error.
+  Code renames sessions as they run, so an old name can stop working, and a
+  guessed one can deliver to a real but unintended session with no error.
 ---
 
 # Messaging another session
@@ -59,7 +59,8 @@ revision already replaced, needs no reply and no mention to your user.
 Call a session by its tmux name (`garden-3`) wherever a person or a peer will read it: it is short,
 and it stays put while the session runs. Store its Garden UUID for anything you keep, because a tmux
 name can be reused once its session is gone and a resume can assign a new one. Resolve either one
-again at each send.
+again at each send. Given only a description ("the CDK session"), look for it in
+`garden ls --json --live` by title, cwd and recap, and ask if more than one fits.
 
 ```bash
 garden resolve <session>          # a tmux name, Garden UUID, or exact Claude session name
@@ -67,9 +68,8 @@ garden resolve <session> --json   # also id, tmuxName, cwd and status
 ```
 
 It prints the name `SendMessage` delivers to right now. That is the session's Claude Code name, which
-changes after its first prompt and on a rename, so use it for this one send and don't keep it or
-quote it to anyone. Matching is exact. Only exit `0` permits a send; "When resolution fails" covers
-the rest.
+can change as it runs, so use it for this one send; don't keep it or quote it. On any
+exit but `0`, follow "When resolution fails" before sending.
 
 A misrouted note is worse than an undelivered one: the session that needed the information never
 gets it, and a bystander acts on instructions meant for someone else. Cwd and recency only narrow
@@ -127,9 +127,7 @@ next.
 
 ## 3. Send
 
-Send only on exit `0`, passing the printed name to `SendMessage({to: "<name>"})`. `--json`'s
-`status` predicts timing, not permission: a `waiting` peer takes the note on its next turn, and a
-`working` one when its current turn allows.
+Pass the printed name to `SendMessage({to: "<name>"})`.
 
 When your user asked for the message, or it couldn't be delivered, tell them what
 you sent and to which session, by tmux name — routing is the part they cannot see, and they may
@@ -138,13 +136,14 @@ narrating them hides the updates your user has to act on.
 
 ## When resolution fails
 
-- **2 — not found.** No garden session has that exact tmux name, UUID or Claude name. Check it
-  against `garden ls`. A session running outside garden isn't listed there; take its name from
-  `ListAgents`, and confirm its directory is the one you mean.
-- **3 — ambiguous.** The candidates are on stderr with their UUIDs. Ask which, or use the UUID you
-  stored; never pick one.
-- **4 — found but unreachable.** The session is right but a note can't reach it now. stderr says why:
-  it has exited, it hasn't registered yet (retry if it has just started), its socket is gone, or
-  another live session has the same Claude name. In that last case `SendMessage` needs the `[ref]`
-  from `ListAgents`; take it from the row showing the tmux name you resolved.
-- **1 — anything else**, such as the garden server not running. Relay the message on stderr.
+- **2 — not found.** No garden session has that exact tmux name, UUID or Claude name. Check
+  `garden ls`: a killed session stays listed without its tmux name, so resolve it by UUID. A session
+  running outside garden isn't listed; take its name from `ListAgents`, and confirm its directory is
+  the one you mean.
+- **3 — ambiguous.** The candidates are on stderr. Ask which, or use the UUID you stored; never pick
+  one. One marked `outside garden` has no UUID; address it from `ListAgents`.
+- **4 — found but unreachable.** The session is right but that name can't reach it now; stderr says
+  why. You can still send only when another live session shares its Claude name: add the `[ref]` from
+  the `ListAgents` row showing its tmux name.
+- **1 — anything else**, such as the garden server not running. Relay stderr. A session outside
+  garden doesn't need the server; address it from `ListAgents`.

@@ -9,10 +9,10 @@ A garden server must already be running locally. If it isn't, every subcommand b
 same way: exit 1, with stderr
 
 ```
-garden: garden server is not running — start it with `garden`
+garden: garden server is not running at http://127.0.0.1:<port>/…
 ```
 
-When a subcommand fails, read stderr for this line before assuming anything else went wrong.
+When a subcommand fails, check stderr for this line first. `garden` starts the server.
 
 ## Exit-code branching
 

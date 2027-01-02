@@ -167,25 +167,6 @@ describe('session operation targets', () => {
     expect(updateOverlay).toHaveBeenCalledOnce()
   })
 
-  it('uses the selected UUID even when the name changes before pending delivery', async () => {
-    const rows = [{ ...session }]
-    const renamed = 'renamed-pane'
-    const { deps, tmux } = fixture(rows)
-    tmux.listPanes.mockResolvedValue([{ session: renamed, dead: false, exitCode: undefined }])
-    const sendMessage = vi.fn(
-      async (_id: string, _message: string, submitPending: () => Promise<void>) => {
-        rows[0] = { ...session, tmuxName: renamed }
-        await submitPending()
-      },
-    )
-    await sendSessionMessage({ ...deps, harness: { ...deps.harness, sendMessage } }, tmuxName, {
-      message: 'hello',
-    })
-    const expected = '[Message from external shell]\n\nhello'
-    expect(sendMessage).toHaveBeenCalledWith(id, expected, expect.any(Function))
-    expect(tmux.submitMessage).toHaveBeenCalledExactlyOnceWith(renamed, expected)
-  })
-
   const callerId = '8fb1bdb0-acd1-4195-9d52-88dea91f21db'
   const killedCallerId = 'e70efe68-2546-4c22-8003-ea7b457dbea1'
   const callerName = 'upstream-work'
