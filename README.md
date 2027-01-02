@@ -77,7 +77,11 @@ garden reads `<appDir>/config.json` on startup, writing a default one on first r
   number, `0` allowed. Default `3`.
 - `pollIntervalMinutes` — minutes between PR polls; a positive whole number. Default `5`.
 
-  These three are also editable from the settings panel, and a saved change is read on the next
+- `manageCompaction` — whether Garden sets when its sessions compact and runs the hooks that save
+  and restore a status note around it. Default `true`. See [Compaction](#compaction). Applies to
+  the next new or resumed session.
+
+  These four are also editable from the settings panel, and a saved change is read on the next
   use — no restart required.
 
 - `reviewPrompt` — optional first prompt for a session that Start creates from a review request;
@@ -104,6 +108,38 @@ For Codex, `--cd <directory>` selects a working directory if the original checko
 A standalone resume runs outside Garden's tmux session. Fresh activity can restore the Garden row
 as a dead session if it reaches a watched Claude transcript or the Codex rollout already bound
 to that Garden session.
+
+## Compaction
+
+While **Let Garden manage compaction** is on in Settings, sessions that Garden starts or resumes
+compact near 217K tokens, or earlier when the model's context window is too small for that. About
+40K tokens beforehand, a hook asks the agent to write a short status note. After compaction,
+another hook points the agent back to the note.
+
+Garden passes its values at launch, so they win over your own compaction settings. In Claude
+sessions `/autocompact` has no effect. The exception is `DISABLE_COMPACT`, which turns off all
+compaction in Claude Code and which Garden cannot override. Sessions started outside Garden use
+your own settings and get no status-note hooks.
+
+Turn the setting off to use your own compaction settings with no hooks from Garden. Claude and Codex
+instances each have their own setting. Running sessions keep what they were launched with.
+
+### Upgrading from plugin-supplied hooks
+
+The Garden plugins used to ship the status-note hooks. Upgrade in this order, so that sessions are
+never without them:
+
+1. Upgrade Garden itself: pull, run `pnpm build`, then run `garden stop` and start it again. Repeat
+   for each instance you run.
+2. For Codex, start a session and approve Garden's changed hooks when Codex asks. This is needed
+   once. Later plugin updates, hook script changes and turning the setting off and on do not ask
+   again.
+3. Update the plugins: `claude plugin update garden-claude@garden` for Claude Code and
+   `codex plugin marketplace upgrade garden` for Codex.
+4. Kill and resume running sessions when convenient, to move them to the new hooks.
+
+Until step 3 a session can run both copies, so a warning or recovery message may appear twice.
+You can also remove any compaction limit you set in your own config for the old hooks.
 
 ## Codex sessions
 

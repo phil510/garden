@@ -13,14 +13,13 @@ The Codex package still uses `.claude-plugin/plugin.json` for legacy plugin load
 [pinned Codex catalog loader](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/core-plugins/src/marketplace.rs)
 for discovery and source resolution.
 
-| Surface                                           | Claude                                     | Codex                                                   |
-| ------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------- |
-| Installation identity                             | `garden-claude`                            | `garden-codex`                                          |
-| Session controls, messaging, alerts, review queue | Garden CLI skills                          | Garden CLI skills                                       |
-| PR digests                                        | Plugin monitor                             | Explicitly owned foreground forwarder                   |
-| Specialist reviews                                | Registered bundled Markdown agents         | Bundled prompts read by fresh native subagents          |
-| Compaction note                                   | Claude scratchpad and transcript occupancy | Private temporary directory and Codex rollout occupancy |
-| Ship-it                                           | Existing background workflow               | Native worker workflow with matching stages and policy  |
+| Surface                                           | Claude                             | Codex                                                  |
+| ------------------------------------------------- | ---------------------------------- | ------------------------------------------------------ |
+| Installation identity                             | `garden-claude`                    | `garden-codex`                                         |
+| Session controls, messaging, alerts, review queue | Garden CLI skills                  | Garden CLI skills                                      |
+| PR digests                                        | Plugin monitor                     | Explicitly owned foreground forwarder                  |
+| Specialist reviews                                | Registered bundled Markdown agents | Bundled prompts read by fresh native subagents         |
+| Ship-it                                           | Existing background workflow       | Native worker workflow with matching stages and policy |
 
 Review every change for semantic parity and record intentional differences in the affected
 package README. Claude ship-it's stages and policy remain the reference for the Codex implementation;
@@ -30,10 +29,11 @@ authorized publication. Do not install personal configuration or named roles to 
 
 Reviewer prompts are editable forks in each package's `agents/` directory; review semantic parity,
 not byte identity. For upstream updates, manually review and apply relevant diffs following each
-package's `third-party.md`. For hooks, run the
-real-subprocess unit tests and check warning, recovery and cleanup behavior independently of any
-ship-it state. Both harnesses assume a user-managed 200K compaction threshold and warn at 175K;
-review counting semantics against the harness version before changing either implementation.
+package's `third-party.md`.
+
+The compaction point and the status-note hooks belong to Garden, which passes them to each session
+at launch. Keep them out of both packages, where a second copy would repeat their messages. See
+[Compaction](../README.md#compaction).
 
 Review loops are an optional integration: both ship-it implementations default to `none`. If injected
 instructions select a skill, that skill becomes a required gate for that run; an unavailable

@@ -12,18 +12,6 @@ agents, `garden-claude:ship-it-implementer`, `garden-claude:ship-it-reviewer` an
 Claude marketplace catalog at `.claude-plugin/marketplace.json`, which lists only `garden-claude`.
 Codex uses its separate catalog at `.agents/plugins/marketplace.json`.
 
-It also ships two hooks (`hooks/hooks.json`), active as soon as the plugin is enabled — no
-configuration needed. `warn.sh` runs after every tool call, on each prompt submission and at the
-end of each main-agent turn, and warns once per compaction cycle, on whichever of those events
-first sees the session's context reach 175K tokens. It asks the agent to write a
-`compaction-status.md` in its scratchpad, recording the goal, decisions, state, next step and any
-skills the user called out. When the warning fires at end of turn it arrives as Stop hook
-feedback, which resumes the turn once so the agent can write the file. A `SessionStart` hook
-fires right after compaction and points the agent at that file to read in full, along with an
-instruction to re-check the available skills and invoke any that match, so the agent picks up with
-a summary of its own prior state instead of nothing. The file is read rather than injected so a
-long one is never truncated and never duplicated when the harness restores it too.
-
 ## The watch-digest monitor
 
 `monitors/monitors.json` declares one monitor with `when: "always"`, so every session the plugin is
@@ -97,7 +85,7 @@ Install `garden-claude` from the `garden` marketplace. Existing installations na
 do not become `garden-claude@garden` merely by updating the marketplace. At the same installation
 scope as the old plugin, disable or uninstall `garden`, install `garden-claude`, and restart Claude.
 Use the plugin manager to select that scope; this repository does not edit installed settings.
-Avoid enabling both copies, which duplicates skills, compaction hooks and digest monitors.
+Avoid enabling both copies, which duplicates skills and digest monitors.
 Update saved invocations from `/garden:…` to `/garden-claude:…`. The CLI remains `garden`.
 Existing `.ship-it/` state remains in the worktree and can be resumed with
 `/garden-claude:ship-it resume`; first end the old orchestrator so there is only one owner.
@@ -110,8 +98,4 @@ used by the internal review stage. Review loops remain optional (default `none`)
 loop skill blocks its run explicitly. No personal bot-loop or comment-fetching skill is bundled
 or required by default.
 
-The 175K warning assumes the user already configured compaction at 200K, matching Codex. The
-headroom gives the agent time to write its note before compaction. Claude occupancy uses the
-latest assistant usage record's input, cache-read, cache-creation and output tokens; it is not a
-cumulative conversation total. The plugin does not set the compaction threshold. See
-[plugin maintenance and intended differences](../maintaining.md) before changing these workflows.
+See [plugin maintenance and intended differences](../maintaining.md) before changing these workflows.

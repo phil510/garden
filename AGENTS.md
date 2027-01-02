@@ -17,9 +17,9 @@ Node 22 (`.nvmrc`) and pnpm 10 via corepack. `.npmrc` pins the public registry o
 Tests come in two tiers, and the split matters: `pnpm test` is the unit tier only. The integration tier is `pnpm test:integration`, it drives real tmux, and it needs tmux installed locally — which is why pre-commit skips it and CI runs it as its own job. A clean commit is a good signal, not a guarantee. `docs/testing.md` is canonical for how to write either tier.
 
 Plugin test files, suite labels and temporary-directory prefixes identify their harness:
-use `claude-*` or `codex-*`, keeping unqualified names for shared checks. Keep compaction
-suites named for compaction and fixtures with their harness; only shared filesystem helpers
-belong in shared support modules. Tests and fixtures stay outside the shipped plugin packages.
+use `claude-*` or `codex-*`, keeping unqualified names for shared checks. Keep fixtures with
+their harness; only shared filesystem helpers belong in shared support modules. Tests and
+fixtures stay outside the shipped plugin packages.
 
 A concurrent sandbox needs its own port, tmux socket and app dir — see `docs/testing.md` for the `GARDEN_SANDBOX_*` variable names.
 

@@ -40,17 +40,16 @@ drives real tmux and that constraint is machine-wide, so it isn't any one packag
 Plugin tests live in `tests/plugin/`, collected by the root unit config. Keep tests and fixtures
 outside both `plugins/garden-claude/` and `plugins/garden-codex/`: each package is copied whole
 into the user's plugin cache. These tests run real subprocesses against isolated temporary
-files. Claude's shell hooks and pipeline scripts require `bash`, `jq` and, for pipeline state,
-`git`; Codex's compaction hook uses Node 22. Neither needs a tmux server, so they run in the
-unit tier. “`execFile` is never mocked” governs how a subprocess is exercised, not which tier
-gets to exercise it.
+files. Claude's monitor and pipeline scripts require `bash`, `jq` and, for pipeline state, `git`.
+None needs a tmux server, so they run in the unit tier. “`execFile` is never mocked” governs how a
+subprocess is exercised, not which tier gets to exercise it.
 
 Claude plugin suites use `claude-*` filenames and `support/claude-plugin.ts` fixtures;
 Codex suites use `codex-*` filenames with fixtures beside their tests. Both use
 `support/temp-directories.ts` for temporary-directory creation and cleanup.
 
 Run `pnpm exec vitest run tests/plugin` for both packages. Fixture-based script and packaging
-tests do not establish native plugin loading, hook timing or model compliance with skills.
+tests do not establish native plugin loading or model compliance with skills.
 Verify those with the installed harness and record its version with the results.
 
 Each package's `vitest.config.ts` collects only its own `src/**/*.test.ts`, and the root config
