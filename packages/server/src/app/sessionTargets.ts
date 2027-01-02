@@ -33,9 +33,9 @@ const describeCandidate = (session: SessionState) =>
 
 /**
  * The one session `target` names: a Garden UUID, a tmux name, or the name the harness
- * gave its own session, each matched exactly. A UUID is settled first and reads neither tmux nor the harness, so it keeps
- * working when those don't. Harness sessions outside garden still count as candidates: a name
- * that also means one of them isn't safe to act on.
+ * gave its own session, each matched exactly. A UUID is settled first and reads neither tmux nor
+ * the harness, so it keeps working when those don't. Harness sessions outside garden still count as
+ * candidates: a name that also means one of them isn't safe to act on.
  */
 export async function resolveSessionTarget(
   deps: SessionTargetDeps,

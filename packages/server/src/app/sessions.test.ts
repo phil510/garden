@@ -232,7 +232,7 @@ describe('session operation targets', () => {
       session,
       aSession({ id: '1-competing-id', tmuxName }),
     ])
-    for (const target of ['scout / review', 'Scout', tmuxName.slice(0, -1), 'Review notes']) {
+    for (const target of [tmuxName.toUpperCase(), tmuxName.slice(0, -1), 'Review notes']) {
       await expect(resumeSession(deps, { id: target })).rejects.toBeInstanceOf(SessionNotFoundError)
     }
     await expect(killSession(deps, { id: tmuxName })).rejects.toBeInstanceOf(

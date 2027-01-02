@@ -113,10 +113,10 @@ quoting. Do not interpolate untrusted text into shell code.
 garden send <session> '<message>'
 ```
 
-`<session>` is a tmux name, Garden UUID or exact session name. A target that fits none or
-several is refused. So is an exited session: stderr gives the `garden resume` command to start it. A
-killed session loses its tmux name, so use its UUID. A successful send means the session was handed
-the message, not that it acted; a reply or independently verified state confirms that.
+`<session>` is a tmux name or Garden UUID; a target that fits no session is refused. So is an exited
+session: stderr gives the `garden resume` command to start it. A killed session loses its tmux name,
+so use its UUID. A successful send means the session was handed the message, not that it acted; a
+reply or independently verified state confirms that.
 
 When your user asked for the message, or it couldn't be delivered, tell them what
 you sent and to which session, by tmux name — routing is the part they cannot see, and they may

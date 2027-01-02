@@ -108,8 +108,7 @@ appears under `--swarm`, even though that orchestrator itself does not.
 ## Target a session
 
 `<session>` is a tmux name or a full Garden UUID, for `resolve`, `send`, `kill`, `resume`, `adopt`
-and `--session`. Matching is exact. A target that fits more than one session is refused with the
-candidates and their UUIDs on stderr. Keep the UUID for peers you track.
+and `--session`. Matching is exact. Keep the UUID for peers you track.
 
 ## Resolve a session
 
@@ -125,7 +124,6 @@ send` command to use. `--json` outputs `{ "id", "tmuxName", "cwd", "status", "de
 | ---- | ------------------------------------------------------------------------- |
 | 0    | found and reachable                                                       |
 | 2    | not found                                                                 |
-| 3    | ambiguous; the candidates are on stderr                                   |
 | 4    | found but unreachable; the reason is on stderr, and `--json` still prints |
 | 1    | anything else, such as the server not running                             |
 

@@ -123,7 +123,7 @@ describe('Codex lifecycle persistence', () => {
       harness.beforeLaunch({ id: 'garden', cwd: f.directory })
       harness.parseHook(f.hook(), 'garden')
       const index = join(f.directory, 'session_index.jsonl')
-      expect(await harness.readSessionMetadata()).toMatchObject({ nativeTitles: {} })
+      expect((await harness.readSessionMetadata()).nativeTitles).toEqual({})
       const row = (id: string, thread_name: string) =>
         JSON.stringify({ id, thread_name, updated_at: new Date().toISOString() }) + '\n'
       writeFileSync(index, row(nativeA, 'Original') + row(nativeB, 'Other thread'))
