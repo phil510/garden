@@ -144,7 +144,7 @@ describe('resolveSession', () => {
   })
 
   it.each([
-    ['has no live pane', [], [], 'not running'],
+    ['has no live pane', [], [], 'not running in garden'],
     [
       'has lost its messaging socket',
       panes,

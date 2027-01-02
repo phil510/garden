@@ -85,7 +85,9 @@ async function deliveryTo(
 
   const pane = livePane(session, await deps.tmux.listPanes())
   if (pane === undefined)
-    return unreachable(`it is not running; \`garden resume ${session.id}\` starts it again`)
+    return unreachable(
+      `it is not running in garden; \`garden resume ${session.id}\` starts it again`,
+    )
   if (sendMessage !== undefined) return { type: 'garden-send' }
 
   const live = (await readLiveSessions?.()) ?? []

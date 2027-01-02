@@ -282,7 +282,7 @@ describe('runResolve', () => {
   }
   const unreachable: ResolveSessionResponse = {
     ...found,
-    delivery: { type: 'unreachable', reason: 'it is not running' },
+    delivery: { type: 'unreachable', reason: 'it is not running in garden' },
   }
   const resolving = (response: ResolveSessionResponse): CliClient => ({
     ...throwingClient(new Error('unused')),
@@ -309,7 +309,7 @@ describe('runResolve', () => {
     const { io, stdout, stderr } = collectingIo()
     expect(await runResolve(io, 'garden-1', json, resolving(unreachable))).toBe(4)
     expect(stdout).toEqual(printed)
-    expect(stderr).toEqual(['garden: cannot message garden-1: it is not running\n'])
+    expect(stderr).toEqual(['garden: cannot message garden-1: it is not running in garden\n'])
   })
 
   it.each([
