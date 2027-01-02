@@ -165,7 +165,9 @@ export function reduce(state: GardenState, event: GardenEvent): GardenState {
       const session: SessionState = {
         ...prev,
         cwd: prev.cwd === '' ? signal.cwd : prev.cwd,
-        ...(signal.resetConversation === true ? { recap: null, lastActivity: 0 } : {}),
+        recap:
+          signal.resetConversation === true ? null : (prev.recap ?? signal.retainedRecap ?? null),
+        ...(signal.resetConversation === true ? { lastActivity: 0 } : {}),
       }
       let transcriptTitles = state.transcriptTitles
       let nativeTitles = state.nativeTitles

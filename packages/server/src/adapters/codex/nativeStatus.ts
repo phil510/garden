@@ -30,6 +30,23 @@ function nativeTitle(name: unknown): string | null | undefined {
   return undefined
 }
 
+function latestAnswer(turns: unknown[]): string | undefined {
+  for (const turn of turns as { items?: unknown }[]) {
+    if (!Array.isArray(turn?.items)) continue
+    const items = turn.items as { type?: unknown; text?: unknown; phase?: unknown }[]
+    // Turns are newest first, with items in chronological order within each turn.
+    const answer = items.findLast(
+      (item): item is typeof item & { text: string } =>
+        item?.type === 'agentMessage' &&
+        (item.phase === 'final_answer' || item.phase == null) &&
+        typeof item.text === 'string' &&
+        item.text.trim() !== '',
+    )
+    if (answer !== undefined) return answer.text
+  }
+  return undefined
+}
+
 function observerKey(binding: NativeBinding, endpoint: CodexEndpoint | null): string {
   return JSON.stringify([binding.codexId, binding.generation, endpoint])
 }
@@ -81,7 +98,11 @@ export function observeNativeStatus(options: {
               b.backendGeneration === binding.backendGeneration,
           ) &&
         JSON.stringify(readCodexEndpoint(options.appDir, binding.id)) === JSON.stringify(descriptor)
-      function report(reported: ReportedStatus | undefined, resetConversation = false) {
+      function report(
+        reported: ReportedStatus | undefined,
+        resetConversation = false,
+        retainedRecap?: string,
+      ) {
         const fresh = current()
         // An endpoint can disappear after we commit its replacement path.
         if (!fresh && !resetConversation) return
@@ -93,6 +114,7 @@ export function observeNativeStatus(options: {
           ended: null,
           conversationCleared: false,
           ...(resetConversation ? { resetConversation: true } : {}),
+          ...(retainedRecap === undefined ? {} : { retainedRecap }),
         })
       }
       if (endpoint === null) {
@@ -129,6 +151,17 @@ export function observeNativeStatus(options: {
         timer = setTimeout(() => socket.terminate(), 5000)
         timer.unref()
       }
+      let historyRequest: { id: number; cursor?: string } | undefined
+      function requestHistory(id: number, cursor?: string) {
+        historyRequest = { id, ...(cursor === undefined ? {} : { cursor }) }
+        socket.send(
+          JSON.stringify({
+            id,
+            method: 'thread/turns/list',
+            params: { threadId: binding.codexId, itemsView: 'summary', limit: 5, cursor },
+          }),
+        )
+      }
       socket.on('open', () => {
         if (!current()) {
           socket.terminate()
@@ -152,7 +185,17 @@ export function observeNativeStatus(options: {
           id?: number
           method?: string
           error?: unknown
-          result?: { thread?: { id?: string; status?: unknown; name?: unknown; path?: unknown } }
+          result?: {
+            thread?: {
+              id?: string
+              status?: unknown
+              name?: unknown
+              path?: unknown
+              historyMode?: unknown
+            }
+            data?: unknown
+            nextCursor?: unknown
+          }
           params?: { threadId?: string; status?: unknown; threadName?: unknown }
         }
         try {
@@ -182,6 +225,23 @@ export function observeNativeStatus(options: {
               options.onTitle?.(binding, title)
             }
           }
+          return
+        }
+        if (message.id !== undefined && message.id >= 3) {
+          if (message.id !== historyRequest?.id) return
+          const previousCursor = historyRequest.cursor
+          historyRequest = undefined
+          const page = message.result
+          if (message.error === undefined && Array.isArray(page?.data)) {
+            const recap = latestAnswer(page.data)
+            if (recap !== undefined) {
+              report(undefined, false, recap)
+            } else if (typeof page.nextCursor === 'string' && page.nextCursor !== previousCursor) {
+              requestHistory(message.id + 1, page.nextCursor)
+              return
+            }
+          }
+          clearTimeout(timer)
           return
         }
         if (message.error !== undefined) {
@@ -221,6 +281,18 @@ export function observeNativeStatus(options: {
           if (statusRevision === snapshotStatusRevision) {
             report(nativeStatus(thread.status), replacement != null)
           } else if (replacement != null) report(undefined, true)
+          if (
+            thread.historyMode === 'paginated' &&
+            thread.path === binding.transcriptPath &&
+            current()
+          ) {
+            // Bound the entire recovery without reconnecting the status observer on failure.
+            timer = setTimeout(() => {
+              historyRequest = undefined
+            }, 5000)
+            timer.unref()
+            requestHistory(3)
+          }
         }
       })
       socket.on('error', () => {

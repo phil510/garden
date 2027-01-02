@@ -9,6 +9,7 @@ export interface HarnessSignal {
   readonly ended: boolean | null
   readonly conversationCleared: boolean
   readonly resetConversation?: boolean
+  readonly retainedRecap?: string
 }
 
 export interface TranscriptRecord {

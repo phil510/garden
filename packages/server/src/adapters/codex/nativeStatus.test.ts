@@ -166,6 +166,94 @@ describe('native status observer', () => {
     rename(second, 'Retired endpoint', 'native-b')
     expect(f.titles).toEqual(['Current binding'])
   })
+  it('finds the newest answer across native history pages and skips progress messages', () => {
+    const f = fixture()
+    const socket = f.connect()
+    socket.message({
+      id: 2,
+      result: {
+        thread: { id: 'native-a', historyMode: 'paginated', path: '/rewound.jsonl' },
+      },
+    })
+    expect(socket.sent.at(-1)).toEqual({
+      id: 3,
+      method: 'thread/turns/list',
+      params: { threadId: 'native-a', itemsView: 'summary', limit: 5 },
+    })
+    socket.message({
+      id: 3,
+      result: {
+        data: [{ items: [{ type: 'agentMessage', phase: 'commentary', text: 'Progress' }] }],
+        nextCursor: 'older',
+      },
+    })
+    expect(socket.sent.at(-1)).toMatchObject({ id: 4, params: { cursor: 'older' } })
+    socket.message({
+      id: 4,
+      result: {
+        data: [
+          {
+            items: [
+              { type: 'agentMessage', phase: 'final_answer', text: 'Retained' },
+              { type: 'agentMessage', phase: 'partial_answer', text: 'Partial' },
+            ],
+          },
+          { items: [{ type: 'agentMessage', text: 'Older answer' }] },
+        ],
+        nextCursor: 'earlier',
+      },
+    })
+    expect(f.signals.findIndex((signal) => signal.resetConversation)).toBeLessThan(
+      f.signals.findIndex((signal) => signal.retainedRecap === 'Retained'),
+    )
+    expect(f.signals.at(-1)).toMatchObject({
+      transcriptPath: '/rewound.jsonl',
+      retainedRecap: 'Retained',
+    })
+    expect(socket.sent.at(-1)?.id).toBe(4)
+  })
+
+  it('leaves the cleared recap empty when no turns are retained', () => {
+    const f = fixture()
+    const socket = f.connect()
+    socket.message({
+      id: 2,
+      result: { thread: { id: 'native-a', historyMode: 'paginated', path: '/empty.jsonl' } },
+    })
+    socket.message({ id: 3, result: { data: [], nextCursor: null } })
+    expect(f.signals.at(-1)).toMatchObject({ resetConversation: true })
+    expect(f.signals.some((signal) => signal.retainedRecap !== undefined)).toBe(false)
+    expect(socket.sent.at(-1)?.id).toBe(3)
+  })
+
+  it('discards history overtaken by a second rewind', () => {
+    const f = fixture()
+    const socket = f.connect()
+    socket.message({
+      id: 2,
+      result: { thread: { id: 'native-a', historyMode: 'paginated', path: '/rewound.jsonl' } },
+    })
+    revert(socket)
+    socket.message({
+      id: 3,
+      result: { data: [{ items: [{ type: 'agentMessage', text: 'Removed answer' }] }] },
+    })
+    expect(f.signals.some((signal) => signal.retainedRecap !== undefined)).toBe(false)
+  })
+
+  it('keeps observing status after a history RPC fails', () => {
+    const f = fixture()
+    const socket = f.connect()
+    socket.message({
+      id: 2,
+      result: { thread: { id: 'native-a', historyMode: 'paginated', path: '/rollout' } },
+    })
+    socket.message({ id: 3, error: { message: 'History unavailable' } })
+    notification(socket, active)
+    expect(socket.readyState).toBe(1)
+    expect(f.status()).toBe('needs-approval')
+  })
+
   it('recovers pending approvals from a snapshot and follows native resolution only', () => {
     const f = fixture()
     const socket = f.connect()

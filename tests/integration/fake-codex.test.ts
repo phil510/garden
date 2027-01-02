@@ -621,7 +621,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
     )
   }, 60_000)
 
-  it('keeps the live pane and its PR watch and clears stale preview data on paginated rewind', async () => {
+  it('keeps the live pane and its PR watch and restores the retained recap on paginated rewind', async () => {
     await withCodex(async (fixture) => {
       const { appDir, url, paneState, restart, shutdown, send, waitForOutput } = fixture
       const { id, tmuxName, sessionName } = await prepareRewind(fixture)
@@ -707,14 +707,14 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
 
       const lastActivity = Date.parse(settings!.timestamp)
       const rewoundRows = await until(
-        'replacement metadata to be read with the discarded preview cleared',
+        'replacement metadata and retained recap to arrive before another prompt',
         () => rows(url),
         (list) =>
           list.some(
             (row) =>
               row.id === id &&
               row.lastActivity === lastActivity &&
-              row.recap === null &&
+              row.recap === 'Response to retained prompt' &&
               row.title === null,
           ),
       )
@@ -739,6 +739,30 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
         backendGeneration: original.backendGeneration,
         transcriptPath: replacementPath,
       })
+    })
+  }, 40_000)
+
+  it('clears the recap when a paginated rewind removes the only answer', async () => {
+    await withCodex(async ({ cwd, url, ready, send, waitForOutput, appDir }) => {
+      const { id, tmuxName } = (await (
+        await post(url, '/sessions', { cwd })
+      ).json()) as NamedSession
+      await ready(tmuxName)
+      await send(tmuxName, 'only prompt')
+      await waitForRecap(url, id, 'only prompt')
+      const originalPath = aliases(appDir)[id]!.transcriptPath
+      await send(tmuxName, '/rewind')
+      await waitForOutput(tmuxName, 'REWIND PAUSED')
+      await send(tmuxName, '/finish-rewind')
+      await waitForOutput(tmuxName, 'REWOUND')
+      const result = await until(
+        'the empty replacement rollout to be projected',
+        () => rows(url),
+        (list) =>
+          aliases(appDir)[id]?.transcriptPath !== originalPath &&
+          list.some((row) => row.id === id && row.recap === null && row.lastActivity > 0),
+      )
+      expect(result.find((row) => row.id === id)).toMatchObject({ liveness: 'live', recap: null })
     })
   }, 40_000)
 
