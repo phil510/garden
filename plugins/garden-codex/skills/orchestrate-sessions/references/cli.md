@@ -64,7 +64,7 @@ Output is a **bare array** of `SessionState` objects — not `{"sessions": [...]
 | field          | meaning                                                                               |
 | -------------- | ------------------------------------------------------------------------------------- |
 | `id`           | Garden UUID, the permanent identifier; store this one                                 |
-| `sessionName`  | current Codex session name, or `null`                                                 |
+| `sessionName`  | always `null`: a Codex session has no name                                            |
 | `cwd`          | working directory the session was created in                                          |
 | `repoRoot`     | git repo root, or `null` if not in a repo                                             |
 | `branch`       | checked-out branch, or `null`                                                         |
@@ -107,10 +107,9 @@ appears under `--swarm`, even though that orchestrator itself does not.
 
 ## Target a session
 
-`<session>` is a tmux name, a full Garden UUID, or an exact current `sessionName`, for `resolve`,
-`send`, `kill`, `resume`, `adopt` and `--session`. Matching is exact. A target that fits more than
-one session is refused with the candidates and their UUIDs on stderr. Keep the UUID for peers you
-track.
+`<session>` is a tmux name or a full Garden UUID, for `resolve`, `send`, `kill`, `resume`, `adopt`
+and `--session`. Matching is exact. A target that fits more than one session is refused with the
+candidates and their UUIDs on stderr. Keep the UUID for peers you track.
 
 ## Resolve a session
 

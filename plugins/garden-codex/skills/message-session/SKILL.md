@@ -3,8 +3,8 @@ name: message-session
 description: >-
   Send a brief, question, report, or handoff to another Codex garden session, including a peer
   you started or the session that briefed you. Use when a recipient is given as a tmux name
-  (`garden-3`), a garden session id or a session name, when the user says "message that session",
-  or when dispatching work after garden new.
+  (`garden-3`) or a garden session id, when the user says "message that session", or when
+  dispatching work after garden new.
 ---
 
 # Messaging another garden session
@@ -45,15 +45,15 @@ name can be reused once its session is gone and a resume can assign a new one. R
 again at each send.
 
 ```sh
-garden resolve <session>          # a tmux name, Garden UUID, or exact session name
+garden resolve <session>          # a tmux name or Garden UUID
 garden resolve <session> --json   # also id, tmuxName, cwd and status
 ```
 
 It confirms the session can take a message and says to use `garden send`, which accepts the same
 targets. Matching is exact. Only exit `0` permits a send:
 
-- **2 — not found.** No garden session has that exact tmux name, UUID or session name. Check it
-  against `garden ls`.
+- **2 — not found.** No garden session has that exact tmux name or UUID. Check it against
+  `garden ls`.
 - **3 — ambiguous.** The candidates are on stderr with their UUIDs. Ask which, or use the UUID you
   stored; never pick one.
 - **4 — found but unreachable.** The session has exited; stderr says how to resume it.
@@ -61,8 +61,8 @@ targets. Matching is exact. Only exit `0` permits a send:
 
 A display title, a native Codex id, or a name from another harness is not a target. Stay in the
 Codex instance selected by the inherited `GARDEN_*` environment. When replying to a peer, use the
-Garden UUID in the `[Message from session …]` header. The `[Message from external shell]` header
-identifies a send without a peer reply address.
+Garden UUID in the `[Message from session <uuid>/<tmux name>]` header. The
+`[Message from external shell]` header identifies a send without a peer reply address.
 
 A misrouted note is worse than an undelivered one: the session that needed the information never
 gets it, and a bystander acts on instructions meant for someone else. Cwd and recency only narrow
