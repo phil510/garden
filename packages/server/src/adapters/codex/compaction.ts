@@ -1,11 +1,52 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+/** Codex lowers this to 90% of the model's window when the window is too small for it. */
+const COMPACT_LIMIT = 217_000
+
+/** Overrides that hold the compaction point against the user's own config. The scope and
+ *  post-turn threshold are alternative ways Codex can be told to compact at another point. */
+export const COMPACTION_ARGUMENTS: readonly string[] = [
+  '-c',
+  `model_auto_compact_token_limit=${COMPACT_LIMIT}`,
+  '-c',
+  'model_auto_compact_token_limit_scope="total"',
+  '-c',
+  'model_post_turn_compact_threshold_percent=0',
+]
+
+export const COMPACTION_EVENTS: readonly string[] = [
+  'SessionStart',
+  'SessionEnd',
+  'UserPromptSubmit',
+  'PostToolUse',
+  'Stop',
+]
+
+/** Writes the status-note hook script and returns its path. */
+export function writeCompactionHook(appDir: string): string {
+  mkdirSync(appDir, { recursive: true })
+  const script = join(appDir, 'codex-compaction.mjs')
+  writeFileSync(script, COMPACTION_SCRIPT, { mode: 0o600 })
+  return script
+}
+
+// Notes live in a private temporary directory per session, because Codex gives a session no
+// scratch directory of its own.
+const COMPACTION_SCRIPT = String.raw`
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, opendir, rmdir, unlink, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, isAbsolute } from 'node:path'
 import { createInterface } from 'node:readline'
 
+const COMPACT_LIMIT = ${COMPACT_LIMIT}
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
-const root = join(tmpdir(), `garden-codex-compaction-${process.getuid()}`)
+const root = join(tmpdir(), 'garden-codex-compaction-' + process.getuid())
+// Codex cannot compact later than this, whatever limit it is given.
+const MAX_WINDOW_SHARE = 0.9
+// Leaves room for the tool results and the note-writing turn that follow the last usage report.
+const WARNING_MARGIN = 40000
 const files = ['compaction-status.md', '.compaction-warned']
 
 async function privateDirectory(path, create = false) {
@@ -68,6 +109,7 @@ async function usage(path, sessionId) {
     })
     let rootSession = false
     let tokens = null
+    let window = Infinity
     for await (const line of lines) {
       let record
       try {
@@ -91,9 +133,10 @@ async function usage(path, sessionId) {
         // Native usage already includes cached/reasoning tokens; cumulative totals count prior turns.
         const count = record.payload.info.last_token_usage?.total_tokens
         tokens = Number.isSafeInteger(count) && count >= 0 ? count : null
+        window = record.payload.info.model_context_window ?? Infinity
       }
     }
-    return rootSession ? tokens : null
+    return rootSession && tokens !== null ? { tokens, window } : null
   } finally {
     await handle.close()
   }
@@ -131,17 +174,19 @@ async function run(input) {
     })
     const note = await regularFile(status)
     const recovery = note?.size
-      ? `Compaction happened. Read your continuity note at ${JSON.stringify(status)} before continuing. Verify its claims against the repository and the durable work files it points to.`
+      ? 'Compaction happened. Read your continuity note at ' + JSON.stringify(status) + ' before continuing. Verify its claims against the repository and the durable work files it points to.'
       : 'Compaction happened, but no continuity note was written. Verify the resumed summary against the repository and durable work files before acting.'
     return context(
       event,
-      `${recovery} Re-check available skills, including those the user named earlier; compaction does not cancel those instructions. Reconcile any live agents before resuming their work: compaction does not imply they stopped.`,
+      recovery + ' Re-check available skills, including those the user named earlier; compaction does not cancel those instructions. Reconcile any live agents before resuming their work: compaction does not imply they stopped.',
     )
   }
   if (await regularFile(marker)) return
   if (event === 'Stop' && input.stop_hook_active) return
-  const tokens = await usage(input.transcript_path, input.session_id)
-  if (tokens === null || tokens < 175000) return
+  const current = await usage(input.transcript_path, input.session_id)
+  if (!current) return
+  const threshold = Math.min(COMPACT_LIMIT, current.window * MAX_WINDOW_SHARE) - WARNING_MARGIN
+  if (!(current.tokens >= threshold)) return
   // Exclusive creation makes simultaneous hook events deliver only one warning per cycle.
   const note = await open(
     status,
@@ -151,7 +196,7 @@ async function run(input) {
   await note.close()
   const claim = await open(marker, 'wx', 0o600)
   await claim.close()
-  const warning = `Context is at or past 175K tokens; compaction may happen soon. Before doing more work, write or overwrite ${JSON.stringify(status)} with roughly 40 lines: your goal, key decisions and why, skills invoked or named by the user, current state, next step, live agent identities and assignments, and pointers to durable work files. This note helps you continue after compaction; write for a reader with no memory of this conversation.`
+  const warning = 'Context is at or past ' + Math.floor(threshold / 1000) + 'K tokens; compaction may happen soon. Before doing more work, write or overwrite ' + JSON.stringify(status) + ' with roughly 40 lines: your goal, key decisions and why, skills invoked or named by the user, current state, next step, live agent identities and assignments, and pointers to durable work files. This note helps you continue after compaction; write for a reader with no memory of this conversation.'
   // Stop has no additionalContext channel: blocking once supplies native continuation feedback.
   return event === 'Stop' ? { decision: 'block', reason: warning } : context(event, warning)
 }
@@ -160,7 +205,8 @@ try {
   let input = ''
   for await (const chunk of process.stdin) input += chunk
   const result = await run(JSON.parse(input))
-  if (result) process.stdout.write(`${JSON.stringify(result)}\n`)
+  if (result) process.stdout.write(JSON.stringify(result) + '\n')
 } catch {
   // Continuity is best-effort; missing transcripts or unwritable temp storage must not stop work.
 }
+`

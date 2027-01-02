@@ -12,12 +12,12 @@ import {
   readdirSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { writeCompactionHook } from './compaction.js'
 
 const session = '019aa111-1111-7111-8111-111111111111'
 const second = '019aa222-2222-7222-8222-222222222222'
-const script = resolve('plugins/garden-codex/hooks/compaction.mjs')
 function output(text: string) {
   return JSON.parse(text) as {
     decision?: string
@@ -26,13 +26,14 @@ function output(text: string) {
   }
 }
 let temp: string
+let script: string
 let root: string
 let transcript: string
 const record = (type: string, payload: unknown) =>
   JSON.stringify({ timestamp: '2026-11-16T12:00:00Z', type, payload })
 const meta = (id = session, source: unknown = 'cli') =>
   record('session_meta', { id, session_id: id, source, cli_version: '0.169.0' })
-const usage = (tokens: unknown) =>
+const usage = (tokens: unknown, window = 258400) =>
   record('event_msg', {
     type: 'token_count',
     info: {
@@ -44,7 +45,7 @@ const usage = (tokens: unknown) =>
         reasoning_output_tokens: 10000,
         total_tokens: tokens,
       },
-      model_context_window: 1000000,
+      model_context_window: window,
     },
     rate_limits: null,
   })
@@ -87,17 +88,18 @@ function note(id = session) {
 
 beforeEach(() => {
   temp = mkdtempSync(join(tmpdir(), 'garden-codex-compaction-test-'))
+  script = writeCompactionHook(join(temp, 'app'))
   root = join(temp, `garden-codex-compaction-${process.getuid!()}`)
   transcript = join(temp, 'rollout.jsonl')
-  rollout(meta(), usage(175000))
+  rollout(meta(), usage(177000))
 })
 afterEach(() => rmSync(temp, { recursive: true, force: true }))
 
 describe('Codex compaction hooks', () => {
   it('uses the last native usage total without double-counting cached or reasoning tokens', () => {
-    rollout(meta(), usage(174999))
+    rollout(meta(), usage(176999))
     expect(hook()).toBe('')
-    rollout(meta(), usage(175000))
+    rollout(meta(), usage(177000))
     const result = output(hook())
     expect(result.hookSpecificOutput).toMatchObject({ hookEventName: 'PostToolUse' })
     expect(result.hookSpecificOutput.additionalContext).toContain(note())
@@ -105,6 +107,13 @@ describe('Codex compaction hooks', () => {
     expect(statSync(note()).mode & 0o777).toBe(0o600)
     expect(hook('UserPromptSubmit')).toBe('')
     expect(hook('Stop')).toBe('')
+  })
+
+  it('warns ahead of the earlier compaction point of a smaller model', () => {
+    rollout(meta(), usage(69000, 121600))
+    expect(hook()).toBe('')
+    rollout(meta(), usage(70000, 121600))
+    expect(output(hook()).hookSpecificOutput.additionalContext).toContain('69K')
   })
 
   it('blocks Stop only once and resets at compact recovery without copying the note', () => {
@@ -120,11 +129,11 @@ describe('Codex compaction hooks', () => {
     expect(existsSync(marker())).toBe(false)
     rollout(
       meta(),
-      usage(175000),
+      usage(177000),
       record('compacted', { message: 'summary', replacement_history: [] }),
     )
     expect(hook()).toBe('')
-    rollout(meta(), record('compacted', { message: 'summary' }), usage(175001))
+    rollout(meta(), record('compacted', { message: 'summary' }), usage(177001))
     expect(output(hook('UserPromptSubmit')).hookSpecificOutput.hookEventName).toBe(
       'UserPromptSubmit',
     )
@@ -138,7 +147,7 @@ describe('Codex compaction hooks', () => {
   it('keeps sessions isolated and removes only the ending session', () => {
     hook()
     writeFileSync(note(), 'first')
-    rollout(meta(second), usage(175000))
+    rollout(meta(second), usage(177000))
     hook('PostToolUse', { session_id: second })
     writeFileSync(note(second), 'second')
     expect(hook('SessionEnd')).toBe('')
@@ -161,9 +170,9 @@ describe('Codex compaction hooks', () => {
     expect(hook('PostToolUse', { agent_id: second })).toBe('')
     expect(hook('SubagentStop')).toBe('')
     for (const lines of [
-      [meta(session, { subagent: { thread_spawn: { parent_thread_id: second } } }), usage(175000)],
-      [meta(second), usage(175000)],
-      [meta(), usage(175000), usage('175000')],
+      [meta(session, { subagent: { thread_spawn: { parent_thread_id: second } } }), usage(177000)],
+      [meta(second), usage(177000)],
+      [meta(), usage(177000), usage('177000')],
       [meta(), usage(-1)],
       [meta(), '{broken'],
     ]) {
@@ -177,11 +186,11 @@ describe('Codex compaction hooks', () => {
     rollout(
       meta(),
       '{broken',
-      usage(175000),
+      usage(177000),
       record('event_msg', { type: 'token_count', info: null, rate_limits: {} }),
       '{partial',
     )
-    expect(output(hook()).hookSpecificOutput.additionalContext).toContain('175K')
+    expect(output(hook()).hookSpecificOutput.additionalContext).toContain('177K')
   })
 
   it('rejects traversal and symlinked storage without modifying their targets', () => {
@@ -216,7 +225,7 @@ describe('Codex compaction hooks', () => {
 
   it('prunes old owned sessions while recent hook activity protects a long-lived session', () => {
     hook()
-    rollout(meta(second), usage(175000))
+    rollout(meta(second), usage(177000))
     hook('PostToolUse', { session_id: second })
     const old = new Date(Date.now() - 8 * 86400000)
     utimesSync(directory(), old, old)

@@ -3,6 +3,7 @@ import { join, relative, sep } from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { parseClaudeHook } from './hooks.js'
 import { claudeCommand, type ClaudeLaunchOptions } from './commands.js'
+import { COMPACTION_SETTINGS, writeCompactionHook } from './compaction.js'
 import { parseTranscript } from './transcript.js'
 import { inScopeDirs } from './slug.js'
 import type { TranscriptParse } from '../../domain/transcript.js'
@@ -89,6 +90,8 @@ interface HookMatcherGroup {
   readonly hooks: readonly HookCommand[]
 }
 export interface ClaudeSettings {
+  readonly autoCompactEnabled?: boolean
+  readonly env?: Readonly<Record<string, string>>
   readonly hooks: Readonly<Record<string, readonly HookMatcherGroup[]>>
 }
 
@@ -122,12 +125,44 @@ export function claudeSettings(): ClaudeSettings {
   return { hooks }
 }
 
-/** Writes the hook overlay, replacing any previous copy, and returns its path. */
-export function writeClaudeSettings(appDir: string): string {
+/** Adds the compaction point and the status-note hooks that run around it. */
+export function withCompaction(settings: ClaudeSettings, command: string): ClaudeSettings {
+  const hooks: Record<string, readonly HookMatcherGroup[]> = { ...settings.hooks }
+  const add = (event: string, matcher?: string) => {
+    hooks[event] = [
+      ...(hooks[event] ?? []),
+      {
+        ...(matcher === undefined ? {} : { matcher }),
+        hooks: [{ type: 'command', command, timeout: 10 }],
+      },
+    ]
+  }
+  add('PostToolUse', '*')
+  add('UserPromptSubmit')
+  add('Stop')
+  add('SessionStart', 'compact')
+  return { ...COMPACTION_SETTINGS, hooks }
+}
+
+/** Writes one overlay per compaction choice and returns their paths. Separate files, because a
+ *  launch picks one and must not change the settings a running session was started with. */
+export function writeClaudeSettings(appDir: string): {
+  readonly plain: string
+  readonly compaction: string
+} {
   mkdirSync(appDir, { recursive: true })
-  const path = join(appDir, 'claude-settings.json')
-  writeFileSync(path, `${JSON.stringify(claudeSettings(), null, 2)}\n`, 'utf8')
-  return path
+  const write = (name: string, settings: ClaudeSettings) => {
+    const path = join(appDir, name)
+    writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`, 'utf8')
+    return path
+  }
+  return {
+    plain: write('claude-settings.json', claudeSettings()),
+    compaction: write(
+      'claude-settings-compaction.json',
+      withCompaction(claudeSettings(), writeCompactionHook(appDir)),
+    ),
+  }
 }
 
 /** Large enough to hold many lines of an ordinary conversation, small enough that
@@ -246,16 +281,19 @@ export function createClaudeHarness(options: {
   readonly appDir: string
   readonly logger: { warn(message: string): void }
   readonly readCommand: () => readonly string[]
+  /** Read at each launch, so a saved change reaches the next new or resumed session. */
+  readonly manageCompaction: () => boolean
   readonly transcriptsDir: string
   readonly roots: readonly string[]
   readonly sessionsDir: string
 }) {
-  const settingsPath = writeClaudeSettings(options.appDir)
+  const settings = writeClaudeSettings(options.appDir)
+  const settingsPath = () => (options.manageCompaction() ? settings.compaction : settings.plain)
   return {
     spawnCommand: (request: ClaudeLaunchOptions) =>
-      claudeCommand(options.readCommand(), 'spawn', settingsPath, request),
+      claudeCommand(options.readCommand(), 'spawn', settingsPath(), request),
     resumeCommand: (request: ClaudeLaunchOptions) =>
-      claudeCommand(options.readCommand(), 'resume', settingsPath, request),
+      claudeCommand(options.readCommand(), 'resume', settingsPath(), request),
     parseHook: parseClaudeHook,
     transcripts: createClaudeLayout(options.transcriptsDir, options.roots, options.logger),
     readSessionMetadata: () => readClaudeSessionNames(options.sessionsDir),

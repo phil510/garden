@@ -10,6 +10,7 @@ const request = {
   ignoreAuthors: [],
   quietWindowMinutes: 3,
   pollIntervalMinutes: 5,
+  manageCompaction: true,
 }
 const reread: SettingsResponse = {
   harness: 'claude',

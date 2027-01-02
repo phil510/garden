@@ -2,6 +2,7 @@ import type { SettingsRequest, SettingsResponse } from '@garden/shared'
 import {
   isLaunchCommand,
   isIgnoreAuthors,
+  isManageCompaction,
   isPollIntervalMinutes,
   isQuietWindowMinutes,
 } from '../config.js'
@@ -31,6 +32,7 @@ export function getSettings(deps: SettingsDeps): SettingsResponse {
     ignoreAuthors: [...file.ignoreAuthors],
     quietWindowMinutes: file.quietWindowMinutes,
     pollIntervalMinutes: file.pollIntervalMinutes,
+    manageCompaction: file.manageCompaction,
   }
 }
 
@@ -41,6 +43,7 @@ const WRITABLE_KEYS = [
   'ignoreAuthors',
   'quietWindowMinutes',
   'pollIntervalMinutes',
+  'manageCompaction',
 ] as const
 
 const VALID_VALUE: Record<(typeof WRITABLE_KEYS)[number], (value: unknown) => boolean> = {
@@ -50,6 +53,7 @@ const VALID_VALUE: Record<(typeof WRITABLE_KEYS)[number], (value: unknown) => bo
   ignoreAuthors: isIgnoreAuthors,
   quietWindowMinutes: isQuietWindowMinutes,
   pollIntervalMinutes: isPollIntervalMinutes,
+  manageCompaction: isManageCompaction,
 }
 
 /** The first problem with `body` as a settings patch, or null when it is a non-empty subset of

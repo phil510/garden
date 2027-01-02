@@ -10,14 +10,6 @@ PR ready, watches it through merge and cleans up. In a Codex Garden session, ask
 run as native Codex subagents, each reading its bundled role prompt in its own context. The parent
 waits for their reports and advances each run through the authorized stages.
 
-The plugin also ships compaction hooks that require Node 22. The first tool completion, prompt
-submission or end of turn that sees context reach 175K tokens asks the agent to write a continuity
-note with the goal, decisions, current state, next step, named skills and live workers. A warning at
-end of turn blocks `Stop` once so the agent can write the note. After compaction, `SessionStart`
-points the agent to the note to read in full and resets the warning marker. The note lives in a
-private per-session directory under `os.tmpdir()/garden-codex-compaction-<uid>/`. The session-end hook
-removes it, and session start checks up to 100 entries for directories inactive for more than a week.
-
 ## The watch-digest forwarder
 
 In the Codex Garden pane that owns the watch, `watch-pr` starts
@@ -87,8 +79,4 @@ The simplifier reports findings for the implementer to act on. See the
 The optional review loop defaults to `none`. An unavailable configured loop leaves the PR
 in draft until the user decides whether to proceed to ready. Merge defaults to asking the user.
 
-The 175K warning assumes you configured auto-compaction at 200K. The plugin reads the latest
-native `event_msg/token_count` record's `info.last_token_usage.total_tokens`, which includes cached
-and reasoning tokens, and resets the meter at compaction. Native compaction can account for context
-the hook cannot see, so the warning is best effort. See the
-[plugin maintenance guide](../maintaining.md) before changing these workflows.
+See the [plugin maintenance guide](../maintaining.md) before changing these workflows.

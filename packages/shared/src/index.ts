@@ -276,6 +276,8 @@ export interface SettingsResponse {
   quietWindowMinutes: number
   /** Minutes between PR polls. */
   pollIntervalMinutes: number
+  /** Whether garden sets the compaction point and runs the status-note hooks for its sessions. */
+  manageCompaction: boolean
 }
 /** Body of `PUT /settings`: any non-empty subset of the writable keys. */
 export type SettingsRequest = Partial<
@@ -287,6 +289,7 @@ export type SettingsRequest = Partial<
     | 'ignoreAuthors'
     | 'quietWindowMinutes'
     | 'pollIntervalMinutes'
+    | 'manageCompaction'
   >
 >
 export const WATCH_KINDS = [

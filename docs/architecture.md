@@ -46,11 +46,12 @@ changing one.
   terminal with `tmux -L garden-claude attach -t <name>`. Reversing this rewrites the process model,
   resume and the liveness derivation.
 - **Per-process overlay.** Garden writes its configuration and identity state under `appDir`,
-  and injects hooks into each process rather than editing the user's harness configuration.
-  Claude receives `--settings <appDir>/claude-settings.json`; its `~/.claude/` tree stays read-only.
-  Codex receives hook configuration on a private per-session backend. Hook trust is approved
-  through Codex's native UI and persisted by Codex; Garden never writes trust records.
-  The separately installed plugins remain opt-in.
+  and injects hooks and the [compaction point](../README.md#compaction) into each process rather
+  than editing the user's harness configuration. Claude receives one of two settings files from
+  `<appDir>` through `--settings`, with or without compaction; its `~/.claude/` tree stays
+  read-only. Codex receives the same overlay as arguments to a private per-session backend. Hook
+  trust is approved through Codex's native UI and persisted by Codex; Garden never writes trust
+  records. The separately installed plugins remain opt-in.
 - **Loopback only, no auth.** The server listens on `127.0.0.1`, fixed in `config.ts`.
   The file tree and its previews use a session or listed project scope. The absolute file
   preview route can read files anywhere Garden has OS read access and requires a loopback
@@ -220,9 +221,9 @@ app directory together; CLI commands and spawned panes use that full resolution.
 [Configuration](../README.md#configuration) for selection, defaults and overrides.
 
 `HarnessPort` in `app/ports.ts` is selected in `main.ts`. It owns spawn and resume argv
-(including model, effort and permission mode), the per-process hook overlay, native hook
-validation and translation, transcript listing/path acceptance/record reading, session metadata,
-and the status to register at launch. Native protocol translation belongs to the selected harness adapter, including pure parsers
+(including model, effort and permission mode), the per-process overlay of hooks and compaction
+settings, native hook validation and translation, transcript listing/path acceptance/record
+reading, session metadata, and the status to register at launch. Native protocol translation belongs to the selected harness adapter, including pure parsers
 and command builders. App code sees only its `HarnessPort`; `main.ts` supplies the adapter.
 Adapters satisfy consumer ports structurally, without importing `app/`.
 

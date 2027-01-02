@@ -18,6 +18,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
 import type { EffortLevel } from '@garden/shared'
 import type { PermissionMode } from '../../config.js'
+import { COMPACTION_ARGUMENTS, COMPACTION_EVENTS, writeCompactionHook } from './compaction.js'
 import { codexHook, codexSignal } from './hooks.js'
 import { codexLauncherCommand, readCodexEndpoint } from './launcher.js'
 import { observeNativeStatus, type NativeBinding } from './nativeStatus.js'
@@ -53,6 +54,8 @@ interface Options {
   transcriptRoots: readonly string[]
   command?: readonly string[]
   readCommand?: () => readonly string[]
+  /** Read at each launch, so a saved change reaches the next new or resumed session. */
+  manageCompaction: () => boolean
   logger: { warn(message: string): void }
   /** The real read can be delayed independently of a rebind in tests. */
   readText?: (path: string) => Promise<string>
@@ -90,7 +93,7 @@ function allocateName(cwd: string, id: string, taken: ReadonlySet<string>): stri
 export function createCodexHarness(options: Options) {
   const aliasPath = join(options.appDir, 'codex-aliases.json')
   const spoolDir = join(options.appDir, 'codex-session-start-spool')
-  const hookArguments = codexHookArguments(options.appDir)
+  const overlay = codexOverlayArguments(options.appDir)
   const readCommand =
     options.readCommand ?? (() => (options.command?.length ? options.command : ['codex']))
   const readText = options.readText ?? ((path: string) => readFile(path, 'utf8'))
@@ -336,7 +339,7 @@ export function createCodexHarness(options: Options) {
       backendCommand: [
         ...readCommand(),
         'app-server',
-        ...hookArguments,
+        ...(options.manageCompaction() ? overlay.compaction : overlay.plain),
         ...Object.entries(shellContext).flatMap(([name, value]) => [
           '-c',
           `shell_environment_policy.set.${name}=${JSON.stringify(value)}`,
@@ -638,13 +641,31 @@ function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`
 }
 
-export function codexHookArguments(appDir: string): readonly string[] {
+/** The `-c` overlay for each compaction choice. Codex remembers hook approval by position and
+ *  exact definition, so the status group stays first and identical in both, and the compaction
+ *  command carries nothing that changes between releases. */
+export function codexOverlayArguments(appDir: string): {
+  readonly plain: readonly string[]
+  readonly compaction: readonly string[]
+} {
   mkdirSync(appDir, { recursive: true })
   const script = join(appDir, 'codex-hook.cjs')
   writeFileSync(script, HOOK_SCRIPT, { mode: 0o600 })
   const command = `${shellQuote(process.execPath)} ${shellQuote(script)} ${shellQuote(join(appDir, 'codex-session-start-spool'))} || true`
-  return EVENTS.flatMap((event) => [
-    '-c',
-    `hooks.${event}=[{hooks=[{type="command",command=${JSON.stringify(command)},timeout=2}]}]`,
-  ])
+  const compactionCommand = `${shellQuote(process.execPath)} ${shellQuote(writeCompactionHook(appDir))} || true`
+  const group = (run: string, timeout: number) =>
+    `{hooks=[{type="command",command=${JSON.stringify(run)},timeout=${timeout}}]}`
+  const status = group(command, 2)
+  const eventGroups = (event: string) =>
+    COMPACTION_EVENTS.includes(event)
+      ? // Codex allows SessionEnd hooks at most 3 seconds and shows a warning above that.
+        `${status},${group(compactionCommand, event === 'SessionEnd' ? 3 : 10)}`
+      : status
+  return {
+    plain: EVENTS.flatMap((event) => ['-c', `hooks.${event}=[${status}]`]),
+    compaction: [
+      ...COMPACTION_ARGUMENTS,
+      ...EVENTS.flatMap((event) => ['-c', `hooks.${event}=[${eventGroups(event)}]`]),
+    ],
+  }
 }
