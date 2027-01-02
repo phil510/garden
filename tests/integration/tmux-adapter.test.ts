@@ -179,6 +179,13 @@ describe('the tmux adapter', () => {
     })
   })
 
+  it('rejects a connection error that does not establish that the socket is absent', async () => {
+    await withTmuxServer(async (target) => {
+      const invalidSocket = target.socket.padEnd(256, 'x')
+      await expect(listPanes({ ...target, socket: invalidSocket })).rejects.toThrow(invalidSocket)
+    })
+  })
+
   it('brings a dead pane back to life in place with respawn-pane', async () => {
     await withTmuxServer(async (target) => {
       await newSession(target, {

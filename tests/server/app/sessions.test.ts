@@ -63,7 +63,14 @@ function fakeTmux(overrides: Partial<TmuxPort> = {}): TmuxPort {
  *  `updateOverlay`, for tests (e.g. spawn recording) that don't override it. */
 function fakeProjection(sessions: SessionState[] = [], overrides: Partial<Projection> = {}) {
   const dispatched: GardenEvent[] = []
-  let current = emptyOverlay
+  let current: OverlayState = {
+    ...emptyOverlay,
+    tmuxNames: Object.fromEntries(
+      sessions.flatMap((session) =>
+        session.tmuxName === null ? [] : [[session.id, session.tmuxName]],
+      ),
+    ),
+  }
   const projection: Projection = {
     sessions: () => sessions,
     uiState: () => {
@@ -73,6 +80,7 @@ function fakeProjection(sessions: SessionState[] = [], overrides: Partial<Projec
     updateUiState: () => {
       throw new Error('not used by this test')
     },
+    retainSession: () => () => undefined,
     subscribe: () => () => undefined,
     subscribeUiState: () => () => undefined,
     overlay: () => current,

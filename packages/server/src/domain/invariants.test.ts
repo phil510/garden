@@ -235,6 +235,11 @@ const everyVariant: Record<GardenEvent['type'], GardenEvent> = {
   },
   'repo-root-resolved': rootResolved,
   'branch-resolved': branchResolved,
+  'session-retention-sweep': {
+    type: 'session-retention-sweep',
+    cutoff: 0,
+    protectedIds: new Set(),
+  },
   'harness-signal': {
     type: 'harness-signal',
     signal: aHarnessSignal({ sessionId: 'sid-1', reported: { status: 'working', reason: null } }),

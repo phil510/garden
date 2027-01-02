@@ -14,6 +14,7 @@ function fakeProjection(overrides: Partial<Projection> = {}): Projection {
     uiState: () => baseUiState,
     dispatch: () => undefined,
     updateUiState: () => undefined,
+    retainSession: () => () => undefined,
     subscribe: () => () => undefined,
     subscribeUiState: () => () => undefined,
     overlay: () => {

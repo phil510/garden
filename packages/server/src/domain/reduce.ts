@@ -1,4 +1,5 @@
 import type { SessionMap, SessionState, WatchSummary } from '@garden/shared'
+import { expireSessions } from './sessionRetention.js'
 import { deriveLiveness } from './sessions.js'
 import type { GardenEvent, GardenState, TmuxSessionFact, TranscriptRecord } from './types.js'
 
@@ -143,6 +144,8 @@ export function reduce(state: GardenState, event: GardenEvent): GardenState {
       const next = event.records.reduce(foldTranscript, state)
       return next === state ? state : rederive(next)
     }
+    case 'session-retention-sweep':
+      return expireSessions(state, event.cutoff, event.protectedIds)
     case 'repo-root-resolved':
       return rederive({
         ...state,

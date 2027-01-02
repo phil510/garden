@@ -1,9 +1,15 @@
 import { tmpdir } from 'node:os'
-import type { SendSessionMessageRequest } from '@garden/shared'
+import { aHarnessSignal } from '../domain/signals.fixture.js'
+import { DEFAULT_UI_STATE, type SendSessionMessageRequest } from '@garden/shared'
 import { aSession } from '@garden/shared/fixtures'
 import { describe, expect, it, vi } from 'vitest'
-import type { Projection } from './projection.js'
-import type { HarnessLaunchRequest, TmuxNewSessionRequest, TmuxPort } from './ports.js'
+import { createProjection, type Projection } from './projection.js'
+import type {
+  HarnessLaunchRequest,
+  OverlayState,
+  TmuxNewSessionRequest,
+  TmuxPort,
+} from './ports.js'
 import { fakeHarness } from './harness.fixture.js'
 import { AmbiguousSessionNameError, SessionMessagingError, SessionNotFoundError } from './errors.js'
 import { createSession, killSession, resumeSession, sendSessionMessage } from './sessions.js'
@@ -13,7 +19,11 @@ describe('createSession harness boundary', () => {
     const command = ['vendor-launch', 'opaque-native-argument']
     const spawnCommand = vi.fn<(request: HarnessLaunchRequest) => readonly string[]>(() => command)
     const dispatch = vi.fn()
-    const projection = { dispatch, sessions: () => [] } as unknown as Projection
+    const projection = {
+      dispatch,
+      overlay: () => ({ tmuxNames: {} }),
+      retainSession: () => () => undefined,
+    } as unknown as Projection
     let finishLaunch: (() => void) | undefined
     const newSession = vi.fn<(request: TmuxNewSessionRequest) => Promise<void>>(
       () =>
@@ -73,7 +83,11 @@ describe('createSession harness boundary', () => {
     } as unknown as TmuxPort
     await createSession(
       {
-        projection: { dispatch: vi.fn(), sessions: () => [] } as unknown as Projection,
+        projection: {
+          dispatch: vi.fn(),
+          overlay: () => ({ tmuxNames: {} }),
+          retainSession: () => () => undefined,
+        } as unknown as Projection,
         tmux,
         harness: { ...fakeHarness(), spawnCommand },
         serverPort: 4310,
@@ -94,7 +108,11 @@ describe('createSession harness boundary', () => {
     await expect(
       createSession(
         {
-          projection: { dispatch, sessions: () => [] } as unknown as Projection,
+          projection: {
+            dispatch,
+            overlay: () => ({ tmuxNames: {} }),
+            retainSession: () => () => undefined,
+          } as unknown as Projection,
           tmux,
           harness: {
             ...fakeHarness(),
@@ -114,6 +132,120 @@ describe('createSession harness boundary', () => {
   })
 })
 
+describe('session operation during retention', () => {
+  function fixture(cwd: string, tmuxName: string) {
+    let overlay: OverlayState = {
+      version: 2,
+      tmuxNames: { older: tmuxName },
+      ui: DEFAULT_UI_STATE,
+      watches: [],
+      alerts: [],
+      digests: [],
+      pipes: {},
+      reviews: { links: {} },
+    }
+    const projection = createProjection({
+      read: () => overlay,
+      write: (next) => {
+        overlay = next
+      },
+    })
+    projection.dispatch({ type: 'store-loaded', tmuxNames: overlay.tmuxNames })
+    function writeActivity(lastActivity: number) {
+      projection.dispatch({
+        type: 'transcript-changed',
+        path: '/transcript.jsonl',
+        record: {
+          sessionId: 'older',
+          cwd,
+          lastActivity,
+          title: 'Original title',
+          lastPrompt: null,
+          recap: 'Original recap',
+        },
+      })
+    }
+    writeActivity(1)
+    return { projection, writeActivity }
+  }
+
+  it('does not let an expired mapping claim a new session pane when its transcript returns', async () => {
+    const { projection, writeActivity } = fixture('/project', 'project')
+    projection.prepareSessionSweep(Date.now())()
+    const tmux = {
+      listPanes: () => Promise.resolve([]),
+      newSession: () => Promise.resolve(),
+    } as unknown as TmuxPort
+    const created = await createSession(
+      { projection, tmux, harness: fakeHarness(), serverPort: 4310 },
+      { cwd: '/project' },
+    )
+    projection.dispatch({
+      type: 'tmux-snapshot',
+      sessions: [{ name: created.tmuxName, paneDead: false, exitCode: null }],
+    })
+    writeActivity(Date.now())
+
+    expect(projection.sessions()).toEqual([
+      expect.objectContaining({ id: created.id, liveness: 'live' }),
+      expect.objectContaining({ id: 'older', liveness: 'dead' }),
+    ])
+  })
+
+  it('retains an early launch signal while tmux is still starting the session', async () => {
+    const { projection } = fixture('/project', 'older')
+    const newSession = ({ sessionId, cwd }: TmuxNewSessionRequest) => {
+      projection.dispatch({
+        type: 'harness-signal',
+        signal: aHarnessSignal({
+          sessionId,
+          cwd,
+          reported: { status: 'needs-approval', reason: null },
+        }),
+      })
+      projection.prepareSessionSweep(Date.now())()
+      return Promise.resolve()
+    }
+    const tmux = { listPanes: () => Promise.resolve([]), newSession } as unknown as TmuxPort
+    const created = await createSession(
+      { projection, tmux, harness: fakeHarness(), serverPort: 4310 },
+      { cwd: '/project' },
+    )
+    projection.dispatch({
+      type: 'tmux-snapshot',
+      sessions: [{ name: created.tmuxName, paneDead: false, exitCode: null }],
+    })
+    expect(projection.sessions()[0]).toMatchObject({ id: created.id, status: 'needs-approval' })
+  })
+
+  it('holds the projected transcript during resume and releases it if launch fails', async () => {
+    const { projection } = fixture(tmpdir(), 'old-pane')
+    const failure = new Error('could not launch')
+    const tmux = {
+      listPanes: () => Promise.resolve([]),
+      newSession: () => {
+        projection.prepareSessionSweep(Date.now())()
+        expect(projection.sessions()[0]).toMatchObject({ recap: 'Original recap' })
+        return Promise.reject(failure)
+      },
+    } as unknown as TmuxPort
+    await expect(
+      resumeSession(
+        {
+          projection,
+          tmux,
+          harness: fakeHarness(),
+          serverPort: 4310,
+          git: { repoRoot: vi.fn(), isBareRepository: vi.fn() },
+        },
+        { id: 'older' },
+      ),
+    ).rejects.toBe(failure)
+    projection.prepareSessionSweep(Date.now())()
+    expect(projection.sessions()).toEqual([])
+  })
+})
+
 describe('session operation targets', () => {
   const id = 'c8567654-97b1-45d1-ab73-854fda26e1e5'
   const sessionName = 'Scout / Review'
@@ -126,6 +258,8 @@ describe('session operation targets', () => {
     const updateOverlay = vi.fn()
     const projection = {
       sessions: () => rows,
+      overlay: () => ({ tmuxNames: {} }),
+      retainSession: () => () => undefined,
       dispatch,
       placementOf,
       updateOverlay,

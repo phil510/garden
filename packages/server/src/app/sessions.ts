@@ -68,29 +68,23 @@ export function findSession(projection: Projection, id: string): SessionState {
   return session
 }
 
-/** Every tmux name currently in use, from the two sources that can each hold one the
- *  other doesn't: the projection's own sessions, and every live pane tmux reports —
- *  the pane list is what catches a session the projection has lost track of (a dead
- *  or never-transcribed pane still holding its name). `excludeId` drops the session
- *  being resumed, whose own stale name must not block reusing it. */
+/** Reserve persisted mappings as well as current pane names. An expired row can return
+ *  on a transcript write and must not pick up another session's pane via its old name. */
 function takenTmuxNames(
   projection: Projection,
   panes: readonly TmuxPaneFact[],
   excludeId?: string,
 ): string[] {
   return [
-    ...projection
-      .sessions()
-      .filter((session) => session.id !== excludeId)
-      .map((session) => session.tmuxName)
-      .filter((name): name is string => name !== null),
+    ...Object.entries(projection.overlay().tmuxNames)
+      .filter(([id]) => id !== excludeId)
+      .map(([, name]) => name),
     ...panes.map((pane) => pane.session),
   ]
 }
 
 /**
- * Mints a session id, derives a tmux name unique against every session the
- * projection already knows about, and starts tmux running the harness before the
+ * Mints a session id, chooses an available tmux name and starts the harness before the
  * session is registered — a tmux failure must never produce a session with no
  * process behind it.
  */
@@ -113,31 +107,37 @@ export async function createSession(
     ...(request.prompt === undefined ? {} : { prompt: request.prompt }),
     ...(permissionMode === undefined ? {} : { permissionMode }),
   }
-  const command = harness.spawnCommand(launchRequest)
-  const launch = harness.beforeLaunch?.(launchRequest)
+  const release = projection.retainSession(id)
+  let name: { sessionName?: string }
   try {
-    await tmux.newSession({
-      name: tmuxName,
-      cwd: request.cwd,
-      port: serverPort,
-      sessionId: id,
-      command,
-    })
-  } catch (error) {
-    launch?.rollback()
-    throw error
-  }
-  const reported = launch === undefined ? harness.initialStatus : launch.registrationStatus()
-  const name = launch?.sessionName === undefined ? {} : { sessionName: launch.sessionName }
+    const command = harness.spawnCommand(launchRequest)
+    const launch = harness.beforeLaunch?.(launchRequest)
+    try {
+      await tmux.newSession({
+        name: tmuxName,
+        cwd: request.cwd,
+        port: serverPort,
+        sessionId: id,
+        command,
+      })
+    } catch (error) {
+      launch?.rollback()
+      throw error
+    }
+    const reported = launch === undefined ? harness.initialStatus : launch.registrationStatus()
+    name = launch?.sessionName === undefined ? {} : { sessionName: launch.sessionName }
 
-  projection.dispatch({
-    type: 'session-registered',
-    id,
-    tmuxName,
-    cwd: request.cwd,
-    ...name,
-    ...(reported === undefined ? {} : { reported }),
-  })
+    projection.dispatch({
+      type: 'session-registered',
+      id,
+      tmuxName,
+      cwd: request.cwd,
+      ...name,
+      ...(reported === undefined ? {} : { reported }),
+    })
+  } finally {
+    release()
+  }
 
   const result = { id, tmuxName, ...name }
   if (request.callerSessionId === undefined) return result
@@ -179,50 +179,55 @@ export async function resumeSession(
   const { git, tmux, projection, serverPort, harness, permissionMode } = deps
   const session = resolveSessionTarget(projection.sessions(), request.id)
   const { id } = session
-  const cwd = await resumeDirectory(git, session)
-  const launchRequest = {
-    id,
-    cwd,
-    ...(request.model === undefined ? {} : { model: request.model }),
-    ...(request.effort === undefined ? {} : { effort: request.effort }),
-    ...(permissionMode === undefined ? {} : { permissionMode }),
-  }
-  const panes = await tmux.listPanes()
-  const priorName = session.tmuxName
-
-  const launch = harness.beforeLaunch?.(launchRequest)
-  const reusePane = priorName !== null && panes.some((pane) => pane.session === priorName)
-  const tmuxName = reusePane
-    ? priorName
-    : deriveTmuxName(cwd, takenTmuxNames(projection, panes, id))
+  const release = projection.retainSession(id)
   try {
-    const command = harness.resumeCommand(launchRequest)
-    if (reusePane) await tmux.respawnPane({ name: tmuxName, cwd, command })
-    else
-      await tmux.newSession({
-        name: tmuxName,
-        cwd,
-        port: serverPort,
-        sessionId: session.id,
-        command,
-      })
-  } catch (error) {
-    launch?.rollback()
-    throw error
+    const cwd = await resumeDirectory(git, session)
+    const launchRequest = {
+      id,
+      cwd,
+      ...(request.model === undefined ? {} : { model: request.model }),
+      ...(request.effort === undefined ? {} : { effort: request.effort }),
+      ...(permissionMode === undefined ? {} : { permissionMode }),
+    }
+    const panes = await tmux.listPanes()
+    const priorName = session.tmuxName
+
+    const launch = harness.beforeLaunch?.(launchRequest)
+    const reusePane = priorName !== null && panes.some((pane) => pane.session === priorName)
+    const tmuxName = reusePane
+      ? priorName
+      : deriveTmuxName(cwd, takenTmuxNames(projection, panes, id))
+    try {
+      const command = harness.resumeCommand(launchRequest)
+      if (reusePane) await tmux.respawnPane({ name: tmuxName, cwd, command })
+      else
+        await tmux.newSession({
+          name: tmuxName,
+          cwd,
+          port: serverPort,
+          sessionId: session.id,
+          command,
+        })
+    } catch (error) {
+      launch?.rollback()
+      throw error
+    }
+    const reported = launch === undefined ? harness.initialStatus : launch.registrationStatus()
+    const name = launch?.sessionName === undefined ? {} : { sessionName: launch.sessionName }
+    projection.dispatch({
+      type: 'session-registered',
+      id,
+      tmuxName,
+      cwd,
+      ...name,
+      ...(reported === undefined ? {} : { reported }),
+    })
+    unarchiveResumedSwarm(deps, id)
+    if (cwd === session.cwd) return { id, tmuxName }
+    return { id, tmuxName, cwdFallback: { missing: session.cwd, used: cwd } }
+  } finally {
+    release()
   }
-  const reported = launch === undefined ? harness.initialStatus : launch.registrationStatus()
-  const name = launch?.sessionName === undefined ? {} : { sessionName: launch.sessionName }
-  projection.dispatch({
-    type: 'session-registered',
-    id,
-    tmuxName,
-    cwd,
-    ...name,
-    ...(reported === undefined ? {} : { reported }),
-  })
-  unarchiveResumedSwarm(deps, id)
-  if (cwd === session.cwd) return { id, tmuxName }
-  return { id, tmuxName, cwdFallback: { missing: session.cwd, used: cwd } }
 }
 
 /**
@@ -241,7 +246,7 @@ export async function killSession(deps: SessionsDeps, request: KillSessionReques
   if (session.tmuxName !== null) await tmux.killSession(session.tmuxName)
   projection.dispatch({ type: 'session-unregistered', id })
   // Re-read: the dying agent may have raised an alert while the tmux kill was in flight.
-  if (findSession(projection, id).alert !== null) {
+  if (projection.sessions().some((row) => row.id === id && row.alert !== null)) {
     projection.updateOverlay((base) => withoutAlert(base, id))
     projection.dispatch({ type: 'alert-changed', sessionId: id, alert: null })
   }

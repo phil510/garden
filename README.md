@@ -87,6 +87,24 @@ garden reads `<appDir>/config.json` on startup, writing a default one on first r
   instance has its own app dir and so its own template. Config file only, read at each Start (no
   restart). A PR that already has a linked session is opened and sent nothing.
 
+## Session history
+
+Garden retains dead sessions for 30 days after their last transcript activity. Sessions on the
+stage or with an open alert, PR watch or event pipe stay available while that state persists.
+After a session expires, it leaves the sidebar and `garden ls`, and `garden resume` can no
+longer find it.
+
+Garden leaves transcript files to the harness. If the harness still has the conversation, use
+`claude --resume <native-id>` or `codex resume <native-id>` in a terminal. Use the harness's
+conversation ID, which can differ from Garden's ID. Claude Code has its own transcript cleanup.
+For Codex, `--cd <directory>` selects a working directory if the original checkout is gone.
+[Claude Code sessions](https://code.claude.com/docs/en/sessions#resume-by-session-id-or-name)
+[Codex CLI reference](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-resume)
+
+A standalone resume runs outside Garden's tmux session. Fresh activity can restore the Garden row
+as a dead session if it reaches a watched Claude transcript or the Codex rollout already bound
+to that Garden session.
+
 ## Codex sessions
 
 On first use, review and trust Garden's hooks in Codex's native hook review or `/hooks` UI.

@@ -74,11 +74,10 @@ function fakeProjection(
     updateUiState: () => {
       throw new Error('not used by this test')
     },
+    retainSession: () => () => undefined,
     subscribe: () => () => undefined,
     subscribeUiState: () => () => undefined,
-    overlay: () => {
-      throw new Error('not used by this test')
-    },
+    overlay: () => emptyOverlay,
     updateOverlay: () => {
       throw new Error('not used by this test')
     },

@@ -37,6 +37,7 @@ function fakeProjection(overlay: OverlayState, sessions: SessionState[] = []) {
   let current = overlay
   const writes: OverlayState[] = []
   const projection: Projection = {
+    retainSession: () => () => undefined,
     sessions: () => sessions,
     uiState: () => {
       throw new Error('not used by this test')

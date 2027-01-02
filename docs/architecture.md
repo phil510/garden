@@ -298,11 +298,9 @@ to watch a project root, and the server answers `{ type: 'fs-changed', root }` t
 alone. Those travel beside the projection (`app/rootWatch.ts`, via `adapters/fsWatch.ts`) and never go
 through `reduce`: a file change is a hint to refetch, not session state.
 
-Nothing in `domain/` reads the current time. The only timestamp any event carries is the one the
-transcript's own last timestamped line holds, and that is display data no derivation reads. Liveness asks
-tmux what is true now and believes the answer, so the same events produce the same state whenever
-they are folded — which is what makes `reduce` a pure function of its arguments and testable as
-one.
+Nothing in `domain/` reads the current time. Liveness comes from tmux and harness facts. The
+application supplies a cutoff when it sweeps the projection, so replaying the same events still
+produces the same state.
 
 Commands are asymmetric and this matters: a use case calls the outside world first, then
 dispatches the resulting fact. `createSession` runs tmux, and only then dispatches the id-to-name
@@ -348,8 +346,10 @@ So the startup sequence is a replay, not a restore:
    `transcript-changed` per file but derives session state once, which is what keeps boot from
    growing quadratically with the corpus. Live transcript events arriving during the scan are held
    and dispatched after the batch, so an older record from the scan never overwrites a newer write.
-6. Start the Codex observer after the replay. A matching backend can supply a replacement
-   rollout path that Garden missed while it was down. Start the tmux poll and serve HTTP.
+6. After replay, prune placements for sessions that are no longer known, then sweep the
+   projection for expired sessions. Start repo-root resolution on the retained working set.
+   A matching Codex backend can supply a replacement rollout path that Garden missed while it
+   was down. Start the tmux poll and serve HTTP.
 7. Once listening, sweep every session's cwd for its current branch and dispatch a
    `branch-resolved` per cwd (the tmux poll repeats the sweep on every tick). Sessions read
    `branch: null` until their cwd resolves, and the events socket delivers each branch as it lands.
@@ -362,6 +362,14 @@ So the startup sequence is a replay, not a restore:
 Steps 4 and 5 feed the same projection events used during normal operation; `main.ts` owns
 the replay sequence. Transcript-recovered live sessions have `unknown` status until a status-bearing
 signal; pending Codex sessions retain their replayed `waiting` report.
+
+A retention sweep runs at boot and after each successful tmux poll. It evicts dead sessions more
+than 30 days past their last transcript activity. Dead sessions without an activity timestamp
+also qualify. A running pane, a registration newer than the tmux observation, a resume in progress, a stage
+slot, an open alert, a watch or a connected event pipe keeps the session in the projection. The events
+socket publishes removals to connected clients. Projection branch and repo-root caches release a cwd once
+its last session leaves the working set. Transcript discovery and persisted session identity and
+placements still follow their own lifecycles, so a fresh transcript write can restore the row.
 
 Transcripts are kept current by polling, not by native file watching: one `fs.watch` per file
 costs more as the corpus grows (and hits `EMFILE`), and a scan is needed regardless because
@@ -449,8 +457,8 @@ and carries the selected ID through the operation.
 
 - **Kill** kills the tmux session and dispatches `session-unregistered`, which drops the
   id-to-name mapping. The session is `dead` with no tmux name at once, through the reducer. The
-  transcript remains, so the session stays listed and resumable. A deliberate kill also clears the
-  session's alert; a session that dies on its own keeps it. A kill that names a caller is refused
+  transcript remains, so the session stays listed and resumable until it expires. A deliberate
+  kill also clears the session's alert; a session that dies on its own keeps it. A kill that names a caller is refused
   unless the target is that session's direct child; with no caller there is no check.
 
 ### 4.6 PR watches: store, poller, stream
