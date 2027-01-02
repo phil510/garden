@@ -12,7 +12,7 @@ import { NotCallersChildError, SessionNotFoundError, SessionMessagingError } fro
 import type { GitPort, HarnessPort, TmuxPaneFact, TmuxPort } from './ports.js'
 import type { Projection } from './projection.js'
 import { resumeDirectory } from './resumeDirectory.js'
-import { resolveSessionTarget } from './sessionTargets.js'
+import { resolveSession, resolveSessionTarget } from './sessionTargets.js'
 import { recordSpawn, setArchived } from './swarms.js'
 
 export { SessionNotFoundError } from './errors.js'
@@ -271,22 +271,16 @@ export async function sendSessionMessage(
   target: string,
   request: SendSessionMessageRequest,
 ): Promise<void> {
-  const { id } = await resolveSessionTarget(deps, target)
+  const { id, tmuxName, delivery } = await resolveSession(deps, target)
   if (deps.harness.sendMessage === undefined)
     throw new SessionMessagingError('garden send is not supported by the selected harness')
+  // A harness may queue for an exited conversation, where nobody reads it until a resume.
+  if (delivery.type === 'unreachable')
+    throw new SessionMessagingError(`cannot message ${tmuxName ?? id}: ${delivery.reason}`)
   const message = `${messageHeader(deps.projection.sessions(), request.source)}\n\n${request.message}`
   await deps.harness.sendMessage(id, message, async () => {
-    const current = findSession(deps.projection, id)
-    const panes = await deps.tmux.listPanes()
-    if (
-      current.tmuxName === null ||
-      !panes.some((pane) => pane.session === current.tmuxName && !pane.dead)
-    )
-      throw new SessionMessagingError(
-        'Resume this pending session before sending its first message',
-      )
-    if (deps.tmux.submitMessage === undefined)
+    if (tmuxName === null || deps.tmux.submitMessage === undefined)
       throw new SessionMessagingError('Pending session delivery is unavailable')
-    await deps.tmux.submitMessage(current.tmuxName, message)
+    await deps.tmux.submitMessage(tmuxName, message)
   })
 }

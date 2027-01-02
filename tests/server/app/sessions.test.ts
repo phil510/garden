@@ -13,6 +13,7 @@ import type {
   TmuxNewSessionRequest,
   TmuxPort,
 } from '../../../packages/server/src/app/ports.js'
+import { SessionMessagingError } from '../../../packages/server/src/app/errors.js'
 import { createProjection, type Projection } from '../../../packages/server/src/app/projection.js'
 import { raiseSessionAlert } from '../../../packages/server/src/app/alerts.js'
 import {
@@ -1225,6 +1226,29 @@ describe('session message delivery', () => {
     await sendSessionMessage(deps, 'garden', { message: 'first prompt' })
     expect(sent).toEqual([['pane', '[Message from external shell]\n\nfirst prompt']])
   })
+  it('refuses an exited session before its conversation can queue the message', async () => {
+    const { projection } = fakeProjection([aSession({ id: 'garden', tmuxName: 'pane' })])
+    const queued: string[] = []
+    const deps = {
+      projection,
+      serverPort: 4311,
+      tmux: fakeTmux({
+        listPanes: () => Promise.resolve([{ session: 'pane', dead: true, exitCode: 0 }]),
+      }),
+      harness: {
+        spawnCommand: () => [],
+        resumeCommand: () => [],
+        sendMessage: (_id: string, message: string) => {
+          queued.push(message)
+          return Promise.resolve()
+        },
+      },
+    }
+    const sending = sendSessionMessage(deps, 'pane', { message: 'hello' })
+    await expect(sending).rejects.toBeInstanceOf(SessionMessagingError)
+    await expect(sending).rejects.toThrow('`garden resume garden` starts it again')
+    expect(queued).toEqual([])
+  })
   it('rejects sending a first prompt to a dead pending pane and rejects unsupported harnesses', async () => {
     const { projection } = fakeProjection([aSession({ id: 'garden', liveness: 'dead' })])
     const deps = {
@@ -1248,6 +1272,6 @@ describe('session message delivery', () => {
         'garden',
         { message: 'hello' },
       ),
-    ).rejects.toThrow('Resume this pending session')
+    ).rejects.toThrow('`garden resume garden` starts it again')
   })
 })

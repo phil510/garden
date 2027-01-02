@@ -819,8 +819,10 @@ describe('POST session messages', () => {
   it('validates text and delivers using only the addressed garden id', async () => {
     const delivered: unknown[] = []
     const app = buildApp({
-      tmux: fakeTmux(),
-      projection: fakeProjection([aSession({ id: 'garden' })]),
+      tmux: fakeTmux({
+        listPanes: () => Promise.resolve([{ session: 'pane', dead: false, exitCode: undefined }]),
+      }),
+      projection: fakeProjection([aSession({ id: 'garden', tmuxName: 'pane' })]),
       serverPort: 4311,
       harness: {
         spawnCommand: () => [],

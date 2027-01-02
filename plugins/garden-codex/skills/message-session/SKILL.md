@@ -112,10 +112,11 @@ garden send <session> '<message>'
 ```
 
 `<session>` is a tmux name, Garden UUID or exact session name; a target that fits no session, or
-more than one, is refused. A successful send confirms transport acceptance, not that the peer is
-running: a message to an exited session can be accepted and sit unread. A pending session uses its
-launch path for the first prompt and a bound session enqueues against its current conversation. Use
-a reply or independently verified state to confirm the peer acted.
+more than one, is refused. So is a session that has exited: stderr gives the `garden resume` command
+that starts it again. A successful send confirms that the running session's queue accepted
+the message, not that the peer acted on it; use a reply or independently verified state for that. A
+pending session uses its launch path for the first prompt and a bound session enqueues against its
+current conversation.
 
 When your user asked for the message, or it couldn't be delivered, tell them what
 you sent and to which session, by tmux name — routing is the part they cannot see, and they may
