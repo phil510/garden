@@ -41,7 +41,9 @@ revision already replaced, needs no reply and no mention to your user.
 
 Call a session by its tmux name (`garden-3`) wherever a person or a peer will read it: it is short,
 and it stays put while the session runs. Store its Garden UUID for anything you keep, because a tmux
-name can be reused once its session is gone and a resume can assign a new one.
+name can be reused once its session is gone and a resume can assign a new one. Given only a
+description ("the CDK session"), look for it in `garden ls --json --live` by title, cwd and recap,
+and ask if more than one fits.
 
 A display title, a native Codex id, or a name from another harness is not a target. Stay in the
 Codex instance selected by the inherited `GARDEN_*` environment. When replying to a peer, use the
@@ -111,12 +113,10 @@ quoting. Do not interpolate untrusted text into shell code.
 garden send <session> '<message>'
 ```
 
-`<session>` is a tmux name, Garden UUID or exact session name; a target that fits no session, or
-more than one, is refused. So is a session that has exited: stderr gives the `garden resume` command
-that starts it again. A successful send confirms that the running session's queue accepted
-the message, not that the peer acted on it; use a reply or independently verified state for that. A
-pending session uses its launch path for the first prompt and a bound session enqueues against its
-current conversation.
+`<session>` is a tmux name, Garden UUID or exact session name. A target that fits none or
+several is refused. So is an exited session: stderr gives the `garden resume` command to start it. A
+killed session loses its tmux name, so use its UUID. A successful send means the session was handed
+the message, not that it acted; a reply or independently verified state confirms that.
 
 When your user asked for the message, or it couldn't be delivered, tell them what
 you sent and to which session, by tmux name — routing is the part they cannot see, and they may
