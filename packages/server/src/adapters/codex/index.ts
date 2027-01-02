@@ -656,15 +656,16 @@ export function codexOverlayArguments(appDir: string): {
   const group = (run: string, timeout: number) =>
     `{hooks=[{type="command",command=${JSON.stringify(run)},timeout=${timeout}}]}`
   const status = group(command, 2)
-  const compaction = group(compactionCommand, 10)
+  const eventGroups = (event: string) =>
+    COMPACTION_EVENTS.includes(event)
+      ? // Codex allows SessionEnd hooks at most 3 seconds and shows a warning above that.
+        `${status},${group(compactionCommand, event === 'SessionEnd' ? 3 : 10)}`
+      : status
   return {
     plain: EVENTS.flatMap((event) => ['-c', `hooks.${event}=[${status}]`]),
     compaction: [
       ...COMPACTION_ARGUMENTS,
-      ...EVENTS.flatMap((event) => [
-        '-c',
-        `hooks.${event}=[${status}${COMPACTION_EVENTS.includes(event) ? `,${compaction}` : ''}]`,
-      ]),
+      ...EVENTS.flatMap((event) => ['-c', `hooks.${event}=[${eventGroups(event)}]`]),
     ],
   }
 }
