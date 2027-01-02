@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { setTimeout as delay } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
 import {
   closeSync,
@@ -20,6 +21,7 @@ import type { PermissionMode } from '../../config.js'
 import { codexHook, codexSignal } from './hooks.js'
 import { codexLauncherCommand, readCodexEndpoint } from './launcher.js'
 import { observeNativeStatus, type NativeBinding } from './nativeStatus.js'
+import { readPendingThread } from './pendingThread.js'
 import { createSessionIndex, indexHasCaughtUp } from './sessionIndex.js'
 import { parseCodexTranscript } from './transcript.js'
 import type { HarnessSignal, TranscriptRecord } from '../../domain/types.js'
@@ -435,17 +437,37 @@ export function createCodexHarness(options: Options) {
     async sendMessage(
       id: string,
       message: string,
-      submitPending: () => Promise<void>,
-    ): Promise<void> {
+      signal?: AbortSignal,
+    ): Promise<string | undefined> {
       const alias = aliases[id]
       if (alias === undefined) throw new Error(`no Codex binding for ${id}`)
-      if (alias.codexId === null) {
-        await submitPending()
-        return
+      let threadId = alias.codexId
+      let endpoint = readCodexEndpoint(options.appDir, id)
+      const deadline = performance.now() + 12_000
+      // Wait for native startup and trust gates. Once queue is attempted, its outcome
+      // can be ambiguous on disconnect, so discovery is the only step we retry.
+      while (threadId === null && !signal?.aborted && performance.now() < deadline) {
+        if (endpoint !== null) {
+          const candidate = await readPendingThread(endpoint)
+          const binding = aliases[id]?.codexId
+          if (
+            candidate !== null &&
+            (binding == null || binding === candidate) &&
+            readCodexEndpoint(options.appDir, id)?.generation === endpoint.generation
+          ) {
+            threadId = candidate
+            break
+          }
+        }
+        await delay(150)
+        endpoint = readCodexEndpoint(options.appDir, id)
+      }
+      if (signal?.aborted) return
+      if (threadId === null) {
+        return 'Codex did not expose a ready thread for the first message. Check the terminal for a startup or approval prompt, or resume the session if it exited, then retry.'
       }
       try {
         const command = readCommand()
-        const endpoint = readCodexEndpoint(options.appDir, id)
         await execFileAsync(
           command[0]!,
           [
@@ -453,7 +475,7 @@ export function createCodexHarness(options: Options) {
             'queue',
             ...(endpoint === null ? [] : ['--remote', endpoint.endpoint]),
             '--thread',
-            alias.codexId,
+            threadId,
             `--message=${message}`,
           ],
           { timeout: 15_000, maxBuffer: 1024 * 1024 },

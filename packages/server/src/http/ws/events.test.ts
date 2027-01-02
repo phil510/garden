@@ -36,6 +36,7 @@ function fakeProjection() {
   const listeners = new Set<(deltas: Delta[]) => void>()
   const uiListeners = new Set<(uiState: UiState) => void>()
   const projection: Projection = {
+    retainSession: () => () => undefined,
     sessions: () => [],
     uiState: () => UI_STATE,
     dispatch: () => undefined,

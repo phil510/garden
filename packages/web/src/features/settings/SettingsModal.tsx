@@ -18,6 +18,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   const [fields, setFields] = useState<SettingsFields>({
     harness: 'claude',
     launchCommand: '',
+    reviewPrompt: '',
     ignoreAuthors: '',
     quietWindowMinutes: '',
     pollIntervalMinutes: '',
@@ -26,8 +27,9 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   const commandEnv = fields.harness === 'codex' ? 'GARDEN_CODEX_COMMAND' : 'GARDEN_CLAUDE_COMMAND'
   const request = toSettingsRequest(fields)
   const problem = settingsProblem(fields)
-  const setField = (key: keyof SettingsFields) => (event: ChangeEvent<HTMLInputElement>) =>
-    setFields((prev) => ({ ...prev, [key]: event.target.value }))
+  const setField =
+    (key: keyof SettingsFields) => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setFields((prev) => ({ ...prev, [key]: event.target.value }))
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -114,6 +116,21 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
         <div className="settings-note faint">
           A saved command applies to the next new or resumed session, no restart required.
           {loaded && ` ${commandEnv} still overrides a saved value when set.`}
+        </div>
+        <div className="settings-field">
+          <label htmlFor="settings-review-prompt">PR review command</label>
+          <textarea
+            id="settings-review-prompt"
+            aria-describedby="settings-review-prompt-help"
+            rows={2}
+            disabled={!loaded || saving}
+            value={fields.reviewPrompt}
+            onChange={setField('reviewPrompt')}
+          />
+        </div>
+        <div id="settings-review-prompt-help" className="settings-note faint">
+          Used when Start creates a review session. {'{number}'} becomes the PR number. Leave blank
+          to start without an initial prompt.
         </div>
         <div className="settings-field">
           <label htmlFor="settings-ignore-authors">Ignored PR authors</label>

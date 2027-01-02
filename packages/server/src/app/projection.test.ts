@@ -1,11 +1,13 @@
 import { aHarnessSignal } from '../domain/signals.fixture.js'
-import { DEFAULT_UI_STATE } from '@garden/shared'
-import type { Delta, UiState } from '@garden/shared'
+import { applyDelta, DEFAULT_UI_STATE } from '@garden/shared'
+import type { Delta, SessionMap, UiState } from '@garden/shared'
 import { describe, expect, it, vi } from 'vitest'
 import type { GardenEvent } from '../domain/types.js'
 import type { OverlayState, StorePort } from './ports.js'
 import { createProjection } from './projection.js'
 import { createSessionMetadataRefresh } from './sessionMetadata.js'
+import { noLiveSessions } from './harness.fixture.js'
+import { resolveSessionTarget } from './sessionTargets.js'
 
 const emptyOverlay: OverlayState = {
   version: 2,
@@ -53,7 +55,7 @@ const signalEvent = (id = 'sid-1'): GardenEvent => ({
 
 /** No tmux snapshot ever arrives for this session, so `deriveLiveness` reads it as dead —
  *  and stale, 30 days before `now`, past the default 7-day retention window. */
-const staleTranscript = (id: string): GardenEvent => ({
+const staleTranscript = (id: string): Extract<GardenEvent, { type: 'transcript-changed' }> => ({
   type: 'transcript-changed',
   path: '/t.jsonl',
   record: {
@@ -132,6 +134,127 @@ describe('dispatch', () => {
     projection.dispatch(signalEvent('sid-2'))
 
     expect(projection.sessions().map((s) => s.id)).toEqual(['sid-1', 'sid-2'])
+  })
+})
+
+describe('session retention', () => {
+  it('removes expired rows from internal lookup and subscribed clients, and lets fresh activity restore them', async () => {
+    const store = fakeStore({
+      ...emptyOverlay,
+      ui: { ...DEFAULT_UI_STATE, placements: { 'sid-1': { parent: 'sid-2' } } },
+    })
+    const projection = createProjection(store.port)
+    const resolve = (target: string) =>
+      resolveSessionTarget({ projection, ...noLiveSessions() }, target)
+    let browserSessions: SessionMap = {}
+    projection.subscribe((deltas) => {
+      browserSessions = applyDelta(browserSessions, deltas)
+    })
+    projection.dispatch(staleTranscript('sid-1'))
+    projection.dispatch(transcript())
+    projection.dispatch(staleTranscript('sid-2'))
+
+    // The cutoff day is inclusive, then the next sweep expires the older rows.
+    projection.prepareSessionSweep(now)()
+    expect(Object.keys(browserSessions)).toEqual(['sid-1', 'sid-2'])
+    projection.prepareSessionSweep(now + 1)()
+    expect(Object.keys(browserSessions)).toEqual(['sid-1'])
+    await expect(resolve('sid-2')).rejects.toThrow('no such session')
+    expect(store.written().ui.placements).toEqual({ 'sid-1': { parent: 'sid-2' } })
+
+    const fresh = staleTranscript('sid-2')
+    projection.dispatch({ ...fresh, record: { ...fresh.record, lastActivity: now } })
+    expect(Object.keys(browserSessions)).toEqual(['sid-1', 'sid-2'])
+    expect((await resolve('sid-2')).lastActivity).toBe(now)
+  })
+
+  it('keeps staged sessions and sessions with outstanding work until those protections clear', () => {
+    const projection = createProjection(fakeStore().port)
+    for (const id of ['stage', 'alert', 'watch', 'pipe']) projection.dispatch(staleTranscript(id))
+    projection.updateUiState({ slots: ['stage'] })
+    projection.dispatch({
+      type: 'alert-changed',
+      sessionId: 'alert',
+      alert: { text: 'needs attention', raisedAt: now, updatedAt: now },
+    })
+    projection.dispatch({
+      type: 'watches-changed',
+      sessionId: 'watch',
+      watches: [
+        {
+          repo: 'acme/widgets',
+          pr: 1,
+          kinds: ['closed'],
+          pendingDigest: true,
+          status: 'closed',
+          ignoredChecks: [],
+        },
+      ],
+    })
+    projection.dispatch({
+      type: 'pipe-changed',
+      sessionId: 'pipe',
+      connected: true,
+      lastConnectedAt: now,
+    })
+
+    projection.prepareSessionSweep(now + 1)()
+    expect(projection.sessions().map((session) => session.id)).toEqual([
+      'stage',
+      'alert',
+      'watch',
+      'pipe',
+    ])
+
+    projection.updateUiState({ slots: [null] })
+    projection.dispatch({ type: 'alert-changed', sessionId: 'alert', alert: null })
+    projection.dispatch({ type: 'watches-changed', sessionId: 'watch', watches: [] })
+    projection.dispatch({
+      type: 'pipe-changed',
+      sessionId: 'pipe',
+      connected: false,
+      lastConnectedAt: now,
+    })
+    projection.prepareSessionSweep(now + 2)()
+    expect(projection.sessions()).toEqual([])
+  })
+
+  it('waits for a current tmux observation and keeps a pane running after SessionEnd', () => {
+    const store = fakeStore()
+    const projection = createProjection(store.port)
+    const sweepBeforeRegistration = projection.prepareSessionSweep(now)
+    projection.dispatch({
+      type: 'session-registered',
+      id: 'pending',
+      cwd: '/Users/dev/repo',
+      tmuxName: 'repo-pane',
+      reported: { status: 'waiting', reason: null },
+    })
+    projection.dispatch({ type: 'tmux-snapshot', sessions: [] })
+    sweepBeforeRegistration()
+    expect(projection.sessions().map((session) => session.id)).toEqual(['pending'])
+
+    projection.dispatch({
+      type: 'tmux-snapshot',
+      sessions: [{ name: 'repo-pane', paneDead: false, exitCode: null }],
+    })
+    projection.prepareSessionSweep(now + 2)()
+    expect(projection.sessions()[0]).toMatchObject({ liveness: 'live', status: 'waiting' })
+
+    projection.dispatch({
+      type: 'harness-signal',
+      signal: aHarnessSignal({ sessionId: 'pending', ended: true }),
+    })
+    projection.prepareSessionSweep(now + 3)()
+    expect(projection.sessions()[0]?.liveness).toBe('dead')
+
+    projection.dispatch({
+      type: 'tmux-snapshot',
+      sessions: [{ name: 'repo-pane', paneDead: true, exitCode: 0 }],
+    })
+    projection.prepareSessionSweep(now + 4)()
+    expect(projection.sessions()).toEqual([])
+    expect(store.written().tmuxNames).toEqual({ pending: 'repo-pane' })
   })
 })
 

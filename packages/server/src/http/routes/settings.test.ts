@@ -19,6 +19,7 @@ function fakeProjection(): Projection {
     updateUiState: () => {
       throw new Error('not used by this test')
     },
+    retainSession: () => () => undefined,
     subscribe: () => () => undefined,
     subscribeUiState: () => () => undefined,
     overlay: () => {
@@ -109,6 +110,7 @@ describe('GET /settings', () => {
         roots: ['/work'],
         configPath: '/app/config.json',
         claudeCommand: 'ec bedrock launch claude --',
+        reviewPrompt: '',
         ignoreAuthors: [],
         quietWindowMinutes: 3,
         pollIntervalMinutes: 5,

@@ -33,6 +33,7 @@ function fakeProjection(overrides: Partial<Projection> = {}): Projection {
     updateUiState: () => {
       throw new Error('not used by this test')
     },
+    retainSession: () => () => undefined,
     subscribe: () => () => undefined,
     subscribeUiState: () => () => undefined,
     overlay: () => emptyOverlay,

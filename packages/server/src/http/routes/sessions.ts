@@ -192,11 +192,24 @@ export function sessionRoutes(app: FastifyInstance, deps: ResumeSessionDeps) {
       } satisfies ErrorResponse)
     if (!isMessageSource(body.source))
       return reply.code(400).send({ error: 'invalid message source' } satisfies ErrorResponse)
-    await sendSessionMessage(deps, sessionTarget(request), {
-      message: body.message,
-      ...(body.source === undefined ? {} : { source: body.source }),
-    })
-    return reply.send({ ok: true } satisfies OkResponse)
+    const delivery = new AbortController()
+    const disconnect = () => delivery.abort()
+    reply.raw.once('close', disconnect)
+    try {
+      await sendSessionMessage(
+        deps,
+        sessionTarget(request),
+        {
+          message: body.message,
+          ...(body.source === undefined ? {} : { source: body.source }),
+        },
+        delivery.signal,
+      )
+      if (delivery.signal.aborted) return reply.hijack()
+      return reply.send({ ok: true } satisfies OkResponse)
+    } finally {
+      reply.raw.off('close', disconnect)
+    }
   })
 
   app.post<SessionTargetRoute>('/sessions/:id/kill', async (request, reply) => {

@@ -615,12 +615,6 @@ describe('message delivery', () => {
         command: [process.execPath, recorder, output],
       })
       harness.beforeLaunch({ id: 'garden', cwd: f.directory })
-      let pending = false
-      await harness.sendMessage('garden', 'hello', () => {
-        pending = true
-        return Promise.resolve()
-      })
-      expect(pending).toBe(true)
       harness.parseHook(f.hook(), 'garden')
       mkdirSync(join(f.appDir, 'native-endpoints'), { recursive: true })
       writeFileSync(
@@ -633,9 +627,7 @@ describe('message delivery', () => {
         }),
       )
       const message = "literal `touch nope` $(touch nope) ' \n Enter"
-      await harness.sendMessage('garden', message, () =>
-        Promise.reject(new Error('bound must queue')),
-      )
+      await harness.sendMessage('garden', message)
       expect(JSON.parse(readFileSync(output, 'utf8'))).toEqual([
         'queue',
         '--remote',

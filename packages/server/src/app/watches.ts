@@ -89,6 +89,8 @@ export async function addWatch(
 ): Promise<WatchSummary> {
   const session = findSession(deps.projection, request.sessionId)
   const repo = await resolveRepo(deps, session.cwd, request.repo)
+  // The session may have expired while git was resolving its origin.
+  findSession(deps.projection, session.id)
   let added: Watch | undefined
   updateWatches(
     deps,

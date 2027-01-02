@@ -205,6 +205,17 @@ describe('reduce', () => {
     expect(fold([stop]).sessions['sid-1']?.recap).toBeNull()
   })
 
+  it('uses the current rollout answer whether it arrives before or after the retained recap', () => {
+    const retained: GardenEvent = {
+      type: 'harness-signal',
+      signal: aHarnessSignal({ sessionId: 'sid-1', retainedRecap: 'Retained' }),
+    }
+    const edited = transcript({ recap: 'Edited' })
+    expect(fold([retained]).sessions['sid-1']?.recap).toBe('Retained')
+    expect(fold([retained, edited]).sessions['sid-1']?.recap).toBe('Edited')
+    expect(fold([edited, retained]).sessions['sid-1']?.recap).toBe('Edited')
+  })
+
   it('takes last activity from the transcript record, not from a later file mtime', () => {
     const lastLine = now - 6 * 60 * 60 * 1000
     expect(fold([transcript({ lastActivity: lastLine })]).sessions['sid-1']?.lastActivity).toBe(

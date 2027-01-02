@@ -2,9 +2,10 @@
   align-items: center;
   padding-top: 0;
 }
-.settings-box {
+.modal-box.settings-box {
   padding: 14px;
   gap: 10px;
+  overflow-y: auto;
 }
 .settings-title {
   margin: 0;
@@ -20,7 +21,8 @@
   font-size: 11px;
   color: var(--text-muted);
 }
-.settings-field input {
+.settings-field input,
+.settings-field textarea {
   width: 100%;
   background: var(--raised);
   border: 1px solid var(--border);
@@ -28,6 +30,9 @@
   padding: 8px 10px;
   color: var(--text);
   font-family: var(--font-mono);
+}
+.settings-field textarea {
+  resize: vertical;
 }
 .settings-note {
   font-size: 11px;

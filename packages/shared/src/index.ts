@@ -97,6 +97,7 @@ export type SessionMap = Record<string, SessionState>
 export type Delta =
   | { type: 'session-added'; session: SessionState }
   | { type: 'session-changed'; id: string; changes: Partial<SessionState> }
+  | { type: 'session-removed'; id: string }
 
 export interface UiState {
   hideDeadRepos: string[]
@@ -278,6 +279,8 @@ export interface SettingsResponse {
   configPath: string
   claudeCommand: string
   codexCommand: string
+  /** The active harness's initial review prompt. An empty string means no prompt. */
+  reviewPrompt: string
   /** PR comment/review authors whose activity a watch does not report. */
   ignoreAuthors: string[]
   /** Minutes of PR quiet required before a digest is delivered. */
@@ -291,6 +294,7 @@ export type SettingsRequest = Partial<
     SettingsResponse,
     | 'claudeCommand'
     | 'codexCommand'
+    | 'reviewPrompt'
     | 'ignoreAuthors'
     | 'quietWindowMinutes'
     | 'pollIntervalMinutes'
@@ -551,6 +555,10 @@ export function applyDelta(sessions: SessionMap, deltas: readonly Delta[]): Sess
   for (const delta of deltas) {
     if (delta.type === 'session-added') {
       next[delta.session.id] = delta.session
+      continue
+    }
+    if (delta.type === 'session-removed') {
+      delete next[delta.id]
       continue
     }
     const prev = next[delta.id]

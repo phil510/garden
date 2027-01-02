@@ -168,7 +168,7 @@ describe('resolveSession', () => {
   it('names garden send when the harness takes messages through garden', async () => {
     const deps = {
       ...claude([one], panes, []),
-      harness: { sendMessage: () => Promise.resolve() },
+      harness: { sendMessage: () => Promise.resolve(undefined) },
     }
     expect((await resolveSession(deps, 'garden-1')).delivery).toEqual({ type: 'garden-send' })
   })

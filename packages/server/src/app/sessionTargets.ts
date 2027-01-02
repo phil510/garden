@@ -76,7 +76,8 @@ export async function resolveSessionTarget(
   )
 }
 
-async function deliveryTo(
+/** How to get a message to `session` right now. */
+export async function deliveryTo(
   deps: SessionTargetDeps,
   session: SessionState,
 ): Promise<ResolveSessionResponse['delivery']> {

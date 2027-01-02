@@ -97,8 +97,9 @@ Ask for the subset you want instead of fetching everything and filtering client-
 | `--swarm <id>`          | only sessions belonging to that swarm                    |
 
 The since-days/max-recap-chars pair have defaults, so an unfiltered `ls` is already bounded; pass
-them explicitly only to widen the window for a specific search. Filtering happens when the list is
-read rather than by pruning stored state, so widening always works.
+them explicitly only to widen the window for a specific search. Widening can't bring
+back a dead session that garden has dropped, normally 30 days after its last activity; `resolve` and
+`resume` can't find it either.
 
 `--swarm <id>` keeps every session under that swarm — top-level members and their
 descendants — resolved before the since-days/live/status trimming above is applied. A live

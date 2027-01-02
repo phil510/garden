@@ -24,5 +24,8 @@ export function diff(prev: GardenState, next: GardenState): Delta[] {
     const changes = changedFields(before, session)
     if (changes !== null) deltas.push({ type: 'session-changed', id, changes })
   }
+  for (const id of Object.keys(prev.sessions)) {
+    if (!Object.hasOwn(next.sessions, id)) deltas.push({ type: 'session-removed', id })
+  }
   return deltas
 }

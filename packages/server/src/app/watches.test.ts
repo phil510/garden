@@ -83,6 +83,21 @@ function setup(options: {
 }
 
 describe('addWatch', () => {
+  it('does not persist a watch if the session expires during git lookup', async () => {
+    let finishLookup!: (url: string) => void
+    const origin = new Promise<string>((resolve) => {
+      finishLookup = resolve
+    })
+    const { deps, overlay } = setup({ remoteUrl: () => origin })
+
+    const result = addWatch(deps, { sessionId: 's1', pr: 7 })
+    deps.projection.prepareSessionSweep(Date.now())()
+    finishLookup('git@github.com:acme/widgets.git')
+
+    await expect(result).rejects.toBeInstanceOf(SessionNotFoundError)
+    expect(overlay().watches).toEqual([])
+  })
+
   it('defaults the repo from the origin of the session cwd', async () => {
     const { deps, overlay, remoteUrls } = setup({})
 

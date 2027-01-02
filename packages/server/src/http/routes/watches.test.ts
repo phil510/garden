@@ -25,6 +25,7 @@ const unused = () => {
 
 function buildApp(remoteUrl: () => Promise<string | null>, watches: OverlayState['watches'] = []) {
   const projection: Projection = {
+    retainSession: () => () => undefined,
     sessions: () => [aSession({ id: 's1', tmuxName: 'garden-1', cwd: '/work/s1' })],
     uiState: unused,
     dispatch: () => undefined,

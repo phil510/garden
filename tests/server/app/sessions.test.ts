@@ -64,7 +64,14 @@ function fakeTmux(overrides: Partial<TmuxPort> = {}): TmuxPort {
  *  `updateOverlay`, for tests (e.g. spawn recording) that don't override it. */
 function fakeProjection(sessions: SessionState[] = [], overrides: Partial<Projection> = {}) {
   const dispatched: GardenEvent[] = []
-  let current = emptyOverlay
+  let current: OverlayState = {
+    ...emptyOverlay,
+    tmuxNames: Object.fromEntries(
+      sessions.flatMap((session) =>
+        session.tmuxName === null ? [] : [[session.id, session.tmuxName]],
+      ),
+    ),
+  }
   const projection: Projection = {
     sessions: () => sessions,
     uiState: () => {
@@ -74,6 +81,7 @@ function fakeProjection(sessions: SessionState[] = [], overrides: Partial<Projec
     updateUiState: () => {
       throw new Error('not used by this test')
     },
+    retainSession: () => () => undefined,
     subscribe: () => () => undefined,
     subscribeUiState: () => () => undefined,
     overlay: () => current,
@@ -1202,30 +1210,6 @@ describe('resume binding freshness', () => {
 })
 
 describe('session message delivery', () => {
-  it('uses the live pending pane only when the harness asks for its first-prompt fallback', async () => {
-    const { projection } = fakeProjection([
-      aSession({ id: 'garden', tmuxName: 'pane', liveness: 'live' }),
-    ])
-    const sent: unknown[] = []
-    const deps = {
-      projection,
-      serverPort: 4311,
-      tmux: fakeTmux({
-        listPanes: () => Promise.resolve([{ session: 'pane', dead: false, exitCode: undefined }]),
-        submitMessage: (name, message) => {
-          sent.push([name, message])
-          return Promise.resolve()
-        },
-      }),
-      harness: {
-        spawnCommand: () => [],
-        resumeCommand: () => [],
-        sendMessage: (_id: string, _message: string, pending: () => Promise<void>) => pending(),
-      },
-    }
-    await sendSessionMessage(deps, 'garden', { message: 'first prompt' })
-    expect(sent).toEqual([['pane', '[Message from external shell]\n\nfirst prompt']])
-  })
   it('refuses an exited session before its conversation can queue the message', async () => {
     const { projection } = fakeProjection([aSession({ id: 'garden', tmuxName: 'pane' })])
     const queued: string[] = []
@@ -1240,7 +1224,7 @@ describe('session message delivery', () => {
         resumeCommand: () => [],
         sendMessage: (_id: string, message: string) => {
           queued.push(message)
-          return Promise.resolve()
+          return Promise.resolve(undefined)
         },
       },
     }
@@ -1249,29 +1233,23 @@ describe('session message delivery', () => {
     await expect(sending).rejects.toThrow('`garden resume garden` starts it again')
     expect(queued).toEqual([])
   })
-  it('rejects sending a first prompt to a dead pending pane and rejects unsupported harnesses', async () => {
-    const { projection } = fakeProjection([aSession({ id: 'garden', liveness: 'dead' })])
+  it('reports a harness delivery failure to the caller', async () => {
+    const { projection } = fakeProjection([
+      aSession({ id: 'garden', tmuxName: 'pane', liveness: 'live' }),
+    ])
     const deps = {
       projection,
       serverPort: 4311,
-      tmux: fakeTmux(),
-      harness: fakeClaudeHarness('/settings', () => ['claude']),
+      tmux: fakeTmux({
+        listPanes: () => Promise.resolve([{ session: 'pane', dead: false, exitCode: undefined }]),
+      }),
+      harness: {
+        ...fakeClaudeHarness('/settings', () => ['claude']),
+        sendMessage: () => Promise.resolve('Complete the terminal approval prompt and retry'),
+      },
     }
     await expect(sendSessionMessage(deps, 'garden', { message: 'hello' })).rejects.toThrow(
-      'not supported by the selected harness',
+      'Complete the terminal approval prompt and retry',
     )
-    await expect(
-      sendSessionMessage(
-        {
-          ...deps,
-          harness: {
-            ...deps.harness,
-            sendMessage: (_id: string, _message: string, pending: () => Promise<void>) => pending(),
-          },
-        },
-        'garden',
-        { message: 'hello' },
-      ),
-    ).rejects.toThrow('`garden resume garden` starts it again')
   })
 })
