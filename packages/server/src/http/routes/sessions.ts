@@ -162,7 +162,6 @@ export function sessionRoutes(app: FastifyInstance, deps: ResumeSessionDeps) {
     return reply.send({
       id: result.id,
       tmuxName: result.tmuxName,
-      ...(result.sessionName === undefined ? {} : { sessionName: result.sessionName }),
       ...(result.unknownCaller === true ? { unknownCaller: true } : {}),
     } satisfies CreateSessionResponse)
   })

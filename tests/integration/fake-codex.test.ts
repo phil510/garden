@@ -129,7 +129,6 @@ interface Alias {
   backendGeneration?: string
 }
 
-type NamedSession = CreateSessionResponse & { sessionName: string }
 function aliases(appDir: string): Record<string, Alias> {
   return (
     JSON.parse(readFileSync(join(appDir, 'codex-aliases.json'), 'utf8')) as {
@@ -241,7 +240,7 @@ async function waitForRecap(url: string, id: string, prompt: string) {
 }
 
 async function prepareRewind({ cwd, url, ready, send }: Awaited<ReturnType<typeof codexFixture>>) {
-  const session = (await (await post(url, '/sessions', { cwd })).json()) as NamedSession
+  const session = (await (await post(url, '/sessions', { cwd })).json()) as CreateSessionResponse
   await ready(session.tmuxName)
   await send(session.tmuxName, 'retained prompt')
   const retained = await waitForRecap(url, session.id, 'retained prompt')
@@ -274,10 +273,10 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
           model: 'gpt-5.3-codex',
           effort: 'high',
         })
-        const { id, tmuxName, sessionName } = (await created.json()) as NamedSession
-        expect(sessionName).toMatch(/^project-[a-z0-9-]+$/)
+        const { id, tmuxName } = (await created.json()) as CreateSessionResponse
         expect((await rows(url)).find((row) => row.id === id)).toMatchObject({
-          sessionName,
+          tmuxName,
+          sessionName: null,
           title: null,
         })
         await ready(tmuxName)
@@ -298,7 +297,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
           ]),
         )
         expect(launched).not.toContain('--no-daemon')
-        await post(url, `/sessions/${sessionName}/messages`, { message: 'first prompt' })
+        await post(url, `/sessions/${tmuxName}/messages`, { message: 'first prompt' })
         await until(
           'bound rollout to supply title and recap',
           () => rows(url),
@@ -306,15 +305,14 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
             list.some(
               (row) =>
                 row.id === id &&
-                row.sessionName === sessionName &&
                 row.title === 'first prompt' &&
                 row.recap === 'Response to first prompt',
             ),
         )
         const source = { type: 'session', callerSessionId: id }
-        const senderHeader = `[Message from session ${id}/${sessionName}]`
+        const senderHeader = `[Message from session ${id}/${tmuxName}]`
         const message = '  bound delivery\n\tsecond line  \n'
-        await post(url, `/sessions/${sessionName}/messages`, { message, source })
+        await post(url, `/sessions/${tmuxName}/messages`, { message, source })
         await until(
           'attributed multiline queue command to reach the loaded native conversation',
           () => rows(url),
@@ -342,7 +340,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
           (list) => list.some((row) => row.id === id && row.title === firstTitle),
         )
         expect(readFileSync(firstRollout, 'utf8')).toBe(priorRollout)
-        await post(url, `/sessions/${sessionName}/messages`, { message: 'ok' })
+        await post(url, `/sessions/${tmuxName}/messages`, { message: 'ok' })
         const afterFollowUp = await until(
           'follow-up reaches the renamed session',
           () => rows(url),
@@ -354,7 +352,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
         )
         expect(afterFollowUp.find((row) => row.id === id)).toMatchObject({
           title: firstTitle,
-          sessionName,
+          tmuxName,
         })
         const indexPath = join(codexHome, 'session_index.jsonl')
         const externalTitle = 'Renamed by another backend'
@@ -374,7 +372,6 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
         )
         expect(externallyRenamed.find((row) => row.id === id)).toMatchObject({
           status: 'waiting',
-          sessionName,
           tmuxName,
         })
         await send(tmuxName, '/work')
@@ -396,7 +393,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
           (native) => native !== firstNative,
         )
         const cleared = (await rows(url)).find((row) => row.id === id)!
-        expect(cleared).toMatchObject({ sessionName, title: null, recap: null })
+        expect(cleared).toMatchObject({ tmuxName, title: null, recap: null })
         await until(
           'new conversation native idle status',
           () => rows(url),
@@ -419,8 +416,10 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
           () => rows(url),
           (list) => list.some((row) => row.id === id && row.title === liveTitle),
         )
-        const pending = (await (await post(url, '/sessions', { cwd })).json()) as NamedSession
-        expect(pending.sessionName).not.toBe(sessionName)
+        const pending = (await (
+          await post(url, '/sessions', { cwd })
+        ).json()) as CreateSessionResponse
+        expect(pending.tmuxName).not.toBe(tmuxName)
         await ready(pending.tmuxName)
         const savedIndex = join(codexHome, 'held-session-index.jsonl')
         // Restart Garden without the index so the surviving backend must hydrate the title.
@@ -440,11 +439,11 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
         expect(restored.find((row) => row.id === id)).toMatchObject({
           title: liveTitle,
           status: 'waiting',
-          sessionName,
+          tmuxName,
         })
         expect(restored.find((row) => row.id === pending.id)).toMatchObject({
           status: 'waiting',
-          sessionName: pending.sessionName,
+          tmuxName: pending.tmuxName,
         })
         await shutdown()
         await send(pending.tmuxName, 'offline first prompt')
@@ -486,17 +485,19 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
           (list) => list.some((row) => row.id === id && row.title === 'after offline clear'),
         )
         expect(readdirSync(spoolDir)).toEqual([])
-        const never = (await (await post(url, '/sessions', { cwd })).json()) as NamedSession
+        const never = (await (
+          await post(url, '/sessions', { cwd })
+        ).json()) as CreateSessionResponse
         await ready(never.tmuxName)
-        await post(url, `/sessions/${never.sessionName}/kill`, {})
+        await post(url, `/sessions/${never.tmuxName}/kill`, {})
         expect(aliases(appDir)[never.id]?.codexId).toBeNull()
         await restart()
         expect((await rows(url)).find((row) => row.id === never.id)).toMatchObject({
           liveness: 'dead',
-          sessionName: never.sessionName,
+          tmuxName: null,
         })
         const resumed = (await (
-          await post(url, `/sessions/${never.sessionName}/resume`, { effort: 'medium' })
+          await post(url, `/sessions/${never.id}/resume`, { effort: 'medium' })
         ).json()) as CreateSessionResponse
         expect(resumed.id).toBe(never.id)
         await ready(resumed.tmuxName)
@@ -512,7 +513,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
             args.some((arg) => arg === 'model_reasoning_effort="medium"') &&
             !args.includes('resume'),
         )
-        await post(url, `/sessions/${never.sessionName}/messages`, {
+        await post(url, `/sessions/${resumed.tmuxName}/messages`, {
           message: 'first after resume',
         })
         await until(
@@ -555,7 +556,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
           expect((await rows(url)).find((row) => row.id === id)).toMatchObject({
             liveness: 'dead',
             title: coldTitle,
-            sessionName,
+            tmuxName,
           })
           const cli = async (...args: string[]) =>
             (
@@ -566,13 +567,13 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
               )
             ).stdout
           expect((await cli('ls')).split('\n')).toContain(
-            [id, tmuxName, 'dead', '-', coldTitle, sessionName].join('\t'),
+            [id, tmuxName, 'dead', '-', coldTitle].join('\t'),
           )
           expect(
             (JSON.parse(await cli('ls', '--json')) as SessionState[]).find((s) => s.id === id),
-          ).toMatchObject({ title: coldTitle, sessionName })
+          ).toMatchObject({ title: coldTitle, tmuxName })
 
-          const response = await post(url, `/sessions/${sessionName}/resume`, {})
+          const response = await post(url, `/sessions/${tmuxName}/resume`, {})
           const body = await response.text()
           resumeHttp = `${response.status} ${body}`
           const resumed = JSON.parse(body) as CreateSessionResponse
@@ -585,7 +586,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
           expect(args[0]).toBe('resume')
           expect(args[args.indexOf('--remote') - 1]).toBe(boundAfterClear)
           await ready(resumed.tmuxName)
-          await post(url, `/sessions/${sessionName}/messages`, { message: 'after clean exit' })
+          await post(url, `/sessions/${tmuxName}/messages`, { message: 'after clean exit' })
           const afterResume = await until(
             'replacement terminal to process a queued prompt in the same Garden session',
             () => rows(url),
@@ -598,7 +599,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
           )
           expect(afterResume.find((row) => row.id === id)).toMatchObject({
             title: coldTitle,
-            sessionName,
+            tmuxName,
           })
         } catch (error) {
           const [state, output] = await Promise.all([
@@ -624,7 +625,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
   it('keeps the live pane and its PR watch and clears stale preview data on paginated rewind', async () => {
     await withCodex(async (fixture) => {
       const { appDir, url, paneState, restart, shutdown, send, waitForOutput } = fixture
-      const { id, tmuxName, sessionName } = await prepareRewind(fixture)
+      const { id, tmuxName } = await prepareRewind(fixture)
       const original = aliases(appDir)[id]!
       const pane = await paneState(tmuxName)
 
@@ -664,7 +665,6 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
       await waitForOutput(tmuxName, 'REWIND PAUSED')
       expect((await rows(url)).find((row) => row.id === id)).toMatchObject({
         liveness: 'live',
-        sessionName,
         tmuxName,
       })
       expect(await paneState(tmuxName)).toEqual(pane)
@@ -720,7 +720,6 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
       )
       expect(rewoundRows.find((row) => row.id === id)).toMatchObject({
         liveness: 'live',
-        sessionName,
         tmuxName,
         watches,
       })
@@ -732,7 +731,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
 
       await send(tmuxName, 'edited prompt')
       const edited = await waitForRecap(url, id, 'edited prompt')
-      expect(edited).toMatchObject({ liveness: 'live', sessionName, tmuxName, watches })
+      expect(edited).toMatchObject({ liveness: 'live', tmuxName, watches })
       expect(await paneState(tmuxName)).toEqual(pane)
       expect(aliases(appDir)[id]).toMatchObject({
         codexId: original.codexId,
@@ -746,7 +745,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
     await withCodex(async (fixture) => {
       const { appDir, codexHome, url, paneState, restart, shutdown, ready, send, waitForOutput } =
         fixture
-      const { id, tmuxName, sessionName } = await prepareRewind(fixture)
+      const { id, tmuxName } = await prepareRewind(fixture)
       const original = aliases(appDir)[id]!
 
       await shutdown()
@@ -773,7 +772,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
       })
 
       const resumed = (await (
-        await post(url, `/sessions/${sessionName}/resume`, {})
+        await post(url, `/sessions/${tmuxName}/resume`, {})
       ).json()) as CreateSessionResponse
       expect(resumed).toEqual({ id, tmuxName })
       await ready(tmuxName)
@@ -802,7 +801,6 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
       )
       expect(resumedRows.find((row) => row.id === id)).toMatchObject({
         liveness: 'live',
-        sessionName,
         tmuxName,
       })
       expect(aliases(appDir)[id]).toMatchObject({
@@ -827,7 +825,7 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
       runGit(cwd, ['worktree', 'add', worktree, '-b', 'gone'])
       const { id, tmuxName } = (await (
         await post(url, '/sessions', { cwd: worktree })
-      ).json()) as NamedSession
+      ).json()) as CreateSessionResponse
       await ready(tmuxName)
       await send(tmuxName, 'before removal')
       await waitForRecap(url, id, 'before removal')

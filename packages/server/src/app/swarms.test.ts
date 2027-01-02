@@ -211,7 +211,7 @@ describe('placeSession', () => {
   it('recognizes a target known only via tmuxNames (no projection.sessions() entry yet)', async () => {
     const overlay: OverlayState = { ...emptyOverlay, tmuxNames: { a: 'garden-a', b: 'garden-b' } }
     const { projection, current } = fakeProjection(overlay, [
-      aSession({ id: 'different', sessionName: 'a' }),
+      aSession({ id: 'different', tmuxName: 'a' }),
     ])
 
     await placeSession(
@@ -224,8 +224,8 @@ describe('placeSession', () => {
 
   it('places a named child under the canonical caller and validates cycles on the resolved ID', async () => {
     const { projection, current, writes } = fakeProjection(emptyOverlay, [
-      aSession({ id: 'child', sessionName: 'Scout' }),
-      aSession({ id: 'caller', sessionName: 'Leader' }),
+      aSession({ id: 'child', tmuxName: 'Scout' }),
+      aSession({ id: 'caller', tmuxName: 'Leader' }),
     ])
 
     const adopt = (sessionId: string, parentId: string) =>
@@ -245,7 +245,7 @@ describe('placeSession', () => {
 
   it('requires an ID for placement types other than parent', async () => {
     const { projection, writes } = fakeProjection(emptyOverlay, [
-      aSession({ id: 'child', sessionName: 'Scout' }),
+      aSession({ id: 'child', tmuxName: 'Scout' }),
     ])
     await expect(
       placeSession(

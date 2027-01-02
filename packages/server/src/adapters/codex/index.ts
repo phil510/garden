@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import {
   closeSync,
   existsSync,
@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
-import { basename, isAbsolute, join, relative, sep } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import type { EffortLevel } from '@garden/shared'
 import type { PermissionMode } from '../../config.js'
 import { codexHook, codexSignal } from './hooks.js'
@@ -28,7 +28,6 @@ const execFileAsync = promisify(execFile)
 
 interface Alias {
   cwd: string
-  name: string
   codexId: string | null
   transcriptPath: string | null
   bindingOrder?: string
@@ -72,19 +71,6 @@ function within(root: string, path: string): boolean {
   return suffix !== '' && suffix !== '..' && !suffix.startsWith(`..${sep}`) && !isAbsolute(suffix)
 }
 
-function allocateName(cwd: string, id: string, taken: ReadonlySet<string>): string {
-  const project = basename(cwd)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .slice(0, 24)
-    .replace(/^-|-$/g, '')
-  const suffix = createHash('sha256').update(id).digest('hex').slice(0, 6)
-  const base = `${project || 'session'}-${suffix}`
-  let name = base
-  for (let index = 2; taken.has(name); index += 1) name = `${base}-${index}`
-  return name
-}
-
 export function createCodexHarness(options: Options) {
   const aliasPath = join(options.appDir, 'codex-aliases.json')
   const spoolDir = join(options.appDir, 'codex-session-start-spool')
@@ -118,8 +104,6 @@ export function createCodexHarness(options: Options) {
     const sessions = object(stored?.['sessions'])
     if (stored?.['version'] !== 1 || sessions === null)
       throw new Error(`invalid Codex aliases: ${aliasPath}`)
-    const legacy: [string, Omit<Alias, 'name'>][] = []
-    const names = new Set<string>()
     for (const [id, raw] of Object.entries(sessions)) {
       const entry = object(raw)
       if (
@@ -140,21 +124,10 @@ export function createCodexHarness(options: Options) {
           (typeof entry['bindingOrder'] !== 'string' || !/^\d{1,30}$/.test(entry['bindingOrder'])))
       )
         throw new Error(`invalid Codex alias for ${id}`)
-      const name = entry['name']
-      if (name === undefined) legacy.push([id, entry as unknown as Omit<Alias, 'name'>])
-      else {
-        if (typeof name !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) || names.has(name))
-          throw new Error(`invalid Codex alias name for ${id}`)
-        names.add(name)
-        aliases[id] = entry as unknown as Alias
-      }
+      // Older files also hold a name for each session, which the next save drops.
+      delete entry['name']
+      aliases[id] = entry as unknown as Alias
     }
-    for (const [id, entry] of legacy) {
-      const name = allocateName(entry.cwd, id, names)
-      names.add(name)
-      aliases[id] = { ...entry, name }
-    }
-    if (legacy.length > 0) save(aliases)
   }
 
   function save(next: Record<string, Alias>): void {
@@ -248,7 +221,6 @@ export function createCodexHarness(options: Options) {
             ...aliases,
             [gardenSessionId]: {
               cwd: hook.cwd,
-              name: prior.name,
               codexId: hook.session_id,
               transcriptPath: hook.transcript_path,
               ...(bindingOrder === undefined ? {} : { bindingOrder }),
@@ -353,11 +325,6 @@ export function createCodexHarness(options: Options) {
       const prior = aliases[request.id]
       const entry = prior ?? {
         cwd: request.cwd,
-        name: allocateName(
-          request.cwd,
-          request.id,
-          new Set(Object.values(aliases).map((alias) => alias.name)),
-        ),
         codexId: null,
         transcriptPath: null,
       }
@@ -365,7 +332,6 @@ export function createCodexHarness(options: Options) {
       const launch = { reported: false }
       launches.set(request.id, launch)
       return {
-        sessionName: entry.name,
         rollback() {
           launches.delete(request.id)
           if (prior !== undefined || aliases[request.id] !== entry) return
@@ -533,10 +499,8 @@ export function createCodexHarness(options: Options) {
     },
     async readSessionMetadata() {
       const indexedTitles = await readSessionIndex()
-      const names: Record<string, string> = Object.create(null) as Record<string, string>
       const nativeTitles: Record<string, string> = Object.create(null) as Record<string, string>
       for (const [id, alias] of Object.entries(aliases)) {
-        names[id] = alias.name
         if (alias.codexId === null) continue
         const indexed = indexedTitles.get(alias.codexId)
         const live = liveTitles.get(id)
@@ -551,7 +515,7 @@ export function createCodexHarness(options: Options) {
         }
         if (title !== null) nativeTitles[id] = title
       }
-      return { names, nativeTitles, skipped: 0 }
+      return { nativeTitles, skipped: 0 }
     },
   }
 }

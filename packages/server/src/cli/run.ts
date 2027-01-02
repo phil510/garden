@@ -67,7 +67,7 @@ export function usageLines(): string {
     'watch <pr> | unwatch <pr> | unwatch --all | watches | alert <text> | alert clear | digest <id> | ' +
     'reviews list | reviews start <owner/name#N> | reviews claim <owner/name#N> | reviews dismiss <owner/name#N> | events --follow [--forward-to-session] | ' +
     'stop [--all] | uninstall]\n' +
-    '<session> is a tmux name (garden-3), a full Garden UUID, or an exact session name; --session takes the same. Send is available on Codex.\n' +
+    '<session> is a tmux name (garden-3), a full Garden UUID, or a Claude Code session name; --session takes the same. Send is available on Codex.\n' +
     'Use at most one harness flag before the command. It overrides GARDEN_HARNESS, which defaults to claude.\n' +
     'GARDEN_PORT, GARDEN_APP_DIR, and GARDEN_TMUX_SOCKET still override the selected instance settings.\n'
   )

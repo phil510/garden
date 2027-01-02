@@ -6,8 +6,6 @@ import type { GardenEvent } from '../domain/types.js'
 import type { OverlayState, StorePort } from './ports.js'
 import { createProjection } from './projection.js'
 import { createSessionMetadataRefresh } from './sessionMetadata.js'
-import { noLiveSessions } from './harness.fixture.js'
-import { resolveSessionTarget } from './sessionTargets.js'
 
 const emptyOverlay: OverlayState = {
   version: 2,
@@ -651,20 +649,14 @@ describe('session name snapshots', () => {
       },
     )
 
-    const resolve = (target: string) =>
-      resolveSessionTarget({ projection, ...noLiveSessions() }, target)
-
+    const name = () => projection.sessions()[0]?.sessionName
     await refresh()
-    expect((await resolve('Scout')).id).toBe('sid-1')
+    expect(name()).toBe('Scout')
     await refresh()
-    await expect(resolve('Scout')).rejects.toThrow('no such session')
-    expect((await resolve('Scout again')).id).toBe('sid-1')
+    expect(name()).toBe('Scout again')
     await refresh()
-    await expect(resolve('Scout again')).rejects.toThrow('no such session')
-    expect(await resolve('sid-1')).toMatchObject({
-      sessionName: null,
-      title: 'Wire the fold',
-    })
+    expect(name()).toBeNull()
+    expect(projection.sessions()).toHaveLength(1)
   })
 
   it('prevents overlapping registry scans and clears names after a failed read', async () => {
