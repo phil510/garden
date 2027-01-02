@@ -11,7 +11,7 @@ garden has five sources of truth about the outside world:
 - **tmux** — which sessions exist, which panes are alive, exit codes.
 - **transcripts** — the selected harness's conversation files: Claude project JSONL files or bound Codex rollouts.
 - **hooks** — the selected harness POSTs native events, translated to garden signals at the boundary.
-- **native metadata** — a passive Codex backend connection reports the bound thread's current rollout path, status and title. The Codex session index supplies stored titles.
+- **native metadata** — a passive Codex backend connection reports the bound thread's current rollout path, status, title and paginated history. The Codex session index supplies stored titles.
 - **clients** — the browser and the CLI issue commands.
 
 All five fold into one thing: a map of session id to session state. That map streams to
@@ -89,10 +89,10 @@ Whether a pane socket is open for a session is not session state. It is bookkeep
 `app/attach.ts` that refuses a second concurrent attach; the client learns a session is already
 on stage from `shown`.
 
-The recap comes from the transcript only, though a `Stop` hook carries `last_assistant_message`
-and would be cheaper. One source makes the recap the same for a session garden started, one it
-did not, and one it sees for the first time after a restart; a hook-fed recap would exist for
-some sessions and not others, by a rule no reader could predict. `reduce` ignores the hook field.
+The recap comes from the transcript. A paginated Codex rewind can move retained history
+outside the bound rollout. The live Codex observer can fill an empty recap from that history
+until the bound rollout supplies a new answer. `reduce` ignores the `Stop` hook's
+`last_assistant_message` field.
 
 A session has three axes. Status depends on liveness; shown is independent of both.
 
