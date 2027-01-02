@@ -60,6 +60,7 @@ function harness(
     throw new Error('not used by this test')
   }
   const projection: Projection = {
+    retainSession: () => () => undefined,
     sessions: () => known,
     uiState: () => DEFAULT_UI_STATE,
     dispatch: (event) => {
@@ -69,7 +70,7 @@ function harness(
     updateUiState: unused,
     subscribe: () => () => undefined,
     subscribeUiState: () => () => undefined,
-    overlay: unused,
+    overlay: memoryOverlay().overlay,
     updateOverlay: unused,
     subscribeOverlay: () => () => undefined,
     placementOf: () => undefined,

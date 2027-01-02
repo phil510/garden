@@ -81,11 +81,29 @@ garden reads `<appDir>/config.json` on startup, writing a default one on first r
   use — no restart required.
 
 - `reviewPrompt` — optional first prompt for a session that Start creates from a review request;
-  `{number}` becomes the PR number. Unset by default — and an empty or whitespace-only value counts as unset — so Start opens a plain session. Passed to the
-  harness verbatim, so it uses that harness's own syntax: `/pr-walkthrough {number}` (slash
-  command) for Claude Code, `$pr-walkthrough {number}` (skill mention) for Codex. Each harness
-  instance has its own app dir and so its own template. Config file only, read at each Start (no
-  restart). A PR that already has a linked session is opened and sent nothing.
+  `{number}` becomes the PR number. Use **PR review command** in Settings to edit it for the
+  active harness. Leave it blank to start without an initial prompt. Use the harness's own
+  syntax, such as `/pr-walkthrough {number}` for Claude Code or `$pr-walkthrough {number}` for
+  Codex. Each Start reads the current setting. If a PR already has a linked session, Start
+  opens it without sending a prompt.
+
+## Session history
+
+Garden retains dead sessions for 30 days after their last transcript activity. Sessions on the
+stage or with an open alert, PR watch or event pipe stay available while that state persists.
+After a session expires, it leaves the sidebar and `garden ls`, and `garden resume` can no
+longer find it.
+
+Garden leaves transcript files to the harness. If the harness still has the conversation, use
+`claude --resume <native-id>` or `codex resume <native-id>` in a terminal. Use the harness's
+conversation ID, which can differ from Garden's ID. Claude Code has its own transcript cleanup.
+For Codex, `--cd <directory>` selects a working directory if the original checkout is gone.
+[Claude Code sessions](https://code.claude.com/docs/en/sessions#resume-by-session-id-or-name)
+[Codex CLI reference](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-resume)
+
+A standalone resume runs outside Garden's tmux session. Fresh activity can restore the Garden row
+as a dead session if it reaches a watched Claude transcript or the Codex rollout already bound
+to that Garden session.
 
 ## Codex sessions
 

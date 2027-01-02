@@ -8,6 +8,8 @@ import { switchPreset } from '../domain/stage.js'
 import type { GardenEvent } from '../domain/types.js'
 import type { OverlayState, StorePort } from './ports.js'
 
+const SESSION_RETENTION_MS = 30 * 86_400_000
+
 /** A resolved single-session placement lookup for server-internal, non-UI callers (e.g. the
  *  CLI) that want the swarm walk already done rather than re-implementing `resolveSwarmId`
  *  themselves, the way the web sidebar does over the raw `UiState.placements` map. */
@@ -18,12 +20,14 @@ export interface ResolvedPlacement {
 }
 
 export interface Projection {
-  /** No argument: today's exact unfiltered behavior, for internal call sites that must keep
-   *  seeing true state (the repo-root and branch sweeps, name-dedup, the WS snapshot, lookup
+  /** No argument: all retained sessions, for internal call sites that need the full
+   *  working set (the repo-root and branch sweeps, the WS snapshot, lookup
    *  by id). A filter bounds the result for the HTTP route and the CLI. */
   sessions(filter?: SessionsFilter): SessionState[]
   uiState(): UiState
   dispatch(event: GardenEvent): void
+  /** Keeps a session projected while a launch or resume is waiting on I/O. */
+  retainSession(id: string): () => void
   updateUiState(patch: UiStateRequest): void
   subscribe(listener: (deltas: Delta[]) => void): () => void
   subscribeUiState(listener: (uiState: UiState) => void): () => void
@@ -48,12 +52,37 @@ function fitStage(ui: UiState): UiState {
   return { ...ui, ...switchPreset(ui.slots, ui.focusedSlot, ui.preset) }
 }
 
-export function createProjection(store: StorePort): Projection {
+export function createProjection(
+  store: StorePort,
+): Projection & { prepareSessionSweep(now: number): () => void } {
   let state = initialState
   let ui = fitStage(store.read().ui)
   const listeners = new Set<(deltas: Delta[]) => void>()
   const uiListeners = new Set<(uiState: UiState) => void>()
   const overlayListeners = new Set<(next: OverlayState) => void>()
+  let registrationRevision = 0
+  const registrations = new Map<string, number>()
+  const retained = new Map<symbol, string>()
+
+  function dispatch(event: GardenEvent): void {
+    const prev = state
+    const next = reduce(prev, event)
+    // The reducer hands back the same object for an event that changes nothing, which is
+    // the common case for the per-tick branch sweep.
+    if (next === prev) return
+    // The one writer of the tmux name map, landing before `state` moves like the other store
+    // writes here. `store-loaded` is skipped: its map came from the store, and writing it back
+    // would replace an unreadable state.json that the store deliberately left on disk.
+    if (event.type !== 'store-loaded' && next.tmuxNames !== prev.tmuxNames) {
+      store.write({ ...store.read(), tmuxNames: next.tmuxNames })
+    }
+    state = next
+    if (event.type === 'session-registered') registrations.set(event.id, ++registrationRevision)
+    if (event.type === 'session-unregistered') registrations.delete(event.id)
+    const deltas = diff(prev, state)
+    if (deltas.length === 0) return
+    for (const listener of [...listeners]) listener(deltas)
+  }
 
   return {
     sessions: (filter) => {
@@ -69,22 +98,32 @@ export function createProjection(store: StorePort): Projection {
     },
     uiState: () => ui,
 
-    dispatch(event) {
-      const prev = state
-      const next = reduce(prev, event)
-      // The reducer hands back the same object for an event that changes nothing, which is
-      // the common case for the per-tick branch sweep.
-      if (next === prev) return
-      // The one writer of the tmux name map, landing before `state` moves like the other store
-      // writes here. `store-loaded` is skipped: its map came from the store, and writing it back
-      // would replace an unreadable state.json that the store deliberately left on disk.
-      if (event.type !== 'store-loaded' && next.tmuxNames !== prev.tmuxNames) {
-        store.write({ ...store.read(), tmuxNames: next.tmuxNames })
+    dispatch,
+
+    retainSession(id) {
+      const request = Symbol()
+      retained.set(request, id)
+      return () => {
+        retained.delete(request)
       }
-      state = next
-      const deltas = diff(prev, state)
-      if (deltas.length === 0) return
-      for (const listener of [...listeners]) listener(deltas)
+    },
+
+    prepareSessionSweep(now) {
+      const observedRevision = registrationRevision
+      return () => {
+        const protectedIds = new Set(retained.values())
+        for (const id of ui.slots) if (id !== null) protectedIds.add(id)
+        for (const [id, revision] of registrations) {
+          // A pane registered while tmux was listing may be absent from this snapshot.
+          if (revision > observedRevision) protectedIds.add(id)
+          else registrations.delete(id)
+        }
+        dispatch({
+          type: 'session-retention-sweep',
+          cutoff: now - SESSION_RETENTION_MS,
+          protectedIds,
+        })
+      }
     },
 
     updateUiState(patch) {

@@ -24,8 +24,7 @@ const MAX_CONCURRENT_GIT_SPAWNS = 8
  * invariant for a cwd for the life of the process, but a branch moves under a `git checkout`
  * that never touches `cwd`, so a one-shot "asked" cache would go stale the moment a live
  * session's branch actually changes — the exact bug this sweeper exists to fix. A dead
- * session's cwd gets exactly one resolution and is then cached (in `settled`) for the rest of
- * the process's life: nothing but a live process changes a checked-out branch, so a dead cwd's
+ * session's cwd gets one resolution and is cached while a retained session still uses it: nothing but a live process changes a checked-out branch, so a dead cwd's
  * answer cannot go stale the way a live one can. A cwd that returns to being live (a new
  * session starting in a directory an earlier, now-dead one used) drops out of `settled` and
  * resumes re-resolving, in case it goes dead again with a different branch than last time.
@@ -43,10 +42,24 @@ export function createBranchSweeper(deps: BranchSweeperDeps): BranchSweeper {
   // Dead cwds already given their one resolution. Checked before re-asking git for a cwd
   // that isn't live this tick.
   const settled = new Set<string>()
+  const resolving = new Set<string>()
+  const unsubscribe = deps.projection.subscribe((deltas) => {
+    if (
+      !deltas.some(
+        (delta) =>
+          delta.type === 'session-removed' ||
+          (delta.type === 'session-changed' && delta.changes.cwd !== undefined),
+      )
+    )
+      return
+    const cwds = new Set(deps.projection.sessions().map((session) => session.cwd))
+    for (const cwd of settled) if (!cwds.has(cwd)) settled.delete(cwd)
+    for (const cwd of resolving) if (!cwds.has(cwd)) resolving.delete(cwd)
+  })
 
   async function resolve(cwd: string): Promise<void> {
     const branch = await limit(() => deps.git.branch(cwd)).catch(() => null)
-    if (stopped) return
+    if (stopped || !resolving.has(cwd)) return
     deps.projection.dispatch({ type: 'branch-resolved', cwd, branch })
   }
 
@@ -72,8 +85,10 @@ export function createBranchSweeper(deps: BranchSweeperDeps): BranchSweeper {
         )
         for (const cwd of uncachedDead) settled.add(cwd)
         const cwds = new Set([...live, ...uncachedDead])
+        for (const cwd of cwds) resolving.add(cwd)
         results = await Promise.allSettled([...cwds].map(resolve))
       } finally {
+        resolving.clear()
         inFlight = false
       }
       // resolve() only rejects if a projection listener throws synchronously during dispatch —
@@ -90,6 +105,7 @@ export function createBranchSweeper(deps: BranchSweeperDeps): BranchSweeper {
     },
     stop() {
       stopped = true
+      unsubscribe()
     },
   }
 }

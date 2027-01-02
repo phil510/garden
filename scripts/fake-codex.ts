@@ -12,6 +12,7 @@ import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
 import WebSocket, { WebSocketServer } from 'ws'
 
 const args = process.argv.slice(2)
@@ -35,8 +36,9 @@ if (args.includes('--remote')) {
         },
       }),
     )
-    await once(client, 'message')
+    const [response] = (await once(client, 'message')) as [unknown]
     client.close()
+    if (!(JSON.parse(String(response)) as { ok?: boolean }).ok) throw new Error('thread not ready')
   } else {
     client.on('message', (data) => {
       const message = JSON.parse(
@@ -50,6 +52,11 @@ if (args.includes('--remote')) {
       if (message.method === 'fake/output') console.log(message.params)
       if (message.method === 'fake/end') client.close()
     })
+    const startupGate = process.env.GARDEN_FAKE_CODEX_STARTUP_GATE
+    if (startupGate !== undefined) {
+      console.log('[fake-codex] STARTUP GATE')
+      while (!existsSync(startupGate)) await delay(25)
+    }
     client.send(JSON.stringify({ method: 'fake/start', params: { args } }))
     const input = createInterface({ input: process.stdin })
     input.on('line', (line) => client.send(JSON.stringify({ method: 'fake/input', params: line })))
@@ -82,6 +89,7 @@ let path: string | null = null
 let source = 'startup'
 let started = false
 let rewindPending = false
+let retainedTurns: { items: { type: string; text: string; phase: string }[] }[] = []
 let title: string | null = null
 let queuePosition = 0
 let status: { type: string; activeFlags?: string[] } = { type: 'idle' }
@@ -96,6 +104,23 @@ function notify(method: string, params: unknown) {
 }
 function output(text: string) {
   terminal?.send(JSON.stringify({ method: 'fake/output', params: text }))
+}
+
+function turns(contents: string) {
+  const result: typeof retainedTurns = []
+  for (const line of contents.trim().split('\n').filter(Boolean)) {
+    const { type, payload } = JSON.parse(line) as {
+      type: string
+      payload: { role?: string; content?: { text: string }[] }
+    }
+    if (type !== 'response_item') continue
+    if (payload.role === 'user') result.push({ items: [] })
+    const text = payload.content?.[0]?.text
+    if (payload.role === 'assistant' && text !== undefined) {
+      result.at(-1)?.items.push({ type: 'agentMessage', text, phase: 'final_answer' })
+    }
+  }
+  return result
 }
 
 function replacementPathRecord() {
@@ -152,6 +177,7 @@ async function turn(message: string) {
     if (lastPrompt < 0) throw new Error('no prompt to rewind')
     const baseFile = basename(path, '.jsonl').slice('rollout-'.length)
     const retained = lines.slice(0, lastPrompt).join('\n') + '\n'
+    retainedTurns.push(...turns(retained))
     path = join(home!, 'sessions', '2026', '11', '15', `rollout-${id}_${randomUUID()}.jsonl`)
     append('session_meta', {
       id,
@@ -203,6 +229,7 @@ async function turn(message: string) {
     path = null
     title = null
     source = 'clear'
+    retainedTurns = []
     started = true
     queuePosition = 0
     materialize()
@@ -265,15 +292,53 @@ sockets.on('connection', (client) => {
     ) as {
       id?: number
       method: string
-      params: { args?: string[]; threadId?: string; message?: string } | string
+      params:
+        | {
+            args?: string[]
+            threadId?: string
+            message?: string
+            cursor?: string
+            limit?: number
+          }
+        | string
     }
     const params = typeof message.params === 'object' ? message.params : {}
     if (message.method === 'initialize') {
       observers.add(client)
       client.send(JSON.stringify({ id: message.id, result: {} }))
+    } else if (message.method === 'thread/loaded/list') {
+      client.send(JSON.stringify({ id: message.id, result: { data: terminal ? [id] : [] } }))
     } else if (message.method === 'thread/read') {
+      const historyMode = existsSync(replacementPathRecord()) ? 'paginated' : 'legacy'
       client.send(
-        JSON.stringify({ id: message.id, result: { thread: { id, status, name: title, path } } }),
+        JSON.stringify({
+          id: message.id,
+          result: {
+            thread: {
+              id,
+              status,
+              name: title,
+              path,
+              historyMode,
+              threadSource: 'user',
+              ephemeral: false,
+            },
+          },
+        }),
+      )
+    } else if (message.method === 'thread/turns/list') {
+      const localTurns = path === null ? [] : turns(readFileSync(path, 'utf8'))
+      const history = [...retainedTurns, ...localTurns].reverse()
+      const start = Number(params.cursor ?? 0)
+      const end = start + (params.limit ?? history.length)
+      client.send(
+        JSON.stringify({
+          id: message.id,
+          result: {
+            data: history.slice(start, end),
+            nextCursor: end < history.length ? String(end) : null,
+          },
+        }),
       )
     } else if (message.method === 'fake/start') {
       terminal = client
@@ -302,6 +367,10 @@ sockets.on('connection', (client) => {
       renameSync(temporary, record)
       output('[fake-codex] READY')
     } else if (message.method === 'fake/input' || message.method === 'fake/queue') {
+      if (message.method === 'fake/queue' && (!terminal || params.threadId !== id)) {
+        client.send(JSON.stringify({ ok: false }))
+        return
+      }
       const text = typeof message.params === 'string' ? message.params : params.message!
       pending = pending
         .then(() => turn(text))

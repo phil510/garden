@@ -47,8 +47,8 @@ the PRs, not in your window.
 as you — minting you a swarm on the first dispatch if you're top-level — so the
 relationship lands in garden's own swarm data with no second call. Keep both `id` and
 `tmuxName` from the output — "Naming sessions" below says which to use where. Both exist before the
-Codex thread binds, so a send that misses right after `new` means not-yet-started: retry before
-concluding anything.
+Codex thread binds, so the first send waits for it. If that send fails, follow stderr: the peer's
+terminal may be showing a startup or approval prompt.
 
 Start the peer in the repo's main checkout, and have its brief say to work in its worktree by
 absolute path or `git -C <worktree>` without moving the session there. Garden resumes a session
@@ -234,8 +234,8 @@ Call a session by its tmux name (`garden-3`) in briefs, notes and reports: it is
 put while the session runs. Store its Garden UUID, the `id` from `garden new --json` or
 `garden ls --json`, in anything that outlives the moment: run files, member file names, and the
 brief's record of who to report to. A tmux name can be reused once its session is gone, and a resume
-can assign a new one; the UUID survives a `/clear`, a kill and a resume, and is the peer's own
-`GARDEN_SESSION_ID`. `garden send` accepts either one.
+can assign a new one; the UUID survives a `/clear`, a kill and a resume, until garden drops a
+session dead and idle for 30 days. It is the peer's own `GARDEN_SESSION_ID`. `garden send` accepts either one.
 
 A session also has a display title and a `sessionName`, and its Codex thread has a native id. A
 title can change or be shared, and the native id changes on `/clear`, so don't identify a peer by
@@ -461,11 +461,10 @@ needs the user directly (see "Dispatch"). Where the installed garden has the fla
 
 ## Winding down
 
-The asymmetry decides it. A session is resumable, so killing one early costs a `garden resume`
-plus the turn it was mid-way through. An unanswered gate stalls indefinitely and nothing will tell you. So kill on evidence,
-not on ceremony: a peer that reported done is evidence, once you've decided not to reuse it, and so is your user
-saying kill it. Only
-when nothing has reported and the status is ambiguous do you read `recap` or ask.
+The asymmetry decides it. A killed session stays resumable for weeks, so killing one early costs a
+`garden resume` plus the turn it was mid-way through. An unanswered gate stalls indefinitely and
+nothing will tell you. So kill on evidence, not on ceremony: a peer that reported done is evidence,
+once you've decided not to reuse it, and so is your user saying kill it. Only when nothing has reported and the status is ambiguous do you read `recap` or ask.
 
 Kill only by the UUID you stored, since a name can be reused and pick the wrong one of your own
 children. `garden kill` refuses a session that is not your child; overriding with `--force` is your

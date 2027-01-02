@@ -9,6 +9,7 @@ export interface HarnessSignal {
   readonly ended: boolean | null
   readonly conversationCleared: boolean
   readonly resetConversation?: boolean
+  readonly retainedRecap?: string
 }
 
 export interface TranscriptRecord {
@@ -50,6 +51,7 @@ export type GardenEvent =
   | { type: 'transcripts-replayed'; records: TranscriptRecord[] }
   | { type: 'repo-root-resolved'; cwd: string; repoRoot: string }
   | { type: 'branch-resolved'; cwd: string; branch: string | null }
+  | { type: 'session-retention-sweep'; cutoff: number; protectedIds: ReadonlySet<string> }
   | { type: 'harness-signal'; signal: HarnessSignal }
   | { type: 'tmux-snapshot'; sessions: TmuxSessionFact[] }
   | {

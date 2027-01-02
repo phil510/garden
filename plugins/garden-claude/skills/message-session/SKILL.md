@@ -141,8 +141,8 @@ narrating them hides the updates your user has to act on.
 ## When resolution fails
 
 - **2 — not found.** No garden session has that exact tmux name, UUID or Claude name. Check
-  `garden ls`: a killed session stays listed without its tmux name, so resolve it by UUID. If
-  it may be running outside garden, check `ListAgents`.
+  `garden ls`: a killed session loses its tmux name, so resolve it by UUID, and garden drops a dead
+  session 30 days after its last activity. If it may be running outside garden, check `ListAgents`.
 - **3 — ambiguous.** The candidates are on stderr. Ask which, or use the UUID you stored; never pick
   one. One marked `outside garden` is shown without a UUID; address it from `ListAgents`.
 - **4 — found but unreachable.** stderr says why. If it isn't running in garden, look in `ListAgents`

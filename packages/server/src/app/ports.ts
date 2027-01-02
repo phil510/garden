@@ -41,7 +41,6 @@ export interface TmuxPort {
   newSession(request: TmuxNewSessionRequest): Promise<void>
   respawnPane(request: TmuxRespawnRequest): Promise<void>
   killSession(name: string): Promise<void>
-  submitMessage?(name: string, message: string): Promise<void>
 }
 
 export interface StorePort {
@@ -181,7 +180,8 @@ export interface LiveHarnessSession {
 
 export interface HarnessPort {
   observeStatus?(onSignal: (signal: HarnessSignal) => void): { close(): void }
-  sendMessage?(id: string, message: string, submitPending: () => Promise<void>): Promise<void>
+  /** Returns a user-facing reason when delivery could not start. */
+  sendMessage?(id: string, message: string, signal?: AbortSignal): Promise<string | undefined>
   beforeLaunch?(request: HarnessLaunchRequest): HarnessLaunch
   pendingSessions?(): { id: string; cwd: string }[]
   replaySpool?(): HarnessSignal[]

@@ -39,7 +39,11 @@ function harness(repoRoot: (cwd: string) => Promise<string>) {
   return { projection, git, asked, stop: watchRepoRoots({ git, projection }) }
 }
 
-const transcript = (cwd: string, sessionId = 'sid-1'): GardenEvent => ({
+const transcript = (
+  cwd: string,
+  sessionId = 'sid-1',
+  lastActivity = 1_700_000_000_000,
+): GardenEvent => ({
   type: 'transcript-changed',
   path: `/t-${sessionId}.jsonl`,
   record: {
@@ -48,7 +52,7 @@ const transcript = (cwd: string, sessionId = 'sid-1'): GardenEvent => ({
     title: 'A session',
     lastPrompt: null,
     recap: null,
-    lastActivity: 1_700_000_000_000,
+    lastActivity,
   },
 })
 
@@ -129,6 +133,30 @@ describe('watchRepoRoots', () => {
       })
       expect(asked).toEqual(['/Users/dev/repo'])
       expect(sessionOf(projection, 'sid-1')?.repoRoot).toBe('/Users/dev/repo')
+    } finally {
+      stop()
+    }
+  })
+
+  it('keeps a cached cwd while any session still uses it and re-resolves it after the last leaves', async () => {
+    const cwd = '/Users/dev/repo'
+    let root = '/Users/dev/old-root'
+    const { projection, asked, stop } = harness(() => Promise.resolve(root))
+    try {
+      projection.dispatch(transcript(cwd))
+      projection.dispatch(transcript(cwd, 'sid-2', 1_700_086_400_000))
+      await vi.waitFor(() => expect(sessionOf(projection, 'sid-2')?.repoRoot).toBe(root))
+      projection.prepareSessionSweep(1_700_000_000_000 + 30 * 86_400_000 + 1)()
+      expect(sessionOf(projection, 'sid-1')).toBeUndefined()
+      expect(sessionOf(projection, 'sid-2')?.repoRoot).toBe(root)
+      expect(asked).toEqual([cwd])
+
+      projection.prepareSessionSweep(1_700_000_000_000 + 31 * 86_400_000 + 1)()
+      root = '/Users/dev/new-root'
+      projection.dispatch(transcript(cwd, 'sid-returned'))
+      expect(sessionOf(projection, 'sid-returned')?.repoRoot).toBeNull()
+      await vi.waitFor(() => expect(sessionOf(projection, 'sid-returned')?.repoRoot).toBe(root))
+      expect(asked).toEqual([cwd, cwd])
     } finally {
       stop()
     }
