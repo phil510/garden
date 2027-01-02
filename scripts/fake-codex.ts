@@ -12,6 +12,7 @@ import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
 import WebSocket, { WebSocketServer } from 'ws'
 
 const args = process.argv.slice(2)
@@ -35,8 +36,9 @@ if (args.includes('--remote')) {
         },
       }),
     )
-    await once(client, 'message')
+    const [response] = (await once(client, 'message')) as [unknown]
     client.close()
+    if (!(JSON.parse(String(response)) as { ok?: boolean }).ok) throw new Error('thread not ready')
   } else {
     client.on('message', (data) => {
       const message = JSON.parse(
@@ -50,6 +52,11 @@ if (args.includes('--remote')) {
       if (message.method === 'fake/output') console.log(message.params)
       if (message.method === 'fake/end') client.close()
     })
+    const startupGate = process.env.GARDEN_FAKE_CODEX_STARTUP_GATE
+    if (startupGate !== undefined) {
+      console.log('[fake-codex] STARTUP GATE')
+      while (!existsSync(startupGate)) await delay(25)
+    }
     client.send(JSON.stringify({ method: 'fake/start', params: { args } }))
     const input = createInterface({ input: process.stdin })
     input.on('line', (line) => client.send(JSON.stringify({ method: 'fake/input', params: line })))
@@ -271,9 +278,16 @@ sockets.on('connection', (client) => {
     if (message.method === 'initialize') {
       observers.add(client)
       client.send(JSON.stringify({ id: message.id, result: {} }))
+    } else if (message.method === 'thread/loaded/list') {
+      client.send(JSON.stringify({ id: message.id, result: { data: terminal ? [id] : [] } }))
     } else if (message.method === 'thread/read') {
       client.send(
-        JSON.stringify({ id: message.id, result: { thread: { id, status, name: title, path } } }),
+        JSON.stringify({
+          id: message.id,
+          result: {
+            thread: { id, status, name: title, path, threadSource: 'user', ephemeral: false },
+          },
+        }),
       )
     } else if (message.method === 'fake/start') {
       terminal = client
@@ -302,6 +316,10 @@ sockets.on('connection', (client) => {
       renameSync(temporary, record)
       output('[fake-codex] READY')
     } else if (message.method === 'fake/input' || message.method === 'fake/queue') {
+      if (message.method === 'fake/queue' && (!terminal || params.threadId !== id)) {
+        client.send(JSON.stringify({ ok: false }))
+        return
+      }
       const text = typeof message.params === 'string' ? message.params : params.message!
       pending = pending
         .then(() => turn(text))

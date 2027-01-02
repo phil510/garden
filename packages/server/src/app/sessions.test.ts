@@ -137,7 +137,6 @@ describe('session operation targets', () => {
       newSession: vi.fn().mockResolvedValue(undefined),
       respawnPane: vi.fn().mockResolvedValue(undefined),
       killSession: vi.fn().mockResolvedValue(undefined),
-      submitMessage: vi.fn().mockResolvedValue(undefined),
     }
     const harness = { ...fakeHarness(), resumeCommand: vi.fn(() => ['resume']) }
     const git = { repoRoot: vi.fn(), isBareRepository: vi.fn() }
@@ -175,23 +174,6 @@ describe('session operation targets', () => {
     },
   )
 
-  it('uses the selected UUID even when the name changes before pending delivery', async () => {
-    const rows = [{ ...session }]
-    const { deps, tmux } = fixture(rows)
-    const sendMessage = vi.fn(
-      async (_id: string, _message: string, submitPending: () => Promise<void>) => {
-        rows[0] = { ...session, sessionName: 'Renamed' }
-        await submitPending()
-      },
-    )
-    await sendSessionMessage({ ...deps, harness: { ...deps.harness, sendMessage } }, sessionName, {
-      message: 'hello',
-    })
-    const expected = '[Message from external shell]\n\nhello'
-    expect(sendMessage).toHaveBeenCalledWith(id, expected, expect.any(Function))
-    expect(tmux.submitMessage).toHaveBeenCalledExactlyOnceWith(tmuxName, expected)
-  })
-
   const callerId = '8fb1bdb0-acd1-4195-9d52-88dea91f21db'
   const unnamedCallerId = 'e70efe68-2546-4c22-8003-ea7b457dbea1'
   const callerName = 'upstream-work'
@@ -213,36 +195,20 @@ describe('session operation targets', () => {
     [{ type: 'pr-watch' }, '[PR watch notification]'],
   ] satisfies ReadonlyArray<readonly [SendSessionMessageRequest['source'], string]>
 
-  describe.each(['queue', 'pending'])('%s delivery', (delivery) => {
-    it.each(cases)(
-      'formats source %j and preserves every body character',
-      async (source, header) => {
-        const { deps, tmux } = fixture([
-          aSession({ id: 'lookalike', sessionName: callerId }),
-          aSession({ id: callerId, sessionName: callerName, title: 'native-conversation-id' }),
-          aSession({ id: unnamedCallerId }),
-          session,
-        ])
-        const sendMessage = vi.fn(
-          async (_id: string, _message: string, submitPending: () => Promise<void>) => {
-            if (delivery === 'pending') await submitPending()
-          },
-        )
-        const message = '  hi\n\t second line  \n'
-        const expected = `${header}\n\n${message}`
-        await sendSessionMessage(
-          { ...deps, harness: { ...deps.harness, sendMessage } },
-          sessionName,
-          { message, ...(source === undefined ? {} : { source }) },
-        )
-        expect(sendMessage).toHaveBeenCalledExactlyOnceWith(id, expected, expect.any(Function))
-        if (delivery === 'pending') {
-          expect(tmux.submitMessage).toHaveBeenCalledExactlyOnceWith(tmuxName, expected)
-        } else {
-          expect(tmux.submitMessage).not.toHaveBeenCalled()
-        }
-      },
-    )
+  it.each(cases)('formats source %j and preserves every body character', async (source, header) => {
+    const { deps } = fixture([
+      aSession({ id: 'lookalike', sessionName: callerId }),
+      aSession({ id: callerId, sessionName: callerName, title: 'native-conversation-id' }),
+      aSession({ id: unnamedCallerId }),
+      session,
+    ])
+    const sendMessage = vi.fn().mockResolvedValue(undefined)
+    const message = '  hi\n\t second line  \n'
+    await sendSessionMessage({ ...deps, harness: { ...deps.harness, sendMessage } }, sessionName, {
+      message,
+      ...(source === undefined ? {} : { source }),
+    })
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith(id, `${header}\n\n${message}`, undefined)
   })
 
   it('does not send through a harness with no message delivery', async () => {
@@ -250,7 +216,7 @@ describe('session operation targets', () => {
     await expect(sendSessionMessage(deps, id, { message: 'hello' })).rejects.toBeInstanceOf(
       SessionMessagingError,
     )
-    expect(tmux.submitMessage).not.toHaveBeenCalled()
+    expect(tmux.listPanes).not.toHaveBeenCalled()
   })
 
   it('rejects missing, inexact and ambiguous targets without touching tmux or state', async () => {
