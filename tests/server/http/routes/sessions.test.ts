@@ -826,7 +826,7 @@ describe('POST session messages', () => {
         resumeCommand: () => [],
         sendMessage: (id, message) => {
           delivered.push([id, message])
-          return Promise.resolve()
+          return Promise.resolve(undefined)
         },
       },
     })

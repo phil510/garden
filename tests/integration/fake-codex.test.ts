@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { setTimeout as delay } from 'node:timers/promises'
 import type {
   CreateSessionResponse,
   ResumeSessionResponse,
@@ -138,7 +139,7 @@ function aliases(appDir: string): Record<string, Alias> {
   ).sessions
 }
 
-async function codexFixture(socket: string) {
+async function codexFixture(socket: string, holdStartup = false) {
   const port = await freePort()
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'garden-fake-codex-')))
   const appDir = join(directory, 'app')
@@ -152,6 +153,7 @@ async function codexFixture(socket: string) {
     JSON.stringify({ roots: [cwd], permissionMode: 'bypassPermissions' }),
   )
   const url = `http://127.0.0.1:${port}`
+  const startupGate = join(directory, 'startup-gate')
   const env = {
     ...process.env,
     GARDEN_HARNESS: 'codex',
@@ -159,6 +161,7 @@ async function codexFixture(socket: string) {
     GARDEN_APP_DIR: appDir,
     GARDEN_TMUX_SOCKET: socket,
     CODEX_HOME: codexHome,
+    ...(holdStartup ? { GARDEN_FAKE_CODEX_STARTUP_GATE: startupGate } : {}),
     GARDEN_CODEX_COMMAND: `${process.execPath} --import ${loader} ${join(root, 'scripts/fake-codex.ts')}`,
   }
   const tmux = async (args: readonly string[]) =>
@@ -201,6 +204,7 @@ async function codexFixture(socket: string) {
   return {
     appDir,
     codexHome,
+    startupGate,
     cwd,
     directory,
     env,
@@ -218,9 +222,10 @@ async function codexFixture(socket: string) {
 
 async function withCodex(
   run: (fixture: Awaited<ReturnType<typeof codexFixture>>) => Promise<void>,
+  holdStartup = false,
 ) {
   await withTmuxServer(async ({ socket }) => {
-    const fixture = await codexFixture(socket)
+    const fixture = await codexFixture(socket, holdStartup)
     try {
       await fixture.restart()
       await run(fixture)
@@ -253,6 +258,73 @@ async function prepareRewind({ cwd, url, ready, send }: Awaited<ReturnType<typeo
 }
 
 describe('Codex through actual main.ts, tmux and generated hooks', () => {
+  it('waits to queue the first message until the native thread is ready', async () => {
+    await withCodex(async ({ appDir, cwd, url, startupGate, waitForOutput }) => {
+      const session = (await (await post(url, '/sessions', { cwd })).json()) as NamedSession
+      const { id, tmuxName } = session
+      const messagesUrl = `/sessions/${id}/messages`
+      await waitForOutput(tmuxName, 'STARTUP GATE')
+      const blocked = await fetch(`${url}${messagesUrl}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message: 'must not queue while gated' }),
+      })
+      expect(blocked.status).toBe(409)
+      const failure = (await blocked.json()) as { error: string }
+      expect(failure.error).toContain('startup or approval prompt')
+      expect(aliases(appDir)[id]?.codexId).toBeNull()
+
+      const cancelled = new AbortController()
+      const disconnected = fetch(`${url}${messagesUrl}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message: 'cancelled before the thread starts' }),
+        signal: cancelled.signal,
+      })
+      await delay(300)
+      cancelled.abort()
+      await expect(disconnected).rejects.toHaveProperty('name', 'AbortError')
+
+      const first = '  first message\n\twith `literal` text and 雪  \n'
+      let finished = false
+      const sent = post(url, messagesUrl, { message: first }).finally(() => {
+        finished = true
+      })
+      await delay(300)
+      expect(finished).toBe(false)
+      writeFileSync(startupGate, '')
+      await sent
+      await post(url, messagesUrl, { message: 'bound message' })
+
+      const requested = [
+        '[Message from external shell]\n\n' + first,
+        '[Message from external shell]\n\nbound message',
+      ]
+      const prompts = await until(
+        'two prompts recorded by Codex',
+        () => {
+          const path = aliases(appDir)[id]?.transcriptPath
+          if (!path) return Promise.resolve([])
+          const messages = readFileSync(path, 'utf8')
+            .trim()
+            .split('\n')
+            .map(
+              (line) =>
+                JSON.parse(line) as {
+                  type: string
+                  payload: { role?: string; content?: { text: string }[] }
+                },
+            )
+            .filter((row) => row.type === 'response_item' && row.payload.role === 'user')
+            .map((row) => row.payload.content?.[0]?.text)
+          return Promise.resolve(messages)
+        },
+        (messages) => messages.length >= 2,
+      )
+      expect(prompts).toEqual(requested)
+    }, true)
+  })
+
   it('binds, tails, clears and restores both bound and pending sessions, including a binding while down', async () => {
     await withCodex(
       async ({
@@ -307,8 +379,8 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
               (row) =>
                 row.id === id &&
                 row.sessionName === sessionName &&
-                row.title === 'first prompt' &&
-                row.recap === 'Response to first prompt',
+                row.title === '[Message from external shell]\n\nfirst prompt' &&
+                row.recap === 'Response to [Message from external shell]\n\nfirst prompt',
             ),
         )
         const source = { type: 'session', callerSessionId: id }
@@ -524,7 +596,12 @@ describe('Codex through actual main.ts, tmux and generated hooks', () => {
         await until(
           'resumed pending session to bind',
           () => rows(url),
-          (list) => list.some((row) => row.id === never.id && row.title === 'first after resume'),
+          (list) =>
+            list.some(
+              (row) =>
+                row.id === never.id &&
+                row.title === '[Message from external shell]\n\nfirst after resume',
+            ),
         )
         const boundAfterClear = aliases(appDir)[id]!.codexId
         expect(boundAfterClear).toEqual(expect.any(String))

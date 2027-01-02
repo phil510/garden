@@ -258,7 +258,9 @@ its own private Unix socket and inherits that session's environment and hook ove
 identity stays scoped to the session. The launcher waits for the backend before starting the
 terminal and stops the pair when either exits. Garden disconnects its passive observer on
 shutdown without stopping either process.
-Message delivery uses the same backend through native `codex queue`.
+Message delivery uses the same backend through native `codex queue`. Before a session binds,
+Garden waits briefly for its private backend to expose a single loaded TUI thread. Startup and
+approval prompts remain in the terminal. If discovery times out, the send fails before queueing.
 
 The observer reconciles the alias-bound thread's status on connect and follows native status
 notifications. Internal threads are ignored. Pending approvals remain pending until the native

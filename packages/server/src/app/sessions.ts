@@ -270,24 +270,13 @@ export async function sendSessionMessage(
   deps: SessionsDeps,
   target: string,
   request: SendSessionMessageRequest,
+  signal?: AbortSignal,
 ): Promise<void> {
   const sessions = deps.projection.sessions()
   const { id } = resolveSessionTarget(sessions, target)
   if (deps.harness.sendMessage === undefined)
     throw new SessionMessagingError('garden send is not supported by the selected harness')
   const message = `${messageHeader(sessions, request.source)}\n\n${request.message}`
-  await deps.harness.sendMessage(id, message, async () => {
-    const current = findSession(deps.projection, id)
-    const panes = await deps.tmux.listPanes()
-    if (
-      current.tmuxName === null ||
-      !panes.some((pane) => pane.session === current.tmuxName && !pane.dead)
-    )
-      throw new SessionMessagingError(
-        'Resume this pending session before sending its first message',
-      )
-    if (deps.tmux.submitMessage === undefined)
-      throw new SessionMessagingError('Pending session delivery is unavailable')
-    await deps.tmux.submitMessage(current.tmuxName, message)
-  })
+  const failure = await deps.harness.sendMessage(id, message, signal)
+  if (failure !== undefined) throw new SessionMessagingError(failure)
 }
