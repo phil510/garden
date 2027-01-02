@@ -6,6 +6,7 @@ import type { GardenEvent } from '../domain/types.js'
 import type { OverlayState, StorePort } from './ports.js'
 import { createProjection } from './projection.js'
 import { createSessionMetadataRefresh } from './sessionMetadata.js'
+import { noLiveSessions } from './harness.fixture.js'
 import { resolveSessionTarget } from './sessionTargets.js'
 
 const emptyOverlay: OverlayState = {
@@ -137,12 +138,14 @@ describe('dispatch', () => {
 })
 
 describe('session retention', () => {
-  it('removes expired rows from internal lookup and subscribed clients, and lets fresh activity restore them', () => {
+  it('removes expired rows from internal lookup and subscribed clients, and lets fresh activity restore them', async () => {
     const store = fakeStore({
       ...emptyOverlay,
       ui: { ...DEFAULT_UI_STATE, placements: { 'sid-1': { parent: 'sid-2' } } },
     })
     const projection = createProjection(store.port)
+    const resolve = (target: string) =>
+      resolveSessionTarget({ projection, ...noLiveSessions() }, target)
     let browserSessions: SessionMap = {}
     projection.subscribe((deltas) => {
       browserSessions = applyDelta(browserSessions, deltas)
@@ -156,13 +159,13 @@ describe('session retention', () => {
     expect(Object.keys(browserSessions)).toEqual(['sid-1', 'sid-2'])
     projection.prepareSessionSweep(now + 1)()
     expect(Object.keys(browserSessions)).toEqual(['sid-1'])
-    expect(() => resolveSessionTarget(projection.sessions(), 'sid-2')).toThrow()
+    await expect(resolve('sid-2')).rejects.toThrow('no such session')
     expect(store.written().ui.placements).toEqual({ 'sid-1': { parent: 'sid-2' } })
 
     const fresh = staleTranscript('sid-2')
     projection.dispatch({ ...fresh, record: { ...fresh.record, lastActivity: now } })
     expect(Object.keys(browserSessions)).toEqual(['sid-1', 'sid-2'])
-    expect(resolveSessionTarget(projection.sessions(), 'sid-2').lastActivity).toBe(now)
+    expect((await resolve('sid-2')).lastActivity).toBe(now)
   })
 
   it('keeps staged sessions and sessions with outstanding work until those protections clear', () => {
@@ -769,16 +772,17 @@ describe('session name snapshots', () => {
       },
     )
 
+    const resolve = (target: string) =>
+      resolveSessionTarget({ projection, ...noLiveSessions() }, target)
+
     await refresh()
-    expect(resolveSessionTarget(projection.sessions(), 'Scout').id).toBe('sid-1')
+    expect((await resolve('Scout')).id).toBe('sid-1')
     await refresh()
-    expect(() => resolveSessionTarget(projection.sessions(), 'Scout')).toThrow('no such session')
-    expect(resolveSessionTarget(projection.sessions(), 'Scout again').id).toBe('sid-1')
+    await expect(resolve('Scout')).rejects.toThrow('no such session')
+    expect((await resolve('Scout again')).id).toBe('sid-1')
     await refresh()
-    expect(() => resolveSessionTarget(projection.sessions(), 'Scout again')).toThrow(
-      'no such session',
-    )
-    expect(resolveSessionTarget(projection.sessions(), 'sid-1')).toMatchObject({
+    await expect(resolve('Scout again')).rejects.toThrow('no such session')
+    expect(await resolve('sid-1')).toMatchObject({
       sessionName: null,
       title: 'Wire the fold',
     })

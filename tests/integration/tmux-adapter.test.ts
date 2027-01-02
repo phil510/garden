@@ -33,7 +33,12 @@ describe('the tmux adapter', () => {
           () => listPanes(target),
           (list) => list.length === 1,
         )
-        expect(panes[0]).toEqual({ session: 'alpha', dead: false, exitCode: undefined })
+        expect(panes[0]).toEqual({
+          session: 'alpha',
+          dead: false,
+          exitCode: undefined,
+          pid: expect.any(Number) as number,
+        })
 
         // Written relative to the pane's cwd, so this proves -c as well as -e.
         // readFileSync throws synchronously, so the read is wrapped in an async
@@ -208,7 +213,9 @@ describe('the tmux adapter', () => {
         (list) => list[0]?.dead === false,
       )
       // exitCode must clear too: a stale pane_dead_status would keep reporting 4.
-      expect(panes).toEqual([{ session: 'beta', dead: false, exitCode: undefined }])
+      expect(panes).toEqual([
+        { session: 'beta', dead: false, exitCode: undefined, pid: expect.any(Number) as number },
+      ])
     })
   })
 

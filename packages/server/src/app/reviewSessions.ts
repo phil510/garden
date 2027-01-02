@@ -3,7 +3,8 @@ import { normalizeRepo } from '../domain/watches.js'
 import { NoLocalCloneError, ReviewNotFoundError } from './errors.js'
 import type { ConfigPort } from './ports.js'
 import type { ReviewStore } from './reviews.js'
-import { createSession, findSession } from './sessions.js'
+import { resolveSessionTarget } from './sessionTargets.js'
+import { createSession } from './sessions.js'
 import type { SessionsDeps } from './sessions.js'
 
 export interface ReviewSessions {
@@ -16,7 +17,7 @@ export interface ReviewSessions {
   /** Links the review request to an existing session, moving the link off any other session.
    *  Claiming into the session that already holds the link writes nothing. A link to a missing
    *  session is no link, so `previousSessionId` is null for it. */
-  claim(owner: string, name: string, number: number, sessionId: string): ClaimReviewResponse
+  claim(owner: string, name: string, number: number, target: string): Promise<ClaimReviewResponse>
 }
 
 export function createReviewSessions(
@@ -66,9 +67,9 @@ export function createReviewSessions(
       return { sessionId: await creation }
     },
 
-    claim(owner, name, number, sessionId) {
+    async claim(owner, name, number, target) {
       const { key, item } = queuedItem(owner, name, number)
-      findSession(deps.projection, sessionId)
+      const { id: sessionId } = await resolveSessionTarget(deps, target)
       if (item.sessionId === sessionId) return { sessionId, previousSessionId: null }
       deps.reviews.link(key, sessionId)
       return { sessionId, previousSessionId: item.sessionId }

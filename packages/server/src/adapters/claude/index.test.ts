@@ -1,8 +1,10 @@
+import { spawnSync } from 'node:child_process'
+import { createServer } from 'node:net'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { readClaudeSessionNames } from './index.js'
+import { readClaudeSessionNames, readLiveClaudeSessions } from './index.js'
 
 function withTempDir(fn: (dir: string) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'garden-claude-sessions-'))
@@ -66,6 +68,55 @@ describe('readClaudeSessionNames', () => {
         JSON.stringify({ pid: 2222, sessionId: 'sid-3', name: 'garden-new' }),
       )
       expect(await readClaudeSessionNames(dir)).toEqual({ names: {}, skipped: 0 })
+    })
+  })
+})
+
+describe('readLiveClaudeSessions', () => {
+  const register = (dir: string, pid: number, entry: Record<string, unknown>) =>
+    writeFileSync(
+      join(dir, `${String(pid)}.json`),
+      JSON.stringify({ pid, sessionId: `sid-${String(pid)}`, ...entry }),
+    )
+
+  it('reads the tmux session, process path and messaging socket of a running process', async () => {
+    await withTempDir(async (dir) => {
+      const socket = join(dir, 'messages.sock')
+      const server = createServer()
+      await new Promise<void>((resolve) => server.listen(socket, resolve))
+      register(dir, process.pid, {
+        name: 'Fix the login bug',
+        cwd: '/repo',
+        tmux: 'garden-3:@32.%32',
+        messagingSocketPath: socket,
+      })
+      try {
+        const [session, ...rest] = await readLiveClaudeSessions(dir)
+        expect(rest).toEqual([])
+        expect(session).toMatchObject({
+          name: 'Fix the login bug',
+          cwd: '/repo',
+          tmuxName: 'garden-3',
+          reachable: true,
+        })
+        expect(session?.processPath.slice(0, 2)).toEqual([process.pid, process.ppid])
+      } finally {
+        await new Promise((resolve) => server.close(resolve))
+      }
+    })
+  })
+
+  it('reports a process with no messaging socket as unreachable', async () => {
+    await withTempDir(async (dir) => {
+      register(dir, process.pid, { name: 'a', messagingSocketPath: join(dir, 'missing.sock') })
+      expect(await readLiveClaudeSessions(dir)).toMatchObject([{ name: 'a', reachable: false }])
+    })
+  })
+
+  it('leaves out an entry whose process has exited', async () => {
+    await withTempDir(async (dir) => {
+      register(dir, spawnSync('true').pid, { name: 'gone' })
+      expect(await readLiveClaudeSessions(dir)).toEqual([])
     })
   })
 })

@@ -13,6 +13,7 @@ import type {
   Placement,
   PlacementRequest,
   RaiseAlertRequest,
+  ResolveSessionResponse,
   ResumeSessionRequest,
   ResumeSessionResponse,
   SendSessionMessageRequest,
@@ -57,10 +58,17 @@ export function pipeUrl(sessionId: string): string {
 
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
-function sessionActionPath(target: string, action: string): string {
-  if (uuidPattern.test(target)) return `/sessions/${encodeURIComponent(target)}/${action}`
+function sessionActionPath(
+  target: string,
+  action: string,
+  params: Readonly<Record<string, string>> = {},
+): string {
+  if (uuidPattern.test(target)) {
+    const query = new URLSearchParams(params).toString()
+    return `/sessions/${encodeURIComponent(target)}/${action}${query === '' ? '' : `?${query}`}`
+  }
   // Query values avoid the router's path parameter limit and URL dot-segment normalization.
-  const query = new URLSearchParams({ target })
+  const query = new URLSearchParams({ target, ...params })
   return `/sessions/-/${action}?${query.toString()}`
 }
 
@@ -132,6 +140,10 @@ export function listSessions(filter?: SessionsFilter): Promise<SessionsResponse>
   return request(`/sessions${filter === undefined ? '' : sessionsQuery(filter)}`)
 }
 
+export function resolveSession(target: string): Promise<ResolveSessionResponse> {
+  return request(sessionActionPath(target, 'resolve'))
+}
+
 function definedSpawnOptions({ model, effort }: SpawnOptions): SpawnOptions {
   return {
     ...(model === undefined ? {} : { model }),
@@ -199,7 +211,7 @@ export function watch(
     unignoreChecks?: readonly string[]
   },
 ): Promise<WatchResponse> {
-  return request(`/sessions/${encodeURIComponent(sessionId)}/watches`, {
+  return request(sessionActionPath(sessionId, 'watches'), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -210,15 +222,15 @@ export function unwatch(
   sessionId: string,
   target: { pr: number; repo?: string },
 ): Promise<OkResponse> {
-  const params = new URLSearchParams({ pr: String(target.pr) })
-  if (target.repo !== undefined) params.set('repo', target.repo)
-  return request(`/sessions/${encodeURIComponent(sessionId)}/watches?${params.toString()}`, {
-    method: 'DELETE',
-  })
+  const params = {
+    pr: String(target.pr),
+    ...(target.repo === undefined ? {} : { repo: target.repo }),
+  }
+  return request(sessionActionPath(sessionId, 'watches', params), { method: 'DELETE' })
 }
 
 export function watches(sessionId: string): Promise<WatchesResponse> {
-  return request(`/sessions/${encodeURIComponent(sessionId)}/watches`)
+  return request(sessionActionPath(sessionId, 'watches'))
 }
 
 export function raiseAlert(sessionId: string, text: string): Promise<AlertResponse> {

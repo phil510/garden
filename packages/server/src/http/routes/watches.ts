@@ -6,9 +6,11 @@ import type {
   WatchesResponse,
   WatchResponse,
 } from '@garden/shared'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { addWatch, listWatches, removeWatch } from '../../app/watches.js'
 import type { WatchesDeps } from '../../app/watches.js'
+import { resolveSessionTarget, type SessionTargetDeps } from '../../app/sessionTargets.js'
+import { sessionTarget, type SessionTargetRoute } from '../sessionTarget.js'
 
 const isPrNumber = (value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) > 0
@@ -28,18 +30,21 @@ function isAddWatchRequest(body: unknown): body is AddWatchRequest {
   )
 }
 
-export function watchRoutes(app: FastifyInstance, deps: WatchesDeps) {
-  app.get<{ Params: { id: string } }>('/sessions/:id/watches', (request, reply) => {
-    const result: WatchesResponse = { watches: listWatches(deps, request.params.id) }
+export function watchRoutes(app: FastifyInstance, deps: WatchesDeps & SessionTargetDeps) {
+  const sessionId = async (request: FastifyRequest<SessionTargetRoute>) =>
+    (await resolveSessionTarget(deps, sessionTarget(request))).id
+
+  app.get<SessionTargetRoute>('/sessions/:id/watches', async (request, reply) => {
+    const result: WatchesResponse = { watches: listWatches(deps, await sessionId(request)) }
     return reply.send(result)
   })
 
-  app.post<{ Params: { id: string } }>('/sessions/:id/watches', async (request, reply) => {
+  app.post<SessionTargetRoute>('/sessions/:id/watches', async (request, reply) => {
     if (!isAddWatchRequest(request.body))
       return reply.code(400).send({ error: 'invalid add-watch request' } satisfies ErrorResponse)
     const { pr, repo, kinds, ignoreChecks, unignoreChecks } = request.body
     const watch = await addWatch(deps, {
-      sessionId: request.params.id,
+      sessionId: await sessionId(request),
       pr,
       ...(repo === undefined ? {} : { repo }),
       ...(kinds === undefined ? {} : { kinds }),
@@ -49,9 +54,9 @@ export function watchRoutes(app: FastifyInstance, deps: WatchesDeps) {
     return reply.send({ watch } satisfies WatchResponse)
   })
 
-  app.delete<{ Params: { id: string }; Querystring: { pr?: string; repo?: string } }>(
+  app.delete<SessionTargetRoute & { Querystring: { pr?: string; repo?: string } }>(
     '/sessions/:id/watches',
-    (request, reply) => {
+    async (request, reply) => {
       const { pr: rawPr, repo } = request.query
       const pr = rawPr !== undefined && /^\d+$/.test(rawPr) ? Number(rawPr) : undefined
       if (!isPrNumber(pr))
@@ -59,7 +64,7 @@ export function watchRoutes(app: FastifyInstance, deps: WatchesDeps) {
           .code(400)
           .send({ error: 'pr must be a positive integer' } satisfies ErrorResponse)
       removeWatch(deps, {
-        sessionId: request.params.id,
+        sessionId: await sessionId(request),
         pr,
         ...(repo === undefined ? {} : { repo }),
       })

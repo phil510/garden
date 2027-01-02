@@ -11,7 +11,7 @@ import type { RepoCatalog } from '../app/repoCatalog.js'
 import { createReviewSessions } from '../app/reviewSessions.js'
 import type { ReviewStore } from '../app/reviews.js'
 import type { ResumeSessionDeps } from '../app/sessions.js'
-import type { SwarmsDeps } from '../app/swarms.js'
+import type { PlaceSessionDeps } from '../app/swarms.js'
 import type { WatchesDeps } from '../app/watches.js'
 import { digestRoutes } from './routes/digests.js'
 import { fsRoutes } from './routes/fs.js'
@@ -36,7 +36,7 @@ export type ServerDeps = ResumeSessionDeps &
   AttachSocketDeps &
   EventsDeps & { readonly reviews: Pick<ReviewStore, 'item' | 'link' | 'queue'> } & PipeDeps &
   SettingsDeps &
-  SwarmsDeps &
+  PlaceSessionDeps &
   WatchesDeps &
   ReviewsDeps
 

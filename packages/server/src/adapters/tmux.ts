@@ -43,6 +43,7 @@ export interface TmuxPane {
   readonly session: string
   readonly dead: boolean
   readonly exitCode: number | undefined
+  readonly pid: number
 }
 export interface NewSessionRequest {
   readonly name: string
@@ -100,7 +101,7 @@ function isMissingServer(stderr: string): boolean {
   )
 }
 
-const PANE_FORMAT = '#{session_name}\t#{pane_dead}\t#{pane_dead_status}'
+const PANE_FORMAT = '#{session_name}\t#{pane_dead}\t#{pane_dead_status}\t#{pane_pid}'
 
 /** One entry per pane across every session, carrying the facts liveness derives from. */
 export async function listPanes(target: TmuxTarget): Promise<TmuxPane[]> {
@@ -120,12 +121,13 @@ export async function listPanes(target: TmuxTarget): Promise<TmuxPane[]> {
     .split('\n')
     .filter((line) => line !== '')
     .map((line) => {
-      const [session = '', dead = '', status = ''] = line.split('\t')
+      const [session = '', dead = '', status = '', pid = ''] = line.split('\t')
       return {
         session,
         dead: dead === '1',
         // pane_dead_status is empty while the pane is alive.
         exitCode: dead === '1' && status !== '' ? Number(status) : undefined,
+        pid: Number(pid),
       }
     })
 }

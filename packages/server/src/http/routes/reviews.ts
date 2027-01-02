@@ -41,14 +41,14 @@ export function reviewRoutes(app: FastifyInstance, deps: ReviewRoutesDeps) {
 
   app.post<ReviewParams & { Body: Partial<ClaimReviewRequest> | null }>(
     '/reviews/:owner/:name/:number/claim',
-    (request, reply) => {
+    async (request, reply) => {
       const { owner, name, number } = request.params
       const pr = parsePrNumber(number)
       if (pr === undefined) return reply.code(400).send(invalidNumber)
       const sessionId = request.body?.sessionId
       if (typeof sessionId !== 'string' || sessionId === '')
         return reply.code(400).send({ error: 'sessionId is required' } satisfies ErrorResponse)
-      const result: ClaimReviewResponse = deps.sessions.claim(owner, name, pr, sessionId)
+      const result: ClaimReviewResponse = await deps.sessions.claim(owner, name, pr, sessionId)
       return reply.send(result)
     },
   )

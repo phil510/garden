@@ -5,6 +5,7 @@ import type {
   KillSessionRequest,
   OkResponse,
   ResumeSessionRequest,
+  ResolveSessionResponse,
   ResumeSessionResponse,
   SessionsFilter,
   SessionsResponse,
@@ -19,6 +20,7 @@ import {
   sendSessionMessage,
 } from '../../app/sessions.js'
 import type { ResumeSessionDeps } from '../../app/sessions.js'
+import { resolveSession } from '../../app/sessionTargets.js'
 import { sessionTarget, type SessionTargetRoute } from '../sessionTarget.js'
 
 function isCreateSessionRequest(body: unknown): body is CreateSessionRequest {
@@ -163,6 +165,11 @@ export function sessionRoutes(app: FastifyInstance, deps: ResumeSessionDeps) {
       ...(result.sessionName === undefined ? {} : { sessionName: result.sessionName }),
       ...(result.unknownCaller === true ? { unknownCaller: true } : {}),
     } satisfies CreateSessionResponse)
+  })
+
+  app.get<SessionTargetRoute>('/sessions/:id/resolve', async (request, reply) => {
+    const result: ResolveSessionResponse = await resolveSession(deps, sessionTarget(request))
+    return reply.send(result)
   })
 
   app.post<SessionTargetRoute>('/sessions/:id/resume', async (request, reply) => {

@@ -13,6 +13,7 @@ import type {
   TmuxNewSessionRequest,
   TmuxPort,
 } from '../../../packages/server/src/app/ports.js'
+import { SessionMessagingError } from '../../../packages/server/src/app/errors.js'
 import { createProjection, type Projection } from '../../../packages/server/src/app/projection.js'
 import { raiseSessionAlert } from '../../../packages/server/src/app/alerts.js'
 import {
@@ -1209,12 +1210,39 @@ describe('resume binding freshness', () => {
 })
 
 describe('session message delivery', () => {
-  it('reports a harness delivery failure to the caller', async () => {
-    const { projection } = fakeProjection([aSession({ id: 'garden', liveness: 'live' })])
+  it('refuses an exited session before its conversation can queue the message', async () => {
+    const { projection } = fakeProjection([aSession({ id: 'garden', tmuxName: 'pane' })])
+    const queued: string[] = []
     const deps = {
       projection,
       serverPort: 4311,
-      tmux: fakeTmux(),
+      tmux: fakeTmux({
+        listPanes: () => Promise.resolve([{ session: 'pane', dead: true, exitCode: 0 }]),
+      }),
+      harness: {
+        spawnCommand: () => [],
+        resumeCommand: () => [],
+        sendMessage: (_id: string, message: string) => {
+          queued.push(message)
+          return Promise.resolve(undefined)
+        },
+      },
+    }
+    const sending = sendSessionMessage(deps, 'pane', { message: 'hello' })
+    await expect(sending).rejects.toBeInstanceOf(SessionMessagingError)
+    await expect(sending).rejects.toThrow('`garden resume garden` starts it again')
+    expect(queued).toEqual([])
+  })
+  it('reports a harness delivery failure to the caller', async () => {
+    const { projection } = fakeProjection([
+      aSession({ id: 'garden', tmuxName: 'pane', liveness: 'live' }),
+    ])
+    const deps = {
+      projection,
+      serverPort: 4311,
+      tmux: fakeTmux({
+        listPanes: () => Promise.resolve([{ session: 'pane', dead: false, exitCode: undefined }]),
+      }),
       harness: {
         ...fakeClaudeHarness('/settings', () => ['claude']),
         sendMessage: () => Promise.resolve('Complete the terminal approval prompt and retry'),

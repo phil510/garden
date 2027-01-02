@@ -1,6 +1,7 @@
 import { DEFAULT_UI_STATE } from '@garden/shared'
 import { aSession } from '@garden/shared/fixtures'
 import { describe, expect, it } from 'vitest'
+import { noLiveSessions } from '../../app/harness.fixture.js'
 import type { Logger, OverlayState } from '../../app/ports.js'
 import type { Projection } from '../../app/projection.js'
 import { SessionNotFoundError } from '../../app/sessions.js'
@@ -35,9 +36,7 @@ function fakeProjection(overrides: Partial<Projection> = {}): Projection {
     retainSession: () => () => undefined,
     subscribe: () => () => undefined,
     subscribeUiState: () => () => undefined,
-    overlay: () => {
-      throw new Error('not used by this test')
-    },
+    overlay: () => emptyOverlay,
     updateOverlay: () => {
       throw new Error('not used by this test')
     },
@@ -51,7 +50,7 @@ function fakeProjection(overrides: Partial<Projection> = {}): Projection {
 
 function buildApp(deps: SwarmsDeps, logger?: Logger) {
   const app = createApp(logger)
-  app.register((instance) => swarmRoutes(instance, deps))
+  app.register((instance) => swarmRoutes(instance, { ...deps, ...noLiveSessions() }))
   return app
 }
 
@@ -106,7 +105,10 @@ describe('POST /swarms/:id/archive', () => {
       ui: { ...emptyOverlay.ui, swarms: [{ id: 's1', name: 'A', archived: false }] },
     }
     const app = buildApp({
-      projection: fakeProjection({ updateOverlay: (mutate) => mutate(overlay) }),
+      projection: fakeProjection({
+        overlay: () => overlay,
+        updateOverlay: (mutate) => mutate(overlay),
+      }),
     })
     const response = await app.inject({ method: 'POST', url: '/swarms/s1/archive' })
     expect(response.statusCode).toBe(200)
@@ -133,7 +135,10 @@ describe('POST /swarms/:id/unarchive', () => {
       ui: { ...emptyOverlay.ui, swarms: [{ id: 's1', name: 'A', archived: true }] },
     }
     const app = buildApp({
-      projection: fakeProjection({ updateOverlay: (mutate) => mutate(overlay) }),
+      projection: fakeProjection({
+        overlay: () => overlay,
+        updateOverlay: (mutate) => mutate(overlay),
+      }),
     })
     const response = await app.inject({ method: 'POST', url: '/swarms/s1/unarchive' })
     expect(response.statusCode).toBe(200)
@@ -160,7 +165,10 @@ describe('DELETE /swarms/:id', () => {
       ui: { ...emptyOverlay.ui, swarms: [{ id: 's1', name: 'A', archived: false }] },
     }
     const app = buildApp({
-      projection: fakeProjection({ updateOverlay: (mutate) => mutate(overlay) }),
+      projection: fakeProjection({
+        overlay: () => overlay,
+        updateOverlay: (mutate) => mutate(overlay),
+      }),
     })
     const response = await app.inject({ method: 'DELETE', url: '/swarms/s1' })
     expect(response.statusCode).toBe(200)
@@ -194,7 +202,10 @@ describe('POST /sessions/:id/placement', () => {
   it('forwards a valid parent placement and answers ok', async () => {
     const overlay: OverlayState = { ...emptyOverlay, tmuxNames: { a: 'garden-a', b: 'garden-b' } }
     const app = buildApp({
-      projection: fakeProjection({ updateOverlay: (mutate) => mutate(overlay) }),
+      projection: fakeProjection({
+        overlay: () => overlay,
+        updateOverlay: (mutate) => mutate(overlay),
+      }),
     })
     const response = await app.inject({
       method: 'POST',
@@ -240,7 +251,7 @@ describe('POST /sessions/:id/placement', () => {
     expect(response.statusCode).toBe(400)
   })
 
-  it('returns the matching IDs when an exact adoption name is ambiguous', async () => {
+  it('lists the candidates when an exact adoption name is ambiguous', async () => {
     const app = buildApp({
       projection: fakeProjection({
         sessions: () => [
@@ -255,10 +266,9 @@ describe('POST /sessions/:id/placement', () => {
       url: '/sessions/Scout%20%2F%20Review/placement',
       payload: { placement: { type: 'parent', parentId: 'caller' } },
     })
-    expect(response.statusCode).toBe(400)
-    expect(response.json()).toEqual({
-      error: 'ambiguous session name "Scout / Review". Matching IDs: a, b',
-    })
+    expect(response.statusCode).toBe(409)
+    const { error } = response.json<{ error: string }>()
+    expect(error).toMatch(/^"Scout \/ Review" matches more than one session;.*\n {2}a .*\n {2}b /)
   })
 
   it('maps SessionNotFoundError to 404', async () => {
@@ -280,6 +290,7 @@ describe('POST /sessions/:id/placement', () => {
   it('maps SwarmCycleError to 409', async () => {
     const app = buildApp({
       projection: fakeProjection({
+        sessions: () => [aSession({ id: 'a' })],
         updateOverlay: () => {
           throw new SwarmCycleError('would create a cycle')
         },

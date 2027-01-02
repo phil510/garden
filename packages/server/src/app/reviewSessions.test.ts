@@ -197,33 +197,33 @@ describe('claim', () => {
   const claim = (sessions: ReturnType<typeof harness>['sessions'], sessionId: string) =>
     sessions.claim('acme', 'widgets', 7, sessionId)
 
-  it('links the request to an existing session', () => {
+  it('links the request to an existing session', async () => {
     const { sessions, links } = harness([aReview()], undefined, ['s1'])
-    expect(claim(sessions, 's1')).toEqual({ sessionId: 's1', previousSessionId: null })
+    expect(await claim(sessions, 's1')).toEqual({ sessionId: 's1', previousSessionId: null })
     expect(links.get('acme/widgets#7')).toBe('s1')
   })
 
-  it('moves a link and names the session it left', () => {
+  it('moves a link and names the session it left', async () => {
     const { sessions, links } = harness([aReview({ sessionId: 's1' })], undefined, ['s1', 's2'])
-    expect(claim(sessions, 's2')).toEqual({ sessionId: 's2', previousSessionId: 's1' })
+    expect(await claim(sessions, 's2')).toEqual({ sessionId: 's2', previousSessionId: 's1' })
     expect(links.get('acme/widgets#7')).toBe('s2')
   })
 
-  it('writes nothing when the session already holds the link', () => {
+  it('writes nothing when the session already holds the link', async () => {
     const { sessions, links } = harness([aReview({ sessionId: 's1' })], undefined, ['s1'])
-    expect(claim(sessions, 's1')).toEqual({ sessionId: 's1', previousSessionId: null })
+    expect(await claim(sessions, 's1')).toEqual({ sessionId: 's1', previousSessionId: null })
     expect(links.size).toBe(0)
   })
 
-  it('rejects an unknown session without writing a link', () => {
+  it('rejects an unknown session without writing a link', async () => {
     const { sessions, links } = harness([aReview()], undefined, ['s1'])
-    expect(() => claim(sessions, 'nope')).toThrow(SessionNotFoundError)
+    await expect(claim(sessions, 'nope')).rejects.toThrow(SessionNotFoundError)
     expect(links.size).toBe(0)
   })
 
-  it('rejects a request that is not in the queue without writing a link', () => {
+  it('rejects a request that is not in the queue without writing a link', async () => {
     const { sessions, links } = harness([aReview()], undefined, ['s1'])
-    expect(() => sessions.claim('acme', 'widgets', 8, 's1')).toThrow(ReviewNotFoundError)
+    await expect(sessions.claim('acme', 'widgets', 8, 's1')).rejects.toThrow(ReviewNotFoundError)
     expect(links.size).toBe(0)
   })
 })

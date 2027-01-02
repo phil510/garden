@@ -16,7 +16,7 @@ import {
   renameSwarm,
   unarchiveSwarm,
 } from '../../app/swarms.js'
-import type { SwarmsDeps } from '../../app/swarms.js'
+import type { PlaceSessionDeps } from '../../app/swarms.js'
 import { sessionTarget, type SessionTargetRoute } from '../sessionTarget.js'
 
 function isCreateSwarmRequest(body: unknown): body is CreateSwarmRequest {
@@ -42,7 +42,7 @@ function isPlacementRequest(body: unknown): body is PlacementRequest {
   return isPlacement((body as Record<string, unknown>).placement)
 }
 
-export function swarmRoutes(app: FastifyInstance, deps: SwarmsDeps) {
+export function swarmRoutes(app: FastifyInstance, deps: PlaceSessionDeps) {
   app.post('/swarms', (request, reply) => {
     if (!isCreateSwarmRequest(request.body))
       return reply.code(400).send({ error: 'invalid create-swarm request' } satisfies ErrorResponse)
@@ -72,10 +72,13 @@ export function swarmRoutes(app: FastifyInstance, deps: SwarmsDeps) {
     return reply.send({ ok: true } satisfies OkResponse)
   })
 
-  app.post<SessionTargetRoute>('/sessions/:id/placement', (request, reply) => {
+  app.post<SessionTargetRoute>('/sessions/:id/placement', async (request, reply) => {
     if (!isPlacementRequest(request.body))
       return reply.code(400).send({ error: 'invalid placement request' } satisfies ErrorResponse)
-    placeSession(deps, { sessionId: sessionTarget(request), placement: request.body.placement })
+    await placeSession(deps, {
+      sessionId: sessionTarget(request),
+      placement: request.body.placement,
+    })
     return reply.send({ ok: true } satisfies OkResponse)
   })
 }

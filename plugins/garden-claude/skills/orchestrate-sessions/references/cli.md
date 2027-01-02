@@ -9,16 +9,16 @@ A garden server must already be running locally. If it isn't, every subcommand b
 same way: exit 1, with stderr
 
 ```
-garden: garden server is not running — start it with `garden`
+garden: garden server is not running at http://127.0.0.1:<port>/…
 ```
 
-When a subcommand fails, read stderr for this line before assuming anything else went wrong.
+When a subcommand fails, check stderr for this line first. `garden` starts the server.
 
 ## Exit-code branching
 
-Every subcommand resolves to exactly exit 0 (success) or exit 1 (failure) — there is no
-differentiated code for not-found vs. server-down vs. any other failure. Branch on that split
-alone:
+Every subcommand except `garden resolve` resolves to exactly exit 0 (success) or exit 1 (failure) —
+there is no differentiated code for not-found vs. server-down vs. any other failure. Branch on that
+split alone ("Resolve a session" below lists that command's codes):
 
 - **Exit 0:** parse stdout as JSON (with `--json`) and use the result.
 - **Nonzero exit:** relay the `garden: <message>` line from stderr to the user verbatim. Do not
@@ -61,7 +61,7 @@ Output is a **bare array** of `SessionState` objects — not `{"sessions": [...]
 
 | field          | meaning                                                                               |
 | -------------- | ------------------------------------------------------------------------------------- |
-| `id`           | canonical Garden UUID for durable addressing                                          |
+| `id`           | Garden UUID, the permanent identifier; store this one                                 |
 | `sessionName`  | current Claude registry name, or `null`                                               |
 | `cwd`          | working directory the session was created in                                          |
 | `repoRoot`     | git repo root, or `null` if not in a repo                                             |
@@ -72,7 +72,7 @@ Output is a **bare array** of `SessionState` objects — not `{"sessions": [...]
 | `status`       | `"working"` \| `"needs-approval"` \| `"waiting"` \| `"unknown"`, or `null` while dead |
 | `statusReason` | free-text elaboration on `status`, or `null`                                          |
 | `exitCode`     | process exit code once dead, or `null` while live                                     |
-| `tmuxName`     | the underlying tmux session name, or `null`                                           |
+| `tmuxName`     | tmux session name, the short handle for a session (`garden-3`), or `null`             |
 | `lastActivity` | epoch ms of the last timestamped transcript line                                      |
 | `parent`       | id of the session this one was spawned/adopted under, absent if it has none           |
 | `swarmId`      | id of the swarm this session is a top-level member of, absent if it has none          |
@@ -95,8 +95,9 @@ Ask for the subset you want instead of fetching everything and filtering client-
 | `--swarm <id>`          | only sessions belonging to that swarm                    |
 
 The since-days/max-recap-chars pair have defaults, so an unfiltered `ls` is already bounded; pass
-them explicitly only to widen the window for a specific search. Filtering happens when the list is
-read rather than by pruning stored state, so widening always works.
+them explicitly only to widen the window for a specific search. Widening can't bring
+back a dead session that garden has dropped, normally 30 days after its last activity; `resolve` and
+`resume` can't find it either.
 
 `--swarm <id>` keeps every session under that swarm — top-level members and their
 descendants — resolved before the since-days/live/status trimming above is applied. A live
@@ -105,13 +106,34 @@ appears under `--swarm`, even though that orchestrator itself does not.
 
 ## Target a session
 
-Use its full Garden UUID or the exact current `sessionName` for `kill`, `resume`, and `adopt`.
-Garden reports matching UUIDs when a name is ambiguous. Keep the UUID for peers you track.
+`<session>` is a tmux name, a full Garden UUID, or an exact current Claude session name, for
+`resolve`, `kill`, `resume`, `adopt` and `--session`. Matching is exact. A target that fits more
+than one session is refused with the candidates and their UUIDs on stderr. Keep the UUID for peers
+you track.
+
+## Resolve a session
+
+```
+garden resolve <session> [--json]
+```
+
+Says which session a target names and how to message it right now; plain output prints the name to
+pass to `SendMessage`. `--json` outputs `{ "id", "tmuxName", "cwd", "status", "delivery" }`, where
+`delivery` is `{ "type": "send-message", "name": "..." }` or `{ "type": "unreachable", "reason":
+"..." }`.
+
+| exit | meaning                                                                   |
+| ---- | ------------------------------------------------------------------------- |
+| 0    | found and reachable                                                       |
+| 2    | not found                                                                 |
+| 3    | ambiguous; the candidates are on stderr                                   |
+| 4    | found but unreachable; the reason is on stderr, and `--json` still prints |
+| 1    | anything else, such as the server not running                             |
 
 ## Kill a session
 
 ```
-garden kill <id-or-name> [--force] --json
+garden kill <session> [--force] --json
 ```
 
 Output: `{ "ok": true }`.
@@ -122,7 +144,7 @@ From inside a garden session, killing a session that isn't the caller's child is
 ## Resume a session
 
 ```
-garden resume <id-or-name> [--model <model>] [--effort <level>] --json
+garden resume <session> [--model <model>] [--effort <level>] --json
 ```
 
 Output: `{ "id": "...", "tmuxName": "..." }` — same shape as create. The session id survives;
@@ -138,7 +160,7 @@ stores neither, so pass them again on each resume that should keep them.
 ## Adopt a session
 
 ```
-garden adopt <id-or-name> --json
+garden adopt <session> --json
 ```
 
 Sets the target's `parent` to the calling session. Requires `GARDEN_SESSION_ID` in the calling
@@ -162,10 +184,10 @@ there is no `--session`. Outside a garden session they exit 1 with an error on s
 ## Watch a PR
 
 ```
-garden watch <pr> [--repo <owner/name>] [--on <kinds>] [--ignore-check <name>]... [--unignore-check <name>]... [--session <id>] --json
-garden unwatch <pr> [--repo <owner/name>] [--session <id>] --json
-garden unwatch --all [--session <id>] --json
-garden watches [--session <id>] --json
+garden watch <pr> [--repo <owner/name>] [--on <kinds>] [--ignore-check <name>]... [--unignore-check <name>]... [--session <session>] --json
+garden unwatch <pr> [--repo <owner/name>] [--session <session>] --json
+garden unwatch --all [--session <session>] --json
+garden watches [--session <session>] --json
 garden digest <id> --json
 ```
 

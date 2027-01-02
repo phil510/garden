@@ -67,7 +67,7 @@ describe('scripts/setup-sandbox.ts', () => {
         // The refusal happened instead of killing the server: the pane the test put there is
         // still up, not swept away by an unconditional kill-server.
         expect(await listPanes(target)).toEqual([
-          { session: 'alpha', dead: false, exitCode: undefined },
+          { session: 'alpha', dead: false, exitCode: undefined, pid: expect.any(Number) as number },
         ])
       } finally {
         rmSync(appDir, { recursive: true, force: true })

@@ -1,5 +1,6 @@
 export class SessionNotFoundError extends Error {}
 
+/** A session target matches more than one session. */
 export class AmbiguousSessionNameError extends Error {}
 
 /** No `owner/name` could be settled for a watch: none was given and the session's cwd has no

@@ -6,17 +6,16 @@ description: >
   not you started it. Triggers include "send a note to the agent in session
   <uuid>", "message <session-name>", "tell the session working on X", "ask the
   other session about this", "forward this upstream to that session", "let the
-  CDK session know", a bare session name or id accompanied by any intent to
-  contact it, and every case where the recipient was given as a session name or
-  session id rather than confirmed against ListAgents. Also covers dispatching a
-  brief to a session you launched yourself, reporting back to the session that
-  briefed you, and looking up a session's working directory or transcript path.
+  CDK session know", a bare tmux name (`garden-3`), session name or id
+  accompanied by any intent to contact it, and every case where the recipient
+  was given as a name or id rather than confirmed against ListAgents. Also
+  covers dispatching a brief to a session you launched yourself, reporting back
+  to the session that briefed you, and looking up a session's working directory.
   It carries what a note must say to be actionable cold, and what belongs in a
-  file the recipient can open instead. Resolve the address with the bundled
-  script before calling
-  SendMessage rather than reasoning about which session is meant — a name's
-  suffix cannot be derived from the session id, so the alternative is guessing,
-  and a wrong guess delivers to a real but unintended session with no error.
+  file the recipient can open instead. Resolve the address with `garden resolve`
+  before calling SendMessage rather than reusing a name you remember — Claude
+  Code renames sessions as they run, so an old name can stop working, and a
+  guessed one can deliver to a real but unintended session with no error.
 ---
 
 # Messaging another session
@@ -24,7 +23,7 @@ description: >
 This is for any Claude Code session outside your own process — another window on
 this machine, a peer you launched yourself. Whether you started it makes no
 difference, because the name that addresses it is assigned by that process and
-cannot be derived from anything you hold. Only in-process subagents and
+can change while it runs. Only in-process subagents and
 teammates arrive with names you already have; those you message directly.
 
 Sending has three parts: get a valid address, write a note that stands on its
@@ -57,38 +56,29 @@ revision already replaced, needs no reply and no mention to your user.
 
 ## 1. Resolve the address
 
-`SendMessage` addresses a peer by **name** (`extend-cdk-14`), but people refer to
-sessions by whatever is in front of them, usually an id. The script takes either:
+Call a session by its tmux name (`garden-3`) wherever a person or a peer will read it: it is short,
+and it stays put while the session runs. Store its Garden UUID for anything you keep, because a tmux
+name can be reused once its session is gone and a resume can assign a new one. Resolve either one
+again at each send. Given only a description ("the CDK session"), look for it in
+`garden ls --json --live` by title, cwd and recap, and in `ListAgents`; ask if more than one fits.
+
+Only `ListAgents` shows that a session is running outside garden, such as in a plain terminal: garden
+lists it as `dead` with no tmux name, or not at all. Take its name from there, and confirm its
+directory is the one you mean.
 
 ```bash
-S=<skill base directory>/scripts/resolve_session.sh   # the directory announced when this skill loaded
-"$S" <name-or-id>            # name, full id, or id prefix
-"$S" <name-or-id> --json     # always a JSON array, whatever the outcome
-"$S"                         # list every live session
+garden resolve <session>          # a tmux name, Garden UUID, or exact Claude session name
+garden resolve <session> --json   # also id, tmuxName, cwd and status
 ```
 
-Use that absolute path — the working directory is the project, and a bare
-`scripts/…` either fails or hits an unrelated script the repo ships.
+It prints the name `SendMessage` delivers to right now. That is the session's Claude Code name, which
+can change as it runs, so use it for this one send; don't keep it or quote it. On any
+exit but `0`, follow "When resolution fails" before sending.
 
-It prints name, session id, cwd, status, start age, and transcript path. It
-reads `~/.claude/sessions/<pid>.json`, the registry Claude Code keeps for live
-sessions, which states the id↔name pair outright. Requires `jq`.
-
-The exit code is the verdict; check it rather than parsing the text. Only `0`
-permits a send — the rest are covered in "When resolution fails". A record's
-`matchedBy` says how it matched; `name-substring` means a partial name happened
-to be unique, which is deterministic but a guess at intent, so confirm before
-sending on one.
-
-### Never infer the mapping
-
-The derived name's suffix (`-14`, `-c3`) is a random disambiguator — no hash or
-slice of the session id, pid, or start time reproduces it. Cwd and recency only
-narrow the candidates: several live sessions usually share a repo, and two
-started minutes apart make recency a coin flip. A misrouted note is worse than
-an undelivered one — the session that needed the information never gets it, and
-a bystander acts on instructions meant for someone else — so when the registry
-has no answer, report that instead of nominating the closest match.
+A misrouted note is worse than an undelivered one: the session that needed the information never
+gets it, and a bystander acts on instructions meant for someone else. Cwd and recency only narrow
+the candidates, since several live sessions usually share a repo. So when a target doesn't resolve,
+report that instead of nominating the closest match.
 
 ## 2. Write the note so it survives the trip
 
@@ -122,7 +112,9 @@ A brief is where this bites hardest, because nearly everything a brief wants to
 say already exists: the issue, the plan, the acceptance criteria, the repo's
 own docs. What is new in a brief is the direction — what to do, where, under
 what policy, and what to report to whom — and that is what it carries. The
-rest is pointers.
+rest is pointers. Give the session to report to by tmux name and Garden UUID,
+even when it is you: the peer can't derive either, and the UUID still resolves
+if the name changes. `garden resolve "$GARDEN_SESSION_ID" --json` prints yours.
 
 Everything after the brief — handoffs, blockers, answers, relayed decisions — is
 a few lines: what happened, where to look, and what you need back, if anything.
@@ -139,34 +131,24 @@ next.
 
 ## 3. Send
 
-Send only on exit `0`, passing the resolved `name` to
-`SendMessage({to: "<name>"})`. `status` is the registry's word for what the
-peer is doing (`idle`, `busy`, `shell`, or `?` when unset) and predicts timing,
-not permission: `idle` lands on the peer's next turn, the rest wait for one.
+Pass the printed name to `SendMessage({to: "<name>"})`.
 
 When your user asked for the message, or it couldn't be delivered, tell them what
-you sent and to which name — routing is the part they cannot see, and they may
+you sent and to which session, by tmux name — routing is the part they cannot see, and they may
 know the recipient is wrong. Other sends are the mechanics of a larger job, and
 narrating them hides the updates your user has to act on.
 
 ## When resolution fails
 
-- **1 — not found.** The script says which case: a transcript with no registry
-  entry means the session has exited and cannot be messaged (its transcript is
-  still readable) — say so rather than redirecting to a live sibling in the same
-  repo. Nothing found anywhere means a wrong id, or another machine.
-- **2 — ambiguous.** Candidates on stderr. Ask which, or take the full id;
-  never pick one.
-- **3 — resolved but not reachable.** Name and id are right but nothing is
-  listening, so the note would vanish silently — the failure this skill exists
-  to prevent. The script says which case: process gone (treat as exited), or
-  alive with no messaging socket (unreachable, not dead).
-- **64 / 69** — bad usage / `jq` not installed.
-
-Two live sessions can share a name, since the suffix is random; exit `2` on an
-exact name is that case. `SendMessage` then needs the `[ref]` from
-`ListAgents`, which the registry does not record and which is not a slice of
-the session id. Once the exact name has narrowed the candidates, joining on a
-column both tools show is sound where inferring a name from recency was not: a
-tmux target you know is yours, or a clearly distinct start age. Two ages within
-a minute of each other remain ambiguous — ask.
+- **2 — not found.** No garden session has that exact tmux name, UUID or Claude name. Check
+  `garden ls`: a killed session loses its tmux name, so resolve it by UUID, and garden drops a dead
+  session 30 days after its last activity. If it may be running outside garden, check `ListAgents`.
+- **3 — ambiguous.** The candidates are on stderr. Ask which, or use the UUID you stored; never pick
+  one. One marked `outside garden` is shown without a UUID; address it from `ListAgents`.
+- **4 — found but unreachable.** stderr says why. If it isn't running in garden, look in `ListAgents`
+  for the `sessionName` that `garden ls --json` shows for its UUID. Do this before calling it exited
+  or resuming it: resuming a session that runs outside garden leaves two processes writing one
+  transcript. If another live session shares its Claude name, send to `<name> [ref]`, from the
+  `ListAgents` row showing its tmux name.
+- **1 — anything else**, such as the garden server not running. Relay stderr. A session outside
+  garden doesn't need the server; address it from `ListAgents`.

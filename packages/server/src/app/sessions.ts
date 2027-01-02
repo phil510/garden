@@ -12,7 +12,7 @@ import { NotCallersChildError, SessionNotFoundError, SessionMessagingError } fro
 import type { GitPort, HarnessPort, TmuxPaneFact, TmuxPort } from './ports.js'
 import type { Projection } from './projection.js'
 import { resumeDirectory } from './resumeDirectory.js'
-import { resolveSessionTarget } from './sessionTargets.js'
+import { deliveryTo, resolveSessionTarget } from './sessionTargets.js'
 import { recordSpawn, setArchived } from './swarms.js'
 
 export { SessionNotFoundError } from './errors.js'
@@ -53,7 +53,12 @@ export interface SessionsDeps {
   readonly serverPort: number
   readonly harness: Pick<
     HarnessPort,
-    'spawnCommand' | 'resumeCommand' | 'initialStatus' | 'beforeLaunch' | 'sendMessage'
+    | 'spawnCommand'
+    | 'resumeCommand'
+    | 'initialStatus'
+    | 'beforeLaunch'
+    | 'sendMessage'
+    | 'readLiveSessions'
   >
   readonly permissionMode?: PermissionMode
 }
@@ -177,7 +182,7 @@ export async function resumeSession(
   request: ResumeSessionRequest,
 ): Promise<ResumeSessionResponse> {
   const { git, tmux, projection, serverPort, harness, permissionMode } = deps
-  const session = resolveSessionTarget(projection.sessions(), request.id)
+  const session = await resolveSessionTarget(deps, request.id)
   const { id } = session
   const release = projection.retainSession(id)
   try {
@@ -237,7 +242,7 @@ export async function resumeSession(
  */
 export async function killSession(deps: SessionsDeps, request: KillSessionRequest): Promise<void> {
   const { tmux, projection } = deps
-  const session = resolveSessionTarget(projection.sessions(), request.id)
+  const session = await resolveSessionTarget(deps, request.id)
   const { id } = session
   if (request.callerSessionId !== undefined && session.parent !== request.callerSessionId)
     throw new NotCallersChildError(
@@ -272,11 +277,16 @@ export async function sendSessionMessage(
   request: SendSessionMessageRequest,
   signal?: AbortSignal,
 ): Promise<void> {
-  const sessions = deps.projection.sessions()
-  const { id } = resolveSessionTarget(sessions, target)
+  const session = await resolveSessionTarget(deps, target)
   if (deps.harness.sendMessage === undefined)
     throw new SessionMessagingError('garden send is not supported by the selected harness')
-  const message = `${messageHeader(sessions, request.source)}\n\n${request.message}`
-  const failure = await deps.harness.sendMessage(id, message, signal)
+  // A harness may queue for an exited conversation, where nobody reads it until a resume.
+  const delivery = await deliveryTo(deps, session)
+  if (delivery.type === 'unreachable')
+    throw new SessionMessagingError(
+      `cannot message ${session.tmuxName ?? session.id}: ${delivery.reason}`,
+    )
+  const message = `${messageHeader(deps.projection.sessions(), request.source)}\n\n${request.message}`
+  const failure = await deps.harness.sendMessage(session.id, message, signal)
   if (failure !== undefined) throw new SessionMessagingError(failure)
 }

@@ -1,15 +1,23 @@
+import { execFile } from 'node:child_process'
 import { open, readdir, readFile, stat } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { promisify } from 'node:util'
 import { parseClaudeHook } from './hooks.js'
 import { claudeCommand, type ClaudeLaunchOptions } from './commands.js'
 import { parseTranscript } from './transcript.js'
 import { inScopeDirs } from './slug.js'
 import type { TranscriptParse } from '../../domain/transcript.js'
 
+const execFileAsync = promisify(execFile)
+
 interface RegistryEntry {
-  sessionId: string
-  name: string
+  readonly sessionId: string
+  readonly name: string
+  readonly pid?: unknown
+  readonly cwd?: unknown
+  readonly tmux?: unknown
+  readonly messagingSocketPath?: unknown
 }
 
 function isRegistryEntry(value: unknown): value is RegistryEntry {
@@ -21,6 +29,33 @@ function isRegistryEntry(value: unknown): value is RegistryEntry {
   )
 }
 
+/** Every entry in the Claude session registry, one `<pid>.json` per process. A missing
+ *  directory is an empty registry, and a malformed file is counted rather than failing the read. */
+async function readRegistry(
+  sessionsDir: string,
+): Promise<{ entries: RegistryEntry[]; skipped: number }> {
+  let files: string[]
+  try {
+    files = await readdir(sessionsDir)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { entries: [], skipped: 0 }
+    throw error
+  }
+  const entries: RegistryEntry[] = []
+  let skipped = 0
+  for (const file of files) {
+    if (!file.endsWith('.json')) continue
+    try {
+      const parsed: unknown = JSON.parse(await readFile(join(sessionsDir, file), 'utf8'))
+      if (isRegistryEntry(parsed)) entries.push(parsed)
+      else skipped += 1
+    } catch {
+      skipped += 1
+    }
+  }
+  return { entries, skipped }
+}
+
 export interface ClaudeSessionNamesResult {
   names: Record<string, string>
   /** Registry files that named no session — unparseable JSON, or valid JSON missing
@@ -30,53 +65,90 @@ export interface ClaudeSessionNamesResult {
 }
 
 /**
- * Reads every `*.json` file in the Claude session registry and returns the session id to
- * Claude-side name map it describes. The registry is keyed by pid on disk, but garden's
- * `SessionState` carries no pid, so this scans every file and matches by `sessionId` — the
- * same approach `message-session`'s `resolve_session.sh` takes against the same directory.
- * A missing directory resolves to an empty map, matching `listTranscriptFiles`'s ENOENT
- * convention. A single malformed file names no session rather than failing the whole read, so
- * one bad registry entry does not blank out every session's identity.
+ * The session id to Claude-side name map the registry describes, for display.
  *
  * A registry entry can outlive its process (an unclean kill leaves its file behind until
  * cleanup runs), so two files can legitimately name the same `sessionId` — a lingering dead
- * entry and a fresh resume. `resolve_session.sh` treats that as ambiguous and resolves
- * nothing rather than guessing by recency; this scan does the same, dropping the name for a
- * `sessionId` seen more than once so the session degrades to its bare id instead of risking a
- * stale display.
+ * entry and a fresh resume. The name is dropped for a `sessionId` seen more than once, so the
+ * session degrades to its bare id instead of risking a stale display.
  */
 export async function readClaudeSessionNames(
   sessionsDir: string,
 ): Promise<ClaudeSessionNamesResult> {
-  let entries: string[]
-  try {
-    entries = await readdir(sessionsDir)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { names: {}, skipped: 0 }
-    throw error
-  }
+  const { entries, skipped } = await readRegistry(sessionsDir)
   const names: Record<string, string> = {}
   const seen = new Set<string>()
-  let skipped = 0
-  for (const entry of entries) {
-    if (!entry.endsWith('.json')) continue
-    try {
-      const parsed: unknown = JSON.parse(await readFile(join(sessionsDir, entry), 'utf8'))
-      if (!isRegistryEntry(parsed)) {
-        skipped += 1
-        continue
-      }
-      if (seen.has(parsed.sessionId)) {
-        delete names[parsed.sessionId]
-        continue
-      }
-      seen.add(parsed.sessionId)
-      names[parsed.sessionId] = parsed.name
-    } catch {
-      skipped += 1
-    }
+  for (const { sessionId, name } of entries) {
+    if (seen.has(sessionId)) delete names[sessionId]
+    else names[sessionId] = name
+    seen.add(sessionId)
   }
   return { names, skipped }
+}
+
+/** Every process on the machine, as pid to parent pid. */
+async function readParentPids(): Promise<Map<number, number>> {
+  const { stdout } = await execFileAsync('ps', ['-A', '-o', 'pid=,ppid='], {
+    maxBuffer: 8 * 1024 * 1024,
+  })
+  return new Map(
+    stdout
+      .split('\n')
+      .filter((line) => line.trim() !== '')
+      .map((line) => {
+        const [pid, parent] = line.trim().split(/\s+/).map(Number)
+        return [pid!, parent!] as const
+      }),
+  )
+}
+
+function processPath(pid: number, parents: ReadonlyMap<number, number>): number[] {
+  const path: number[] = []
+  for (
+    let current: number | undefined = pid;
+    current !== undefined && !path.includes(current);
+    current = parents.get(current)
+  )
+    path.push(current)
+  return path
+}
+
+const isSocket = (path: string) =>
+  stat(path).then(
+    (found) => found.isSocket(),
+    () => false,
+  )
+
+export interface LiveClaudeSession {
+  readonly name: string
+  readonly cwd: string | undefined
+  readonly tmuxName: string | undefined
+  /** The session's own pid, then its ancestors, nearest first. */
+  readonly processPath: readonly number[]
+  /** Whether the socket `SendMessage` delivers through exists. */
+  readonly reachable: boolean
+}
+
+/** The registry entries whose process is still running. */
+export async function readLiveClaudeSessions(sessionsDir: string): Promise<LiveClaudeSession[]> {
+  const [{ entries }, parents] = await Promise.all([readRegistry(sessionsDir), readParentPids()])
+  return Promise.all(
+    entries.flatMap(({ pid, name, cwd, tmux, messagingSocketPath }) =>
+      typeof pid !== 'number' || !parents.has(pid)
+        ? []
+        : [
+            (async () => ({
+              name,
+              cwd: typeof cwd === 'string' ? cwd : undefined,
+              // `<session>:<window id>.<pane id>`; tmux allows no colon in a session name.
+              tmuxName: typeof tmux === 'string' ? tmux.split(':')[0] : undefined,
+              processPath: processPath(pid, parents),
+              reachable:
+                typeof messagingSocketPath === 'string' && (await isSocket(messagingSocketPath)),
+            }))(),
+          ],
+    ),
+  )
 }
 
 interface HookCommand {
@@ -258,6 +330,7 @@ export function createClaudeHarness(options: {
       claudeCommand(options.readCommand(), 'resume', settingsPath, request),
     parseHook: parseClaudeHook,
     transcripts: createClaudeLayout(options.transcriptsDir, options.roots, options.logger),
+    readLiveSessions: () => readLiveClaudeSessions(options.sessionsDir),
     readSessionMetadata: () => readClaudeSessionNames(options.sessionsDir),
   }
 }

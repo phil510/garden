@@ -71,6 +71,16 @@ function recordingClient(
       calls.push(`new:${cwd}:${callerSessionId ?? ''}${spawnSuffix(options)}`)
       return Promise.resolve(created)
     },
+    resolveSession: (target) => {
+      calls.push(`resolve:${target}`)
+      return Promise.resolve({
+        id: 'abc',
+        tmuxName: 'garden-1',
+        cwd: '/repo',
+        status: 'waiting',
+        delivery: { type: 'send-message', name: 'repo-1a' },
+      })
+    },
     resumeSession: (id, options) => {
       calls.push(`resume:${id}${spawnSuffix(options)}`)
       return Promise.resolve(created)
@@ -304,8 +314,8 @@ describe('runCli', () => {
   it.each([
     ['new', ['/repo', '--effort', 'extreme'], 'garden new <dir>'],
     ['new', ['/repo', '--model=-x'], 'garden new <dir>'],
-    ['resume', ['abc', '--effort', 'bogus'], 'garden resume <id-or-name>'],
-    ['resume', ['abc', '--model='], 'garden resume <id-or-name>'],
+    ['resume', ['abc', '--effort', 'bogus'], 'garden resume <session>'],
+    ['resume', ['abc', '--model='], 'garden resume <session>'],
   ] as const)(
     'rejects a bad flag value on "%s" before calling the server',
     async (command, args, form) => {
@@ -367,7 +377,7 @@ describe('runCli', () => {
     },
   )
 
-  it('dispatches "adopt <id-or-name>" with the positional as the target', async () => {
+  it('dispatches "adopt <session>" with the positional as the target', async () => {
     const { io } = collectingIo()
     const { client, calls } = recordingClient()
 
@@ -377,6 +387,16 @@ describe('runCli', () => {
     expect(calls).toEqual([
       `place:target-1:${JSON.stringify({ type: 'parent', parentId: 'caller-1' })}`,
     ])
+  })
+
+  it('dispatches "resolve" without needing a caller session', async () => {
+    const { client, calls } = recordingClient()
+    expect(await runCli('resolve', ['garden-1'], collectingIo().io, client, undefined, {})).toBe(0)
+    expect(calls).toEqual(['resolve:garden-1'])
+
+    const { io, stderr } = collectingIo()
+    expect(await runCli('resolve', [], io, client, undefined, {})).toBe(1)
+    expect(stderr).toEqual(['garden: usage: garden resolve <session>\n'])
   })
 
   it('requires an id for "digest" and needs no session for it', async () => {
@@ -399,7 +419,7 @@ describe('runCli', () => {
 
     expect(exitCode).toBe(1)
     expect(calls).toEqual([])
-    expect(stderr).toEqual(['garden: usage: garden adopt <id-or-name>\n'])
+    expect(stderr).toEqual(['garden: usage: garden adopt <session>\n'])
   })
 
   it('recognises --json anywhere after the subcommand', async () => {

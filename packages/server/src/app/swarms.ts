@@ -10,9 +10,13 @@ import { pruneOverlay, resolveSwarmId, validatePlacement } from '../domain/swarm
 import { SessionNotFoundError } from './errors.js'
 import type { OverlayState } from './ports.js'
 import type { Projection } from './projection.js'
-import { resolveSessionTarget } from './sessionTargets.js'
+import { resolveSessionTarget, type SessionTargetDeps } from './sessionTargets.js'
 
 export interface SwarmsDeps {
+  readonly projection: Projection
+}
+
+export interface PlaceSessionDeps extends SwarmsDeps, SessionTargetDeps {
   readonly projection: Projection
 }
 
@@ -104,18 +108,21 @@ export function deleteSwarm(deps: SwarmsDeps, request: { id: string }): void {
  * The one placement endpoint: sets `sessionId`'s placement to exactly one of a swarm, a
  * parent, or none. Checks `sessionId` and the target both exist before calling into
  * `domain/swarms.ts` — a dangling reference must never be writable in the first place.
+ * A `parent` placement also takes `sessionId` as any session target, which is what adopting
+ * by name needs.
  */
-export function placeSession(
-  deps: SwarmsDeps,
+export async function placeSession(
+  deps: PlaceSessionDeps,
   request: { sessionId: string; placement: Placement },
-): void {
+): Promise<void> {
+  const isKnown =
+    request.placement.type !== 'parent' ||
+    knownSessionIds(deps.projection.sessions(), deps.projection.overlay()).has(request.sessionId)
+  const sessionId = isKnown
+    ? request.sessionId
+    : (await resolveSessionTarget(deps, request.sessionId)).id
   deps.projection.updateOverlay((base) => {
-    const sessions = deps.projection.sessions()
-    const known = knownSessionIds(sessions, base)
-    const sessionId =
-      request.placement.type === 'parent' && !known.has(request.sessionId)
-        ? resolveSessionTarget(sessions, request.sessionId).id
-        : request.sessionId
+    const known = knownSessionIds(deps.projection.sessions(), base)
     if (!known.has(sessionId)) throw new SessionNotFoundError(`no such session: ${sessionId}`)
     if (request.placement.type === 'parent' && !known.has(request.placement.parentId))
       throw new SessionNotFoundError(`no such session: ${request.placement.parentId}`)
