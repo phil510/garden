@@ -73,14 +73,17 @@ if (args.includes('queue')) {
   process.exit(0)
 }
 
-const commands = new Map<string, string>()
+const commands = new Map<string, string[]>()
 for (let index = 0; index < args.length - 1; index += 1) {
   if (args[index] !== '-c') continue
   const overlay = args[index + 1]!
   const event = /^hooks\.([A-Za-z]+)=/.exec(overlay)?.[1]
-  const encoded = /command=(.*),timeout=\d+/.exec(overlay)?.[1]
-  if (event !== undefined && encoded !== undefined)
-    commands.set(event, JSON.parse(encoded) as string)
+  const encoded = [...overlay.matchAll(/command=("(?:[^"\\]|\\.)*")/g)]
+  if (event !== undefined && encoded.length > 0)
+    commands.set(
+      event,
+      encoded.map(([, command]) => JSON.parse(command!) as string),
+    )
 }
 if (!commands.has('SessionStart'))
   throw new Error('fake Codex requires real injected hook commands')
@@ -142,8 +145,11 @@ function append(type: string, payload: unknown) {
   )
 }
 async function hook(event: string): Promise<void> {
-  const command = commands.get(event)
-  if (command === undefined) throw new Error(`missing hook ${event}`)
+  const injected = commands.get(event)
+  if (injected === undefined) throw new Error(`missing hook ${event}`)
+  await Promise.all(injected.map((command) => runHook(event, command)))
+}
+async function runHook(event: string, command: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const child = execFile('sh', ['-c', command], { timeout: 5000 }, (error) =>
       error ? reject(new Error(error.message)) : resolve(),

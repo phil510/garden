@@ -161,6 +161,8 @@ async function codexFixture(socket: string, holdStartup = false) {
     GARDEN_APP_DIR: appDir,
     GARDEN_TMUX_SOCKET: socket,
     CODEX_HOME: codexHome,
+    // The compaction hook keeps its notes under the temporary directory.
+    TMPDIR: directory,
     ...(holdStartup ? { GARDEN_FAKE_CODEX_STARTUP_GATE: startupGate } : {}),
     GARDEN_CODEX_COMMAND: `${process.execPath} --import ${loader} ${join(root, 'scripts/fake-codex.ts')}`,
   }
