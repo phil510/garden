@@ -80,14 +80,24 @@ function describeFailure(stderr: string, cause: unknown): string {
 
 // -f is read only by a starting server and ignored by a running one, so passing it
 // every time means whichever command starts the server loads the conf.
-async function run(target: TmuxTarget, args: readonly string[]): Promise<string> {
+async function run(
+  target: TmuxTarget,
+  args: readonly string[],
+  options?: { timeout: number; env: NodeJS.ProcessEnv },
+): Promise<string> {
   const argv = ['-L', target.socket, '-f', target.confPath, ...args]
   try {
-    const { stdout } = await execFileAsync('tmux', argv)
+    const { stdout } = await execFileAsync('tmux', argv, { ...options, encoding: 'utf8' })
     return stdout
   } catch (error) {
     throw new TmuxError(argv, (error as { stderr?: string }).stderr ?? '', error)
   }
+}
+
+function isMissingServer(stderr: string): boolean {
+  return /^no server running on |^error connecting to .* \(No such file or directory\)$/.test(
+    stderr.trim(),
+  )
 }
 
 const PANE_FORMAT = '#{session_name}\t#{pane_dead}\t#{pane_dead_status}'
@@ -96,14 +106,14 @@ const PANE_FORMAT = '#{session_name}\t#{pane_dead}\t#{pane_dead_status}'
 export async function listPanes(target: TmuxTarget): Promise<TmuxPane[]> {
   let stdout: string
   try {
-    stdout = await run(target, ['list-panes', '-a', '-F', PANE_FORMAT])
+    // Keep stderr predictable while allowing tabs in the formatted pane records.
+    stdout = await run(target, ['-u', 'list-panes', '-a', '-F', PANE_FORMAT], {
+      env: { ...process.env, LC_ALL: 'C' },
+      timeout: 5000,
+    })
   } catch (error) {
-    // No server on this socket means zero sessions, which is a fact and not a
-    // failure. tmux reports this two ways depending on history: "no server
-    // running" once a server that existed has exited, or "error connecting to"
-    // (ENOENT on the socket path) when no server has ever started on it.
-    if (error instanceof TmuxError && /no server running|error connecting to/i.test(error.stderr))
-      return []
+    // A failed connection is not proof that previously observed panes are gone.
+    if (error instanceof TmuxError && isMissingServer(error.stderr)) return []
     throw error
   }
   return stdout
@@ -252,10 +262,7 @@ export async function checkTmuxServerVersion(socket: string): Promise<void> {
     }))
   } catch (error) {
     const stderr = (error as { stderr?: string }).stderr?.trim() ?? ''
-    if (
-      /^no server running on |^error connecting to .* \(No such file or directory\)$/.test(stderr)
-    )
-      return
+    if (isMissingServer(stderr)) return
     if (/^(protocol version mismatch|server version is too old for client)/.test(stderr)) {
       throw new Error(`tmux server on socket "${socket}" is incompatible: ${stderr}. ${restart}`, {
         cause: error,

@@ -22,6 +22,7 @@ function fakeProjection() {
   const dispatched: GardenEvent[] = []
   let overlayWrites = 0
   const projection: Projection = {
+    retainSession: () => () => undefined,
     sessions: () => [],
     uiState: () => {
       throw new Error('not used by this test')

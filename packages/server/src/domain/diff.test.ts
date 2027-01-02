@@ -69,8 +69,10 @@ describe('diff', () => {
     )
   })
 
-  it('ignores sessions that are only in the previous state, because garden never forgets one', () => {
-    expect(diff(withSessions(aSession({ id: 'sid-1' })), initialState)).toEqual([])
+  it('reports a session that was removed', () => {
+    expect(diff(withSessions(aSession({ id: 'sid-1' })), initialState)).toEqual([
+      { type: 'session-removed', id: 'sid-1' },
+    ])
   })
 
   it('emits nothing for a session whose watches are unchanged when an unrelated event is folded', () => {

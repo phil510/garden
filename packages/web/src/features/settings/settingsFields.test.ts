@@ -11,6 +11,7 @@ import {
 const valid: SettingsFields = {
   harness: 'claude',
   launchCommand: 'claude',
+  reviewPrompt: '',
   ignoreAuthors: 'dependabot, renovate',
   quietWindowMinutes: '3',
   pollIntervalMinutes: '5',
@@ -45,6 +46,7 @@ describe('toSettingsRequest', () => {
   it('builds one request carrying every field', () => {
     expect(toSettingsRequest(valid)).toEqual({
       claudeCommand: 'claude',
+      reviewPrompt: '',
       ignoreAuthors: ['dependabot', 'renovate'],
       quietWindowMinutes: 3,
       pollIntervalMinutes: 5,
@@ -86,12 +88,14 @@ describe('fieldsFromSettings', () => {
       roots: [],
       configPath: '/app/config.json',
       claudeCommand: 'claude',
+      reviewPrompt: '/pr-walkthrough {number}',
       ignoreAuthors: ['a', 'b'],
       quietWindowMinutes: 0,
       pollIntervalMinutes: 5,
     }
     expect(toSettingsRequest(fieldsFromSettings(settings))).toEqual({
       claudeCommand: 'claude',
+      reviewPrompt: '/pr-walkthrough {number}',
       ignoreAuthors: ['a', 'b'],
       quietWindowMinutes: 0,
       pollIntervalMinutes: 5,
@@ -108,13 +112,17 @@ describe('Codex command settings', () => {
       configPath: '/app/config.json',
       claudeCommand: 'claude wrapper',
       codexCommand: 'codex wrapper',
+      reviewPrompt: '$pr-walkthrough {number}',
       ignoreAuthors: [],
       quietWindowMinutes: 3,
       pollIntervalMinutes: 5,
     })
     expect(fields.launchCommand).toBe('codex wrapper')
-    expect(toSettingsRequest({ ...fields, launchCommand: 'updated codex' })).toEqual({
+    expect(
+      toSettingsRequest({ ...fields, launchCommand: 'updated codex', reviewPrompt: '' }),
+    ).toEqual({
       codexCommand: 'updated codex',
+      reviewPrompt: '',
       ignoreAuthors: [],
       quietWindowMinutes: 3,
       pollIntervalMinutes: 5,

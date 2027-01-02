@@ -27,6 +27,7 @@ export function getSettings(deps: SettingsDeps): SettingsResponse {
     configPath: deps.configPath,
     claudeCommand: file.claudeCommand,
     codexCommand: file.codexCommand,
+    reviewPrompt: file.reviewPrompt ?? '',
     ignoreAuthors: [...file.ignoreAuthors],
     quietWindowMinutes: file.quietWindowMinutes,
     pollIntervalMinutes: file.pollIntervalMinutes,
@@ -36,6 +37,7 @@ export function getSettings(deps: SettingsDeps): SettingsResponse {
 const WRITABLE_KEYS = [
   'claudeCommand',
   'codexCommand',
+  'reviewPrompt',
   'ignoreAuthors',
   'quietWindowMinutes',
   'pollIntervalMinutes',
@@ -44,6 +46,7 @@ const WRITABLE_KEYS = [
 const VALID_VALUE: Record<(typeof WRITABLE_KEYS)[number], (value: unknown) => boolean> = {
   claudeCommand: isLaunchCommand,
   codexCommand: isLaunchCommand,
+  reviewPrompt: (value) => typeof value === 'string',
   ignoreAuthors: isIgnoreAuthors,
   quietWindowMinutes: isQuietWindowMinutes,
   pollIntervalMinutes: isPollIntervalMinutes,
