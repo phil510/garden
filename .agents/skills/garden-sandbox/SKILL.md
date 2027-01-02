@@ -64,7 +64,7 @@ are saved in the sandbox's own state (`~/.garden-sandbox/config.json` by default
 
 ```
 pnpm screenshot [--path <url path>] [--out <name>] [--width <n>] [--height <n>] [--wait <ms>]
-                [--stage <session-name-or-id> | --stage-first]
+                [--stage <tmux-name-or-id> | --stage-first]
                 [--drag <css selector> --drag-by <dx>,<dy>]
 ```
 
@@ -86,7 +86,7 @@ Each run opens a tab of its own in that Chrome and closes it on exit, so any oth
 9222 is never what gets captured. Unknown flags and a lone `--drag` or `--drag-by` exit 1 rather than
 quietly producing an undragged screenshot.
 
-Use `--stage <session-name-or-id>` to capture a specific live terminal, or `--stage-first` to
+Use `--stage <tmux-name-or-id>` to capture a specific live terminal, or `--stage-first` to
 pick the live session with the lowest Garden ID. Both use the first slot of the current preset
 for that capture only. The session must be free to attach in the screenshot tab.
 
