@@ -109,6 +109,7 @@ describe('GET /settings', () => {
         roots: ['/work'],
         configPath: '/app/config.json',
         claudeCommand: 'ec bedrock launch claude --',
+        reviewPrompt: '',
         ignoreAuthors: [],
         quietWindowMinutes: 3,
         pollIntervalMinutes: 5,
