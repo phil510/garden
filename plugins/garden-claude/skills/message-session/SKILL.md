@@ -145,9 +145,10 @@ narrating them hides the updates your user has to act on.
   it may be running outside garden, check `ListAgents`.
 - **3 — ambiguous.** The candidates are on stderr. Ask which, or use the UUID you stored; never pick
   one. One marked `outside garden` is shown without a UUID; address it from `ListAgents`.
-- **4 — found but unreachable.** stderr says why. If it isn't running in garden, check `ListAgents`
-  before calling it exited or resuming it: resuming a session that runs outside garden leaves two
-  processes writing one transcript. If another live session shares its Claude name, send to
-  `<name> [ref]`, from the `ListAgents` row showing its tmux name.
+- **4 — found but unreachable.** stderr says why. If it isn't running in garden, look in `ListAgents`
+  for the `sessionName` that `garden ls --json` shows for its UUID. Do this before calling it exited
+  or resuming it: resuming a session that runs outside garden leaves two processes writing one
+  transcript. If another live session shares its Claude name, send to `<name> [ref]`, from the
+  `ListAgents` row showing its tmux name.
 - **1 — anything else**, such as the garden server not running. Relay stderr. A session outside
   garden doesn't need the server; address it from `ListAgents`.
